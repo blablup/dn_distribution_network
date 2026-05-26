@@ -1714,13 +1714,21 @@
                   <do_if value="not $ntb_dc_cnt? or $ntb_dc_cnt le 0"><continue/></do_if>
 
                   <!-- LOKALE MIN-FUELLUNG (nur continuous-sell): Dieser DC kommt als
-                       Verkaufsquelle nur in Frage wenn seine lokale Fuellung mindestens
-                       die globale Min-Fuellung erreicht. Einmal-Verkauf (sell_once) ist
-                       expliziter Spielerbefehl und bleibt davon unberuehrt. -->
+                       Verkaufsquelle nur in Frage wenn seine lokale Fuellung den Floor
+                       erreicht. Floor = min(globale Min-Fuellung, konfigurierter sell_pct):
+                       der explizit gesetzte sell_pct darf tiefer als die Min-Fuellung sein
+                       und zaehlt dann. Einmal-Verkauf (sell_once) ist davon ganz ausgenommen
+                       (expliziter Spielerbefehl → Ware kann komplett verkauft werden,
+                       solange Einmal-Menge noch offen ist). -->
                   <do_if value="$nt_action == 'sell_cont'">
                     <set_value name="$ntb_dc_tgt_s" exact="@$ntbdc.cargo.{$ntw}.target"/>
                     <do_if value="not $ntb_dc_tgt_s? or $ntb_dc_tgt_s le 0"><continue/></do_if>
-                    <do_if value="($ntb_dc_cnt * 1.0f / $ntb_dc_tgt_s) lt global.$dn_prio_min_pct"><continue/></do_if>
+                    <set_value name="$ntb_floor" exact="[global.$dn_prio_min_pct, $nt_sell_pct].min"/>
+                    <set_value name="$ntb_dc_fill" exact="$ntb_dc_cnt * 1.0f / $ntb_dc_tgt_s"/>
+                    <do_if value="$ntb_dc_fill lt $ntb_floor">
+                      <debug_text text="'[DN][INF][nettrade]   SKIP DC ' + $ntbdc.name + ' fuer ' + $ntw.id + ': lokale Fuellung ' + $ntb_dc_fill + ' unter Floor ' + $ntb_floor + ' (min Min-Fuellung ' + global.$dn_prio_min_pct + ' / sell_pct ' + $nt_sell_pct + ')'" filter="error"/>
+                      <continue/>
+                    </do_if>
                   </do_if>
 
                   <!-- DC's eigenes Sell-Offer (damit der Trade möglich ist) -->
@@ -1993,17 +2001,23 @@
                     <continue/>
                   </do_if>
 
-                  <!-- LOKALE MIN-FUELLUNG: Zusaetzlich zum Netzwerk-Aggregat muss der
-                       LOKALE DC mindestens die globale Min-Fuellung (global.$dn_prio_min_pct)
-                       erreichen, bevor er Ware extern verkauft. Schuetzt den lokalen
-                       Mindestbestand auch wenn das Netzwerk-Aggregat hoch ist. -->
+                  <!-- LOKALE MIN-FUELLUNG (mit Ausnahme): Der lokale DC muss eine
+                       Mindestfuellung erreichen, bevor er extern verkauft. ABER der
+                       konfigurierte sell_pct zaehlt: ist sell_pct niedriger als die
+                       globale Min-Fuellung, gilt sell_pct (der Spieler will explizit
+                       tiefer verkaufen). Effektiver Floor = min(Min-Fuellung, sell_pct).
+                       Die Min-Fuellung wirkt damit nur als Schutz-Default gegen
+                       versehentliches Leerverkaufen, nicht als harte Obergrenze fuers
+                       Tiefer-Verkaufen. (Einmal-Verkauf laeuft ueber Phase 0 und ist dort
+                       ganz vom Schwellwert ausgenommen.) -->
+                  <set_value name="$loc_floor" exact="[global.$dn_prio_min_pct, $nt_sell_pct].min"/>
                   <set_value name="$loc_sell_c" exact="@$dc.cargo.{$sware}.count"/>
                   <do_if value="not $loc_sell_c?"><set_value name="$loc_sell_c" exact="0"/></do_if>
                   <set_value name="$loc_sell_t" exact="@$dc.cargo.{$sware}.target"/>
                   <do_if value="not $loc_sell_t?"><set_value name="$loc_sell_t" exact="0"/></do_if>
                   <set_value name="$loc_sell_fill" exact="if $loc_sell_t gt 0 then $loc_sell_c * 1.0f / $loc_sell_t else 0.0f"/>
-                  <do_if value="$loc_sell_t le 0 or $loc_sell_fill lt global.$dn_prio_min_pct">
-                    <debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ' @ ' + $dc.name + ': lokale Fuellung ' + $loc_sell_fill + ' unter Min-Fuellung ' + global.$dn_prio_min_pct" filter="error"/>
+                  <do_if value="$loc_sell_t le 0 or $loc_sell_fill lt $loc_floor">
+                    <debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ' @ ' + $dc.name + ': lokale Fuellung ' + $loc_sell_fill + ' unter Floor ' + $loc_floor + ' (minMin-Fuellung/sell_pct)'" filter="error"/>
                     <continue/>
                   </do_if>
 

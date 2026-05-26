@@ -83,6 +83,36 @@ and one-shot trade quantities.
 
 These values are persisted in `$dn_network_trade` on `player.entity`.
 
+### Sell threshold vs. Min-Fill (precedence)
+
+Two thresholds interact when a Surplus Trader decides whether a DC may sell a
+ware externally:
+
+- **Configured sell threshold** (`sell_pct`, per ware in the Network Trade tab) —
+  the authoritative target. If you set "sell down to 1–20 %", that value wins.
+- **Min-Fill** (global setting, default 20 %) — a *safety default* that prevents
+  a DC from accidentally being sold empty when no lower sell threshold is set.
+
+Rules:
+
+1. **A configured sell threshold counts.** The effective local floor a DC must
+   stay above is `min(Min-Fill, sell_pct)`. So an explicitly configured
+   `sell_pct` *below* Min-Fill is honoured — the network will sell down to that
+   percentage. Min-Fill never blocks selling down to the value you configured.
+2. **Min-Fill protects by default.** Where no lower `sell_pct` applies, Min-Fill
+   is the floor, so stock is not drained below it by accident. For the *"sell to
+   all"* vanilla trade rule synced to DCs, the per-ware sell limit is floored at
+   Min-Fill unless you set an explicit per-ware sell limit on the Reference DC
+   (an explicit limit always counts as-is and is never raised to Min-Fill).
+3. **One-shot sales ignore the threshold entirely.** A configured one-shot sell
+   quantity sells the ware down as far as needed (even to 0) so a ware can be
+   sold off completely if desired. This exemption lasts **only until the
+   configured one-shot quantity has been sold**; afterwards the normal
+   threshold/Min-Fill rules apply again.
+
+> Buying uses only the global (network-wide) buy threshold; there is no local
+> minimum-stock condition on the buy side.
+
 ---
 
 ## Status Sub-Menu

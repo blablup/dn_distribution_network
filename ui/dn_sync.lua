@@ -326,18 +326,26 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
                     if src.sell.allowed then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
-                        -- Vom Ref kopierter Sell-Limit (nur wenn dort ein Override gesetzt war)
-                        local newLimit = src.sell.override
-                            and math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
-                            or 0
-                        -- UNTERGRENZE beim "Verkauf an alle" (sell to all): Das Sell-Limit ist
-                        -- die Reserve die NICHT an NPCs verkauft wird. Es muss mindestens dem
-                        -- global konfigurierten Schwellwert (Min-Fuellung = prioMinPct) des
-                        -- Lagerziels entsprechen, damit eine DC nie unter diesen Mindestbestand
-                        -- an Fremde verkauft. Ohne diese Klammer wuerde eine "sell to all"-Ware
-                        -- ohne expliziten Override bis auf 0 abverkauft.
-                        local minLimit = math.floor((prioMinPct or 0) * refLimit)
-                        if newLimit < minLimit then newLimit = minLimit end
+                        local newLimit
+                        if src.sell.override then
+                            -- Spieler hat auf der Ref-DC ein EXPLIZITES Sell-Limit gesetzt.
+                            -- Das zaehlt 1:1 — es wird NICHT auf die Min-Fuellung hochge-
+                            -- klammert. (Wer bewusst tiefer verkaufen will, darf das auch
+                            -- beim "Verkauf an alle".)
+                            newLimit = math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
+                        else
+                            -- KEIN explizites Limit gesetzt → Schutz-Default: globale
+                            -- Min-Fuellung als Reserve, die NICHT an NPCs verkauft wird.
+                            -- Verhindert, dass eine "Verkauf an alle"-Ware ohne Limit bis
+                            -- auf 0 abverkauft wird.
+                            newLimit = math.floor((prioMinPct or 0) * refLimit)
+                        end
+                        -- Validierungs-Log: zeigt ob explizites Limit oder Min-Fuellung-
+                        -- Default griff (laeuft nur fuer Waren mit eigener Verkaufsregel).
+                        log(string.format("  sell-to-all %s: Limit=%d (%s, refLimit=%d, prioMin=%.0f%%)",
+                            tostring(ware), newLimit,
+                            src.sell.override and "explizit" or "Min-Fuellung-Default",
+                            refLimit, (prioMinPct or 0) * 100))
                         if newLimit > 0 then
                             C.SetContainerSellLimitOverride(tgtID64, ware, newLimit)
                             nSell = nSell + 1

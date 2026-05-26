@@ -15,14 +15,22 @@ Open items, planned features, and ongoing investigations — in no particular pr
 - [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
   sizes (small DC vs. very large Prio-DC).
 
-- [x] **Sell threshold on DCs** — ensure the minimum sell threshold on DCs always
-  matches at least the globally configured threshold when *sell to all* is active.
-  Implemented in `ui/dn_sync.lua` (`syncDC`, sell `ownRule` branch): when a ware is
-  sellable under the user's own trade rule (sell-to-all), the per-ware sell limit
-  override is clamped to at least `prioMinPct * refLimit` (the global Min-Fill
-  threshold). Prevents a DC from selling a ware down to 0 to NPCs when no explicit
-  override was set. The mod-managed internal-distribution path (sell limit 0,
-  protected by "no trade with others") is intentionally left untouched.
+- [x] **Sell threshold on DCs** — the global Min-Fill is a *default* sell floor,
+  but an explicitly configured threshold always takes precedence.
+  - **NetTrade-driven sell** (`md/dn_core.xml`, `DN_Do_Sell` legacy loop + Phase 0
+    `sell_cont`): the local sell floor a DC must stay above is
+    `min(Min-Fill, sell_pct)`, so a configured `sell_pct` below Min-Fill is
+    honoured (the network sells down to it). One-shot sells (`sell_once`) are fully
+    exempt from any threshold until the configured quantity is sold.
+  - **Sell-to-all rule sync** (`ui/dn_sync.lua`, `syncDC` sell `ownRule` branch):
+    when the player set no explicit per-ware sell limit, the DC's sell limit is
+    floored at `prioMinPct * refLimit` (Min-Fill) so a sell-to-all ware is not
+    drained to 0. An explicit per-ware sell limit on the Reference DC counts as-is
+    and is never raised to Min-Fill.
+  - The mod-managed internal-distribution path (sell limit 0, protected by "no
+    trade with others") is intentionally left untouched.
+  - Documented in `docs/configuration.md` → *Network Trade → Sell threshold vs.
+    Min-Fill*.
 
 ---
 
