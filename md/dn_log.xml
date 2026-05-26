@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mdscript name="dn_log"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <cue name="DN_Log" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- global.$dn_debug_level: 0=stumm 1=Fehler 2=Info 3=Debug -->
+        <set_value name="$maxlvl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="event.param.$lvl le $maxlvl">
+          <set_value name="$tag" exact="
+            if event.param.$lvl == 1 then 'ERR'
+            else if event.param.$lvl == 3 then 'DBG'
+            else 'INF'"/>
+          <debug_text
+            text="'[DN][' + $tag + '][' + event.param.$src + '] ' + event.param.$msg"
+            filter="error"/>
+        </do_if>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>

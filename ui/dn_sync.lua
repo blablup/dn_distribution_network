@@ -1,0 +1,812 @@
+-- ============================================================
+-- Distribution Network – dn_sync.lua
+-- Synchronisiert Wareneinstellungen von Referenz-DC auf alle DCs.
+-- Prio-DCs bekommen höhere Kauf-Limits (prio_max_pct).
+-- Normale DCs werden auf prio_min_pct gekappt.
+-- ============================================================
+
+local ffi = require("ffi")
+local C = ffi.C
+
+ffi.cdef [[
+    typedef uint64_t UniverseID;
+    typedef int32_t  TradeRuleID;
+    UniverseID GetPlayerID(void);
+    uint32_t GetNumCargoTransportTypes(UniverseID containerid, bool merge);
+    uint32_t GetCargoTransportTypes(StorageInfo* result, uint32_t resultlen, UniverseID containerid, bool merge, bool aftertradeorders);
+    bool    GetContainerWareIsBuyable(UniverseID containerid, const char* wareid);
+    bool    GetContainerWareIsSellable(UniverseID containerid, const char* wareid);
+    int32_t GetContainerBuyLimit(UniverseID containerid, const char* wareid);
+    int32_t GetContainerSellLimit(UniverseID containerid, const char* wareid);
+    bool    HasContainerBuyLimitOverride(UniverseID containerid, const char* wareid);
+    bool    HasContainerSellLimitOverride(UniverseID containerid, const char* wareid);
+    bool    HasContainerOwnTradeRule(UniverseID containerid, const char* ruletype, const char* wareid);
+    void    ClearContainerBuyLimitOverride(UniverseID containerid, const char* wareid);
+    void    ClearContainerSellLimitOverride(UniverseID containerid, const char* wareid);
+    void    SetContainerBuyLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);
+    void    SetContainerSellLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);
+    void    SetContainerWareIsBuyable(UniverseID containerid, const char* wareid, bool allowed);
+    void    SetContainerWareIsSellable(UniverseID containerid, const char* wareid, bool allowed);
+    TradeRuleID GetContainerTradeRuleID(UniverseID containerid, const char* ruletype, const char* wareid);
+    void    SetContainerTradeRule(UniverseID containerid, TradeRuleID id, const char* ruletype, const char* wareid, bool value);
+    void    AddTradeWare(UniverseID containerid, const char* wareid);
+    void    RemoveTradeWare(UniverseID containerid, const char* wareid);
+    void    SetContainerNPCTrade(UniverseID containerid, bool enable);
+    bool    HasContainerStockLimitOverride(UniverseID containerid, const char* wareid);
+    int32_t GetContainerStockLimit(UniverseID containerid, const char* wareid);
+    void    SetContainerStockLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);
+    void    ClearContainerStockLimitOverride(UniverseID containerid, const char* wareid);
+    uint32_t GetNumWares(const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
+    uint32_t GetWares(const char** result, uint32_t resultlen, const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
+    double  GetContainerWareConsumption(UniverseID containerid, const char* wareid, bool ignorestate);
+    double  GetContainerWareProduction(UniverseID containerid, const char* wareid, bool ignorestate);
+]]
+
+local function log(msg)
+    if type(DebugError) == "function" then
+        DebugError("[DN][lua] " .. tostring(msg))
+    end
+end
+
+-- Component-Referenz → uint64
+local function toID64(value)
+    if value == nil then return 0 end
+    local t = type(value)
+    if t == "number" then return value end
+    if t == "cdata"  then return tonumber(value) or ConvertStringTo64Bit(tostring(value)) end
+    if t == "userdata" or t == "string" then
+        local s = tostring(value)
+        local num = s:match("ID:%s*(%d+)")
+        if num then return tonumber(num) end
+        return ConvertStringTo64Bit(s)
+    end
+    return 0
+end
+
+local function getPlayerId()
+    local current = C.GetPlayerID()
+    if current == nil or current == 0 then return 0 end
+    return ConvertStringToLuaID(tostring(current))
+end
+
+-- Cargo-Kapazitäten nach Transport-Typ
+local function getCargoCapacities(id64)
+    local caps = {}
+    local n = C.GetNumCargoTransportTypes(id64, true)
+    if n == 0 then return caps end
+    local buf = ffi.new("StorageInfo[?]", n)
+    local count = C.GetCargoTransportTypes(buf, n, id64, true, false)
+    for i = 0, count - 1 do
+        local t = ffi.string(buf[i].transport)
+        caps[t] = (caps[t] or 0) + buf[i].capacity
+    end
+    return caps
+end
+
+-- Alle Waren + Einstellungen einer Station lesen
+local function collectWareData(id64)
+    local luaID = ConvertStringToLuaID(tostring(id64))
+    local products, tradewares, cargoWares
+    local ok = pcall(function()
+        products, tradewares, cargoWares = GetComponentData(luaID, "products", "tradewares", "cargo")
+    end)
+    if not ok then
+        log("GetComponentData fehlgeschlagen für " .. tostring(id64))
+        return nil
+    end
+    if type(products)   ~= "table" then products   = {} end
+    if type(tradewares) ~= "table" then tradewares = {} end
+    if type(cargoWares) ~= "table" then cargoWares = {} end
+
+    local wares, waresSet = {}, {}
+    local function addWare(w)
+        if w and not waresSet[w] then
+            waresSet[w] = true
+            wares[#wares + 1] = w
+        end
+    end
+    for _, w in ipairs(products)   do addWare(w) end
+    for _, w in ipairs(tradewares) do addWare(w) end
+    for w, _ in pairs(cargoWares)  do addWare(w) end
+
+    local caps = getCargoCapacities(id64)
+    local wareMap = {}
+    for _, ware in ipairs(wares) do
+        local transport = "container"
+        if GetWareData then
+            local _, t = GetWareData(ware, "name", "transport")
+            if t then transport = t end
+        end
+        local capForWare   = caps[transport] or 0
+        local storageLimit = 0
+        -- GetWareProductionLimit ist eine globale X4-Funktion (nicht in FFI cdef)
+        if type(GetWareProductionLimit) == "function" then
+            storageLimit = GetWareProductionLimit(id64, ware) or 0
+        end
+        local storagePct = (capForWare > 0) and (100.0 * storageLimit / capForWare) or 100.0
+        local okOvr, hasOvr = pcall(function()
+            return C.HasContainerStockLimitOverride(id64, ware)
+        end)
+        local storageLimitOverride = okOvr and hasOvr or false
+        wareMap[ware] = {
+            transport            = transport,
+            storageLimit         = storageLimit,
+            storagePct           = storagePct,
+            storageLimitOverride = storageLimitOverride,
+            buy = {
+                allowed  = C.GetContainerWareIsBuyable(id64, ware),
+                limit    = C.GetContainerBuyLimit(id64, ware),
+                limitPct = (storageLimit > 0) and (100.0 * C.GetContainerBuyLimit(id64, ware) / storageLimit) or 100.0,
+                override = C.HasContainerBuyLimitOverride(id64, ware),
+                rule     = C.GetContainerTradeRuleID(id64, "buy", ware),
+                ownRule  = C.HasContainerOwnTradeRule(id64, "buy", ware),
+            },
+            sell = {
+                allowed  = C.GetContainerWareIsSellable(id64, ware),
+                limit    = C.GetContainerSellLimit(id64, ware),
+                limitPct = (storageLimit > 0) and (100.0 * C.GetContainerSellLimit(id64, ware) / storageLimit) or 100.0,
+                override = C.HasContainerSellLimitOverride(id64, ware),
+                rule     = C.GetContainerTradeRuleID(id64, "sell", ware),
+                ownRule  = C.HasContainerOwnTradeRule(id64, "sell", ware),
+            },
+        }
+    end
+    return { id64 = id64, wares = wares, wareMap = wareMap, caps = caps }
+end
+
+-- Einzelne Ware nach AddTradeWare nachladen — vermeidet teuren Full-Station-
+-- Rescan, der bei vielen Waren tausende FFI-Calls in einem Event-Callback macht
+-- (Crash-Risiko bei der Initial-Sync einer leeren DC).
+local function loadSingleWare(tgtID64, ware, tgtData)
+    if not tgtData then return nil end
+    local transport = "container"
+    if GetWareData then
+        local _, t = GetWareData(ware, "name", "transport")
+        if t then transport = t end
+    end
+    local capForWare   = tgtData.caps[transport] or 0
+    local storageLimit = 0
+    if type(GetWareProductionLimit) == "function" then
+        storageLimit = GetWareProductionLimit(tgtID64, ware) or 0
+    end
+    local storagePct = (capForWare > 0) and (100.0 * storageLimit / capForWare) or 100.0
+    local entry = {
+        transport            = transport,
+        storageLimit         = storageLimit,
+        storagePct           = storagePct,
+        storageLimitOverride = false,
+        buy = {
+            allowed  = C.GetContainerWareIsBuyable(tgtID64, ware),
+            limit    = C.GetContainerBuyLimit(tgtID64, ware),
+            limitPct = 100.0,
+            override = false,
+            rule     = C.GetContainerTradeRuleID(tgtID64, "buy", ware),
+            ownRule  = false,
+        },
+        sell = {
+            allowed  = C.GetContainerWareIsSellable(tgtID64, ware),
+            limit    = C.GetContainerSellLimit(tgtID64, ware),
+            limitPct = 100.0,
+            override = false,
+            rule     = C.GetContainerTradeRuleID(tgtID64, "sell", ware),
+            ownRule  = false,
+        },
+    }
+    tgtData.wareMap[ware] = entry
+    tgtData.wares[#tgtData.wares + 1] = ware
+    return entry
+end
+
+-- Sync eine Ziel-Station
+local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
+    local capPct = isPrioDC and prioMaxPct or prioMinPct
+    log("syncDC: " .. tostring(tgtID64) .. (isPrioDC and " [PRIO]" or "") .. " capPct=" .. string.format("%.0f%%", capPct * 100))
+
+    local tgtData = collectWareData(tgtID64)
+    if not tgtData then
+        log("  Ziel nicht lesbar")
+        return { added = 0, buy = 0, sell = 0, rules = 0 }
+    end
+
+    local nAdded, nBuy, nSell, nRule = 0, 0, 0, 0
+
+    for _, ware in ipairs(srcData.wares) do
+        local src = srcData.wareMap[ware]
+        if src then
+            local tgt = tgtData.wareMap[ware]
+            if not tgt then
+                C.AddTradeWare(tgtID64, ware)
+                nAdded = nAdded + 1
+                tgt = loadSingleWare(tgtID64, ware, tgtData)
+            end
+
+            if tgt then
+                local tgtCap = tgtData.caps[src.transport] or 0
+
+                -- Hinweis: SetContainerStockLimitOverride ist in X4 sandbox-restricted
+                -- (engine blockiert FFI-Zugriff aus MD-Event-Kontext). Daher übertragen
+                -- wir die Lager-Allokation NICHT direkt; stattdessen wirkt das Buy-Limit
+                -- (weiter unten gesetzt) als de-facto Stock-Ziel — X4's automatische
+                -- Frachtraumzuweisung verteilt den physischen Platz proportional dazu.
+
+                -- ──────────────────────────────────────────────────────
+                -- Neue Logik: Mod erstellt automatisch Buy-Offers für DCs
+                -- damit Frachter zwischen ihnen verteilen können.
+                --
+                -- Auf Ref-DC pro Ware:
+                --   "Stationseinstellung verwenden" gesetzt (ownRule=false)
+                --     → Der Mod handhabt die Ware: setzt buy aktiv mit Limit basierend
+                --       auf Lagerfläche × capPct. Keine sell-offer (interne Verteilung).
+                --   "Keine Beschränkung" oder andere Regel gesetzt (ownRule=true)
+                --     → Spieler will diese Ware extern handeln: Regel + Limits 1:1 kopieren
+                -- ──────────────────────────────────────────────────────
+
+                -- ─ Kauf ─
+                if src.buy.ownRule then
+                    -- User hat manuelle Regel auf Ref-DC → 1:1 kopieren
+                    C.SetContainerWareIsBuyable(tgtID64, ware, src.buy.allowed)
+                    if src.buy.allowed and src.buy.override then
+                        local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
+                        local newLimit = math.max(math.floor(src.buy.limitPct * refLimit / 100.0), 0)
+                        C.SetContainerBuyLimitOverride(tgtID64, ware, newLimit)
+                        nBuy = nBuy + 1
+                    else
+                        C.ClearContainerBuyLimitOverride(tgtID64, ware)
+                    end
+                    C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
+                    nRule = nRule + 1
+                else
+                    -- Mod handhabt: Buy-Offer aktiv für interne Verteilung
+                    C.SetContainerWareIsBuyable(tgtID64, ware, true)
+                    if tgt.storageLimit > 0 then
+                        -- Buy-Limit = storageLimit (gesamtes Lager kann gefüllt werden)
+                        C.SetContainerBuyLimitOverride(tgtID64, ware, tgt.storageLimit)
+                        nBuy = nBuy + 1
+                    else
+                        C.ClearContainerBuyLimitOverride(tgtID64, ware)
+                    end
+                    -- Keine ware-spezifische Override → globale Stationsregel ("Tausch nicht mit anderen") greift
+                    -- Wir machen NICHTS an der TradeRule, damit Player-Trades durchgehen.
+                    -- (Frühere Version SetContainerTradeRule(-1, ..., false) hat eigene Schiffe blockiert.)
+                end
+
+                -- ─ Verkauf ─
+                if src.sell.ownRule then
+                    -- User-Regel: 1:1 kopieren
+                    C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
+                    if src.sell.allowed and src.sell.override then
+                        local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
+                        local newLimit = math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
+                        C.SetContainerSellLimitOverride(tgtID64, ware, newLimit)
+                        nSell = nSell + 1
+                    else
+                        C.ClearContainerSellLimitOverride(tgtID64, ware)
+                    end
+                    C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
+                else
+                    -- Mod handhabt: KEIN Sell-Offer (Ware bleibt im Netzwerk)
+                    -- Frachter holen die Ware via internal trade direkt aus dem Lager
+                    C.SetContainerWareIsSellable(tgtID64, ware, true)
+                    if tgt.storageLimit > 0 then
+                        -- Sell-Limit auf 0 = "verkaufen wenn mehr als 0 da" → alle Ware verkaufbar
+                        -- Bei "Tausch nicht mit anderen" gehen NPC nicht ran, nur Player-Frachter
+                        C.SetContainerSellLimitOverride(tgtID64, ware, 0)
+                        nSell = nSell + 1
+                    end
+                    -- Sell TradeRule: ebenfalls globale Stationsregel wirken lassen
+                end
+            end
+        end
+    end
+
+    log(string.format("  Fertig: +Waren=%d Kauf=%d Verk=%d Regeln=%d", nAdded, nBuy, nSell, nRule))
+    return { added = nAdded, buy = nBuy, sell = nSell, rules = nRule }
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Source-Daten-Cache: collectWareData(refDC) ist teuer (alle Waren der Station).
+-- Da MD jetzt N Lua-Events pro Sync-Zyklus schickt (1 pro Target-DC), würden wir
+-- ohne Cache N-mal dieselbe Ref-DC neu analysieren. Cache wird invalidiert wenn
+-- 5s ohne neuen Sync-Request vergangen sind ODER ref-ID wechselt.
+-- ─────────────────────────────────────────────────────────────────────────────
+local srcCache = { id64 = 0, data = nil, t = 0 }
+local function getSourceData(refID64)
+    local now = GetCurRealTime and GetCurRealTime() or 0
+    if srcCache.id64 == refID64 and srcCache.data and (now - srcCache.t) < 5 then
+        return srcCache.data
+    end
+    srcCache.data = collectWareData(refID64)
+    srcCache.id64 = refID64
+    srcCache.t    = now
+    return srcCache.data
+end
+
+-- Event-Handler
+-- MD-Pattern (analog zum Collector-Loop): Pro Target-DC ein eigenes Event.
+-- Job-Inhalt: { $ref=refDC, $tgt=targetDC, $prio=0|1 }. Keine Listen-Übergabe
+-- mehr — alle Werte sind atomare Component-Refs/Zahlen, die zuverlässig durch
+-- die MD->Lua-Bridge gehen.
+local function onSyncRequest(_, seq)
+    local pid = getPlayerId()
+    if pid == 0 then
+        log("Player-ID = 0")
+        return
+    end
+
+    local jobs = GetNPCBlackboard(pid, "$DN_SyncJobs")
+    if type(jobs) ~= "table" then
+        log("$DN_SyncJobs nicht vorhanden im Blackboard")
+        return
+    end
+
+    -- seq kann number/string mit oder ohne $-Prefix sein
+    local job = nil
+    if seq ~= nil then
+        job = jobs[seq] or jobs[tostring(seq)]
+        if not job and type(seq) == "number" then
+            job = jobs["$" .. seq]
+        end
+        if not job and type(seq) == "string" then
+            local n = tonumber(seq)
+            if n then job = jobs[n] end
+        end
+    end
+
+    if type(job) ~= "table" then
+        log("Job seq=" .. tostring(seq) .. " nicht gefunden")
+        return
+    end
+
+    local refDC  = job["$ref"]  or job.ref
+    local tgtDC  = job["$tgt"]  or job.tgt
+    local prioFlag = job["$prio"] or job.prio or 0
+
+    -- Diesen Job aufräumen (andere Jobs unberührt lassen)
+    jobs[seq] = nil
+    if type(seq) == "number" then
+        jobs["$" .. seq] = nil
+        jobs[tostring(seq)] = nil
+    end
+    SetNPCBlackboard(pid, "$DN_SyncJobs", jobs)
+
+    if not refDC or not tgtDC then
+        log("Job #" .. tostring(seq) .. " unvollstaendig (ref=" .. tostring(refDC)
+            .. " tgt=" .. tostring(tgtDC) .. ")")
+        return
+    end
+
+    local refID64 = toID64(refDC)
+    local tgtID64 = toID64(tgtDC)
+    if refID64 == 0 or tgtID64 == 0 then
+        log("Job #" .. tostring(seq) .. " ungueltige IDs (ref=" .. tostring(refID64)
+            .. " tgt=" .. tostring(tgtID64) .. ")")
+        return
+    end
+
+    -- Prio-Schwellwerte
+    local prioMinPct = 0.20
+    local prioMaxPct = 0.80
+    local pmin = GetNPCBlackboard(pid, "$dn_prio_min_pct")
+    local pmax = GetNPCBlackboard(pid, "$dn_prio_max_pct")
+    if type(pmin) == "number" then prioMinPct = pmin end
+    if type(pmax) == "number" then prioMaxPct = pmax end
+
+    local srcData = getSourceData(refID64)
+    if not srcData then
+        log("Job #" .. tostring(seq) .. ": Ref-DC " .. tostring(refID64) .. " nicht lesbar")
+        return
+    end
+
+    local isPrioDC = (prioFlag == 1) or (prioFlag == true)
+    log(string.format("Job #%s: %s -> %s%s (%d Quell-Waren)",
+        tostring(seq), tostring(refID64), tostring(tgtID64),
+        isPrioDC and " [PRIO]" or "", #srcData.wares))
+
+    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
+    log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits",
+        tostring(seq), r.added, r.buy))
+end
+
+-- ============================================================
+-- DN.SetTradePolicy – setzt "Tausch nicht mit anderen" auf eine DC-Station
+-- ============================================================
+local function onSetTradePolicy()
+    local pid = getPlayerId()
+    if pid == 0 then return end
+
+    local station = GetNPCBlackboard(pid, "$dn_policy_station")
+    SetNPCBlackboard(pid, "$dn_policy_station", nil)
+    if not station then
+        log("SetTradePolicy: kein station im Blackboard")
+        return
+    end
+
+    local id64 = toID64(station)
+    if id64 == 0 then
+        log("SetTradePolicy: station ID = 0")
+        return
+    end
+
+    local ok, err = pcall(function()
+        C.SetContainerNPCTrade(id64, false)
+    end)
+    if ok then
+        log("SetTradePolicy: Tausch-nicht-mit-anderen gesetzt für " .. tostring(id64))
+    else
+        log("SetTradePolicy: SetContainerNPCTrade fehlgeschlagen – " .. tostring(err))
+    end
+end
+
+-- ============================================================
+-- DN.AutoConfigure – Smart-Defaults für eine (Ref-)DC.
+--
+-- Erwartet im Blackboard player.entity.$DN_AutoConfigRequest =
+--   table[
+--     $station = <stationref>,
+--     $maxPct  = <float, default 0.15>,
+--     $wares   = table[ <wareid> = table[$prod=N, $cons=N], ... ]
+--   ]
+--
+-- Schritte pro Transport-Gruppe (solid/liquid/container):
+--   1. Liste der Waren in dieser Gruppe sammeln (transport-Match)
+--   2. Pro Ware Gewicht berechnen: 1 + prod*2 + max(0,prod-cons)*3
+--   3. Gewichte zu Volumen-Anteilen normalisieren
+--   4. Anteile bei maxPct cappen
+--   5. Pro Ware Mengen-Allokation berechnen (Volumen / Ware-Volumen)
+--   6. Buy/Sell aktivieren, Stock-Limit setzen, Buy-Limit auf Stock-Limit,
+--      Sell-Limit auf 0 (Mod-managed externe Verteilung).
+-- ============================================================
+local function onAutoConfigure()
+    log("onAutoConfigure: Start")
+    local pid = getPlayerId()
+    if pid == 0 then log("AutoConfig: pid=0") return end
+
+    local req = GetNPCBlackboard(pid, "$DN_AutoConfigRequest")
+    if type(req) ~= "table" then
+        log("AutoConfig: kein Request im Blackboard")
+        return
+    end
+    SetNPCBlackboard(pid, "$DN_AutoConfigRequest", nil)
+
+    local station   = req.station   or req["$station"]
+    local maxPct    = req.maxPct    or req["$maxPct"] or 0.15
+    local wares     = req.wares     or req["$wares"]
+    -- Mode: 0=nur Wirtschaft, 1=+Drohnen-Tag, 2=Alle Waren
+    local mode      = req.mode      or req["$mode"]
+    if type(mode) ~= "number" then
+        -- Rückwärts-Kompat: alter $allWares-Flag (boolean)
+        local legacy = req.allWares or req["$allWares"]
+        if legacy == true then mode = 2 else mode = 1 end
+    end
+    if not station or type(wares) ~= "table" then
+        log("AutoConfig: ungueltige Request-Struktur")
+        return
+    end
+
+    local stID64 = toID64(station)
+    if stID64 == 0 then log("AutoConfig: station ID = 0") return end
+
+    -- Cargo-Kapazitäten der Ziel-Station (pro Transport-Typ, in m³)
+    local caps = getCargoCapacities(stID64)
+    local modeNames = {[0]="nur Wirtschaft", [1]="+Drohnen", [2]="alle Waren", [3]="+Drohnen+Bauteile"}
+    log(string.format("AutoConfig: Station=%s maxPct=%.0f%% mode=%d (%s)",
+                      tostring(stID64), maxPct * 100, mode, modeNames[mode] or "?"))
+
+    -- ──────────────────────────────────────────────────────
+    -- Ware-Set erweitern via C.GetWares (Tag-basiert).
+    --
+    -- Exklusions-Tags filtern Station-Module, Schiffsbau-Wares und Inventur-Items
+    -- raus, die zwar tagged sind aber nicht im DC zu stocken sind:
+    --   buildmodule  → Stationsmodul-Wares (module_arg_prod_*, etc.)
+    --   ship         → Schiffshüllen-Wares
+    --   inventory    → Inventur-Items (Spieler-Inventar)
+    --   missiononly  → Wares die nur in Missionen vorkommen
+    --   noplayerblueprint → Wares ohne Blueprint des Spielers
+    --
+    -- Default-Modus: nur 'drone'-Tag (Drohnen für Stationen).
+    --   Bauteile + Forschungsmaterial kommen via MD-Buildtasks (siehe DN_Auto_Configure)
+    --   automatisch in die Statistik wenn der Spieler aktive Bauten/Forschung hat.
+    --
+    -- Alle-Waren-Modus: kompletter Katalog ohne Module/Schiffe/Inventur.
+    -- ──────────────────────────────────────────────────────
+    local exclusion = "missiononly noplayerblueprint buildmodule ship inventory"
+
+    local function addWaresFromTag(tag)
+        local okNum, n = pcall(function()
+            return C.GetNumWares(tag, false, "", exclusion)
+        end)
+        if not okNum or not n or n == 0 then return 0 end
+        local buf = ffi.new("const char*[?]", n)
+        local okGet, count = pcall(function()
+            return C.GetWares(buf, n, tag, false, "", exclusion)
+        end)
+        if not okGet or not count then return 0 end
+        local added = 0
+        for i = 0, count - 1 do
+            local w = ffi.string(buf[i])
+            if w ~= "" and not wares[w] then
+                wares[w] = { prod = 0, cons = 0 }
+                added = added + 1
+            end
+        end
+        return added
+    end
+
+    if mode == 2 then
+        local n = addWaresFromTag("")  -- all wares, no tag restriction
+        log("AutoConfig: +" .. n .. " Waren via 'alle Waren'-Modus")
+    elseif mode == 3 then
+        -- Economy + drones + build-supply components (superset of mode 1)
+        local nd = addWaresFromTag("drone")
+        local nb = addWaresFromTag("buildsupply")
+        log("AutoConfig: +" .. nd .. " Drohnen + " .. nb .. " Bau-Komponenten")
+    elseif mode == 1 then
+        local nd = addWaresFromTag("drone")
+        log("AutoConfig: +" .. nd .. " Drohnen-Waren (Bauteile/Forschung via MD-Buildtasks)")
+    else
+        log("AutoConfig: Nur Wirtschaft (keine Tag-Erweiterung)")
+    end
+
+    -- ──────────────────────────────────────────────────────
+    -- Stale-Cleanup: existierende tradewares der Station holen und
+    -- alle, die nicht im neuen Soll-Set sind, via RemoveTradeWare entfernen.
+    -- Behebt den Fall, dass ein voriger "alle Waren"-Lauf Waren hinterließ,
+    -- die jetzt nicht mehr gewünscht sind.
+    -- ──────────────────────────────────────────────────────
+    local nRemoved = 0
+    do
+        local luaID = ConvertStringToLuaID(tostring(stID64))
+        local okCur, currentWares = pcall(function()
+            return GetComponentData(luaID, "tradewares")
+        end)
+        if okCur and type(currentWares) == "table" then
+            for _, w in ipairs(currentWares) do
+                if type(w) == "string" and not wares[w] then
+                    local okRm = pcall(function() C.RemoveTradeWare(stID64, w) end)
+                    if okRm then nRemoved = nRemoved + 1 end
+                end
+            end
+        end
+    end
+    if nRemoved > 0 then
+        log("AutoConfig: " .. nRemoved .. " Stale-Waren entfernt (vorheriger Modus).")
+    end
+
+    -- ──────────────────────────────────────────────────────
+    -- 1. Wares nach Transport-Typ gruppieren + Ware-Volumen lookup
+    -- ──────────────────────────────────────────────────────
+    local groups = {}  -- groups[transport] = { wareEntries... }
+    local wareList = {}
+    for wname, stats in pairs(wares) do
+        if type(wname) == "string" then
+            local transport, volume = "container", 1
+            if type(GetWareData) == "function" then
+                local ok, _, t, v = pcall(GetWareData, wname, "name", "transport", "volume")
+                if ok then
+                    transport = t or "container"
+                    volume    = v or 1
+                end
+            end
+            local prod = (stats and (stats.prod or stats["$prod"])) or 0
+            local cons = (stats and (stats.cons or stats["$cons"])) or 0
+            local entry = {
+                ware      = wname,
+                transport = transport,
+                volume    = math.max(1, volume),
+                prod      = prod,
+                cons      = cons,
+                weight    = 1 + prod * 2 + math.max(0, prod - cons) * 3,
+            }
+            groups[transport] = groups[transport] or {}
+            table.insert(groups[transport], entry)
+            wareList[#wareList + 1] = entry
+        end
+    end
+
+    -- ──────────────────────────────────────────────────────
+    -- 2. Pro Gruppe Allokation berechnen
+    -- ──────────────────────────────────────────────────────
+    local nApplied = 0
+    for transport, list in pairs(groups) do
+        local groupCap = caps[transport] or 0
+        if groupCap > 0 and #list > 0 then
+            local sumW = 0
+            for _, e in ipairs(list) do sumW = sumW + e.weight end
+            if sumW <= 0 then sumW = 1 end
+
+            local capVol  = groupCap * maxPct  -- max Volumen pro Ware in m³
+
+            -- 1. Pass: rohe Volumen-Anteile mit Cap
+            local usedVol = 0
+            for _, e in ipairs(list) do
+                local share = (e.weight / sumW) * groupCap
+                if share > capVol then share = capVol end
+                e.allocVol = share
+                usedVol = usedVol + share
+            end
+
+            -- 2. Pass: verbleibende Kapazität an noch-nicht-gecappte Waren verteilen
+            local rest = groupCap - usedVol
+            if rest > 0 then
+                local underCapped = {}
+                local underSumW = 0
+                for _, e in ipairs(list) do
+                    if e.allocVol < capVol then
+                        underCapped[#underCapped + 1] = e
+                        underSumW = underSumW + e.weight
+                    end
+                end
+                if underSumW > 0 then
+                    for _, e in ipairs(underCapped) do
+                        local extra = (e.weight / underSumW) * rest
+                        e.allocVol = math.min(capVol, e.allocVol + extra)
+                    end
+                end
+            end
+
+            -- 3. Anwenden: jeden FFI-Call EINZELN in pcall einkapseln, damit ein
+            --    restricted/fehlschlagender Call nicht die nachfolgenden überspringt.
+            --    SetContainerStockLimitOverride ist in X4 sandboxed → wird ausgelassen.
+            --    BuyLimit fungiert als de-facto Lagerziel (auto-Frachtraumzuweisung
+            --    skaliert physischen Platz proportional dazu).
+            for _, e in ipairs(list) do
+                local units = math.floor(e.allocVol / e.volume)
+                if units < 1 then units = 1 end
+                local stepsOk = true
+                pcall(function() C.AddTradeWare(stID64, e.ware) end)
+                local ok1 = pcall(function() C.SetContainerWareIsBuyable(stID64,  e.ware, true) end)
+                local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)
+                local ok3 = pcall(function() C.SetContainerBuyLimitOverride(stID64,  e.ware, units) end)
+                local ok4 = pcall(function() C.SetContainerSellLimitOverride(stID64, e.ware, 0) end)
+                if ok1 and ok2 and ok3 and ok4 then
+                    nApplied = nApplied + 1
+                end
+            end
+            log(string.format("  Gruppe '%s': %d Waren, Kapazität %d m³ → %d konfiguriert",
+                              transport, #list, groupCap, #list))
+        end
+    end
+
+    log(string.format("AutoConfig fertig: %d Waren angewendet.", nApplied))
+end
+
+-- ============================================================
+-- DN.CalcDemand – berechnet "Time-to-empty"-basierten Bedarf einer Fabrik.
+--
+-- Pro Job (MD sendet 1 Event pro Spieler-Fabrik mit eindeutiger seq):
+--   Eingabe (Blackboard player.entity.$DN_DemandJobs[seq]):
+--     $factory     Spieler-Station mit Input-Bedarf
+--     $wares       table[ware = cargo_count]  (Input-Waren + aktueller Bestand)
+--     $buffer_sec  Sekunden Reichweite die als "Lager voll" gilt (Default 1800)
+--
+--   Berechnung pro Ware:
+--     cons_per_h  = GetContainerWareConsumption(factory, ware)
+--     tte_sec     = cargo_count / cons_per_h * 3600
+--     fill_equiv  = clamp(tte_sec / buffer_sec, 0, 1)
+--
+--   Ausgabe (Blackboard player.entity.$DN_DemandResults[seq]):
+--     $factory  Echo der Factory-Ref
+--     $wares    table[ware = fill_equiv]  (nur Waren mit echtem Bedarf)
+-- ============================================================
+local function onCalcDemand(_, seq)
+    local pid = getPlayerId()
+    if pid == 0 then return end
+
+    local jobs = GetNPCBlackboard(pid, "$DN_DemandJobs")
+    if type(jobs) ~= "table" then return end
+
+    local job = nil
+    if seq ~= nil then
+        job = jobs[seq] or jobs[tostring(seq)]
+        if not job and type(seq) == "number" then
+            job = jobs["$" .. seq]
+        end
+        if not job and type(seq) == "string" then
+            local n = tonumber(seq)
+            if n then job = jobs[n] end
+        end
+    end
+    if type(job) ~= "table" then
+        log("[demand] Job seq=" .. tostring(seq) .. " nicht gefunden")
+        return
+    end
+
+    local factory   = job["$factory"]   or job.factory
+    local waresIn   = job["$wares"]     or job.wares
+    local bufferSec = job["$buffer_sec"] or job.buffer_sec or 1800
+    if type(bufferSec) ~= "number" or bufferSec <= 0 then bufferSec = 1800 end
+
+    -- Job-Slot aufräumen (andere unberührt)
+    jobs[seq] = nil
+    if type(seq) == "number" then
+        jobs["$" .. seq] = nil
+        jobs[tostring(seq)] = nil
+    end
+    SetNPCBlackboard(pid, "$DN_DemandJobs", jobs)
+
+    if not factory or type(waresIn) ~= "table" then
+        log("[demand] Job #" .. tostring(seq) .. " unvollstaendig")
+        return
+    end
+
+    local stID64 = toID64(factory)
+    if stID64 == 0 then return end
+
+    local outWares = {}
+    local nMatched = 0
+    local nFFIfail = 0
+    local nNoCons  = 0
+    local nFull    = 0
+    for ware, cargoCount in pairs(waresIn) do
+        if type(ware) == "string" then
+            local cnt = tonumber(cargoCount) or 0
+            local cons = 0
+            local consSource = "none"
+            local ffiOK = true
+            -- WICHTIG: ignorestate=TRUE liefert die DESIGNED-Konsumrate,
+            -- auch wenn die Fabrik gerade nicht produziert (z.B. weil ein
+            -- Input fehlt). Sonst entsteht der Chicken-and-Egg-Effekt:
+            -- Fabrik hat 0 Energiezellen → Produktion gestoppt → cons=0 →
+            -- wir registrieren keinen Bedarf → keine Energiezellen werden
+            -- prio-versorgt → Fabrik bleibt leer.
+            --
+            -- Fallback auf ignorestate=false nur falls ignorestate=true einen
+            -- offensichtlich falschen Wert liefert (sehr selten, defensive).
+            local okIS, vIS = pcall(function()
+                return C.GetContainerWareConsumption(stID64, ware, true)
+            end)
+            if okIS and type(vIS) == "number" and vIS > 0 then
+                cons = vIS
+                consSource = "designed"
+            else
+                local okC, vC = pcall(function()
+                    return C.GetContainerWareConsumption(stID64, ware, false)
+                end)
+                if okC and type(vC) == "number" then
+                    if vC > 0 then
+                        cons = vC
+                        consSource = "current"
+                    end
+                else
+                    ffiOK = false
+                    nFFIfail = nFFIfail + 1
+                end
+            end
+            if cons > 0 then
+                -- cons ist pro Stunde → time_to_empty in Sekunden
+                local tte_sec = (cnt / cons) * 3600.0
+                local fill_equiv = tte_sec / bufferSec
+                if fill_equiv < 0 then fill_equiv = 0 end
+                if fill_equiv >= 1.0 then
+                    nFull = nFull + 1
+                    log(string.format(
+                        "[demand]   %s cargo=%d cons=%.0f/h(%s) tte=%.0fs fe=%.2f -> voll-genug",
+                        tostring(ware), cnt, cons, consSource, tte_sec, fill_equiv))
+                else
+                    outWares[ware] = fill_equiv
+                    nMatched = nMatched + 1
+                    log(string.format(
+                        "[demand]   %s cargo=%d cons=%.0f/h(%s) tte=%.0fs fe=%.3f urg=%.3f",
+                        tostring(ware), cnt, cons, consSource, tte_sec, fill_equiv, 1.0 - fill_equiv))
+                end
+            elseif ffiOK then
+                nNoCons = nNoCons + 1
+            end
+        end
+    end
+
+    local allResults = GetNPCBlackboard(pid, "$DN_DemandResults")
+    if type(allResults) ~= "table" then allResults = {} end
+    allResults[seq] = { ["$factory"] = factory, ["$wares"] = outWares }
+    SetNPCBlackboard(pid, "$DN_DemandResults", allResults)
+
+    log(string.format(
+        "[demand] Job #%s Fabrik=%s buffer=%ds -> %d Bedarf, %d voll, %d ohne Verbrauch, %d FFI-Fehler",
+        tostring(seq), tostring(stID64), bufferSec, nMatched, nFull, nNoCons, nFFIfail))
+end
+
+RegisterEvent("DN.Sync", onSyncRequest)
+RegisterEvent("DN.SetTradePolicy", onSetTradePolicy)
+RegisterEvent("DN.AutoConfigure",  onAutoConfigure)
+RegisterEvent("DN.CalcDemand",     onCalcDemand)
+log("dn_sync.lua geladen.")

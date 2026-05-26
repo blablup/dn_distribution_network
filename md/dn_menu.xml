@@ -1,0 +1,1491 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Distribution Network - dn_menu.xml
+  Menue via Simple_Menu_API (sn_mod_support_apis).
+  Zugaenglich: Hauptmenue -> Optionen -> Erweiterungsoptionen -> Distribution Network
+
+  Navigation: $dn_menu_page auf blackboard steuert welche Seite gezeigt wird.
+    'main' | 'stations' | 'ships' | 'nettrade' | 'settings' | 'status'
+
+  Alle player-sichtbaren Strings werden ueber {55701, N} aus den t/-Dateien geladen
+  (lokalisiert fuer EN / DE). Nur interne debug_text-Strings bleiben hart kodiert.
+-->
+<mdscript name="dn_menu"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <!-- ══════════ REGISTRIERUNG ══════════ -->
+    <cue name="DN_Menu_Register" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.Simple_Menu_API.Reloaded"/>
+      </conditions>
+      <actions>
+        <do_if value="not global.$dn_menu_page?">
+          <set_value name="global.$dn_menu_page" exact="'main'"/>
+        </do_if>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu"
+          param="table[
+            $id      = 'dn_main_menu',
+            $title   = 'Distribution Network',
+            $onOpen  = DN_Menu_Fill,
+            $columns = 3,
+            $onSelectElement = DN_Menu_OnSelect
+          ]"/>
+        <debug_text text="'[DN][INF][menu] Menu registered.'" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ DISPATCHER ══════════
+         Frisches Öffnen → 'main'. Interne Refreshes setzen $dn_menu_refresh_pending=true.
+    ══════════════════════════════════════════ -->
+    <cue name="DN_Menu_Fill" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <do_if value="global.$dn_menu_refresh_pending? and global.$dn_menu_refresh_pending">
+          <set_value name="global.$dn_menu_refresh_pending" exact="false"/>
+        </do_if>
+        <do_else>
+          <set_value name="global.$dn_menu_page" exact="'main'"/>
+        </do_else>
+
+        <set_value name="$page" exact="global.$dn_menu_page"/>
+        <debug_text text="'[DN][INF][menu] Fill dispatch page=' + $page" filter="error"/>
+        <do_if value="$page == 'stations'">
+          <signal_cue_instantly cue="DN_Fill_Stations"/>
+        </do_if>
+        <do_elseif value="$page == 'ships'">
+          <signal_cue_instantly cue="DN_Fill_Ships"/>
+        </do_elseif>
+        <do_elseif value="$page == 'settings'">
+          <signal_cue_instantly cue="DN_Fill_Settings"/>
+        </do_elseif>
+        <do_elseif value="$page == 'nettrade'">
+          <signal_cue_instantly cue="DN_Fill_NetTrade"/>
+        </do_elseif>
+        <do_elseif value="$page == 'status'">
+          <signal_cue_instantly cue="DN_Fill_Status"/>
+        </do_elseif>
+        <do_else>
+          <signal_cue_instantly cue="DN_Fill_Main"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ══════════ HAUPTSEITE ══════════ -->
+    <cue name="DN_Fill_Main" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dc_list"  exact="global.$dn_dc_list"/>
+        <set_value name="$ref_dc"   exact="global.$dn_ref_dc"/>
+        <set_value name="$dc_count" exact="if $dc_list? then $dc_list.count else 0"/>
+        <set_value name="$ref_name" exact="{55701, 50}"/>
+        <do_if value="$ref_dc? and $ref_dc.exists">
+          <set_value name="$ref_name" exact="$ref_dc.name"/>
+        </do_if>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
+                       $text={55701, 10} + $dc_count + '   ' + {55701, 11} + $ref_name]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_stations']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 20}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_ships']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 21}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_nettrade']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 24}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_status']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 25}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_settings']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 22}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='action_sync']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1200}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='action_collect']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1201}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='action_dump']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1202}]"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ STATIONSLISTE ══════════ -->
+    <cue name="DN_Fill_Stations" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- Spalten-Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=2, $text={55701, 1100}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=3, $text={55701, 1103}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- Alle Spielerstationen ermitteln -->
+        <find_station name="$all_found" space="player.galaxy" multiple="true"/>
+        <set_value name="$stations" exact="[]"/>
+        <do_all exact="$all_found.count" counter="$fi">
+          <do_if value="$all_found.{$fi}.isplayerowned">
+            <append_to_list name="$stations" exact="$all_found.{$fi}"/>
+          </do_if>
+        </do_all>
+
+        <do_all exact="$stations.count" counter="$i">
+          <set_value name="$st" exact="$stations.{$i}"/>
+
+          <!-- Aktuellen Status ermitteln -->
+          <set_value name="$st_is_dc"   exact="false"/>
+          <set_value name="$st_is_ref"  exact="false"/>
+          <set_value name="$st_is_prio" exact="false"/>
+          <do_if value="global.$dn_dc_list?">
+            <do_all exact="global.$dn_dc_list.count" counter="$td">
+              <do_if value="global.$dn_dc_list.{$td} == $st">
+                <set_value name="$st_is_dc" exact="true"/>
+              </do_if>
+            </do_all>
+          </do_if>
+          <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $st">
+            <set_value name="$st_is_ref" exact="true"/>
+          </do_if>
+          <do_if value="$st.manager? and $st.manager.$dn_is_prio?">
+            <set_value name="$st_is_prio" exact="true"/>
+          </do_if>
+          <do_if value="not $st_is_prio and player.entity.$dn_saved_prio_dcs?">
+            <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$mpi1">
+              <do_if value="player.entity.$dn_saved_prio_dcs.{$mpi1} == $st">
+                <set_value name="$st_is_prio" exact="true"/>
+              </do_if>
+            </do_all>
+          </do_if>
+
+          <!-- Dropdown-Startindex: 1=keine 2=DC 3=Prio 4=REF -->
+          <set_value name="$st_opt" exact="
+            if $st_is_ref  then 4
+            else if $st_is_prio then 3
+            else if $st_is_dc   then 2
+            else 1"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $text=$st.name]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=2, $text=(if $st.sector? then $st.sector.name else '?')]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+            param="table[
+              $col=3, $colspan=1,
+              $echo=$st,
+              $options=[
+                table[$text={55701, 113}],
+                table[$text={55701, 111}],
+                table[$text={55701, 112}],
+                table[$text={55701, 110}]
+              ],
+              $startOption=$st_opt,
+              $onDropDownConfirmed=DN_Station_Dropdown
+            ]"/>
+        </do_all>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
+      </actions>
+    </cue>
+
+    <!-- ══ STATION DROPDOWN CALLBACK ══ -->
+    <cue name="DN_Station_Dropdown" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$st"       exact="event.param.$echo"/>
+        <set_value name="$opt_idx"  exact="event.param.$option_index"/>
+
+        <set_value name="$was_dc"   exact="false"/>
+        <set_value name="$was_ref"  exact="false"/>
+        <set_value name="$was_prio" exact="false"/>
+        <do_if value="global.$dn_dc_list?">
+          <do_all exact="global.$dn_dc_list.count" counter="$sci">
+            <do_if value="global.$dn_dc_list.{$sci} == $st">
+              <set_value name="$was_dc" exact="true"/>
+            </do_if>
+          </do_all>
+        </do_if>
+        <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $st">
+          <set_value name="$was_ref" exact="true"/>
+        </do_if>
+        <do_if value="$st.manager? and $st.manager.$dn_is_prio?">
+          <set_value name="$was_prio" exact="true"/>
+        </do_if>
+
+        <!-- 1=keine, 2=DC, 3=Prio-DC, 4=REF-DC -->
+        <do_if value="$opt_idx == 1">
+          <do_if value="$was_prio">
+            <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="$st"/>
+          </do_if>
+          <do_if value="$was_dc or $was_ref">
+            <signal_cue_instantly cue="md.dn_core.DN_Remove_DC" param="$st"/>
+          </do_if>
+        </do_if>
+        <do_elseif value="$opt_idx == 2">
+          <signal_cue_instantly cue="md.dn_core.DN_Add_DC" param="$st"/>
+          <do_if value="$was_prio">
+            <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="$st"/>
+          </do_if>
+        </do_elseif>
+        <do_elseif value="$opt_idx == 3">
+          <signal_cue_instantly cue="md.dn_core.DN_Add_DC" param="$st"/>
+          <do_if value="not $was_prio">
+            <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="$st"/>
+          </do_if>
+        </do_elseif>
+        <do_elseif value="$opt_idx == 4">
+          <signal_cue_instantly cue="md.dn_core.DN_Set_Ref_DC" param="$st"/>
+          <do_if value="$was_prio">
+            <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="$st"/>
+          </do_if>
+        </do_elseif>
+
+        <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ SCHIFFSLISTE ══════════ -->
+    <cue name="DN_Fill_Ships" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- Spalten-Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1110}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=2, $text={55701, 1111}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=3, $text={55701, 1112}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- Alle Spieler-Schiffe mit DC-Kommandeur ermitteln -->
+        <find_ship name="$all_found_s" space="player.galaxy" multiple="true"/>
+        <set_value name="$all_ships" exact="[]"/>
+        <do_all exact="$all_found_s.count" counter="$fj">
+          <do_if value="$all_found_s.{$fj}.isplayerowned">
+            <append_to_list name="$all_ships" exact="$all_found_s.{$fj}"/>
+          </do_if>
+        </do_all>
+
+        <set_value name="$dc_list"   exact="global.$dn_dc_list"/>
+        <set_value name="$found_any" exact="false"/>
+
+        <do_all exact="$all_ships.count" counter="$k">
+          <set_value name="$ship"    exact="$all_ships.{$k}"/>
+          <set_value name="$ship_dc" exact="null"/>
+          <do_if value="@$ship.commander">
+            <set_value name="$ship_top" exact="$ship.commander"/>
+            <do_all exact="5" counter="$lvl_sm">
+              <do_if value="$ship_top.isclass.station"><break/></do_if>
+              <do_if value="not @$ship_top.commander"><break/></do_if>
+              <set_value name="$ship_top" exact="$ship_top.commander"/>
+            </do_all>
+            <do_if value="$ship_top.isclass.station">
+              <do_all exact="$dc_list.count" counter="$d">
+                <do_if value="$dc_list.{$d}.exists and $ship_top == $dc_list.{$d}">
+                  <set_value name="$ship_dc" exact="$dc_list.{$d}"/>
+                </do_if>
+              </do_all>
+            </do_if>
+          </do_if>
+
+          <do_if value="$ship_dc != null">
+            <set_value name="$found_any" exact="true"/>
+            <set_value name="$ship_role" exact="
+              if global.$dn_ship_roles? and global.$dn_ship_roles.{$ship}?
+              then global.$dn_ship_roles.{$ship} else null"/>
+
+            <!-- Startindex: 1=keine 2=Sammler 3=Händler -->
+            <set_value name="$ship_opt" exact="
+              if $ship_role == 'transport' then 2
+              else if $ship_role == 'sell' then 3
+              else 1"/>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=true]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text=$ship.name]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=2, $text=$ship_dc.name]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+              param="table[
+                $col=3, $colspan=1,
+                $echo=$ship,
+                $options=[
+                  table[$text={55701, 212}],
+                  table[$text={55701, 210}],
+                  table[$text={55701, 211}]
+                ],
+                $startOption=$ship_opt,
+                $onDropDownConfirmed=DN_Ship_Dropdown
+              ]"/>
+          </do_if>
+        </do_all>
+
+        <do_if value="not $found_any">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text={55701, 1120}]"/>
+        </do_if>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
+      </actions>
+    </cue>
+
+    <!-- ══ SCHIFF DROPDOWN CALLBACK ══ -->
+    <cue name="DN_Ship_Dropdown" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ship"    exact="event.param.$echo"/>
+        <set_value name="$opt_idx" exact="event.param.$option_index"/>
+
+        <do_if value="$opt_idx == 1">
+          <signal_cue_instantly cue="md.dn_core.DN_Remove_Ship_Role" param="$ship"/>
+        </do_if>
+        <do_elseif value="$opt_idx == 2">
+          <signal_cue_instantly cue="md.dn_core.DN_Set_Ship_Role"
+            param="table[$ship=$ship, $role='transport']"/>
+        </do_elseif>
+        <do_elseif value="$opt_idx == 3">
+          <signal_cue_instantly cue="md.dn_core.DN_Set_Ship_Role"
+            param="table[$ship=$ship, $role='sell']"/>
+        </do_elseif>
+
+        <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ EINSTELLUNGEN ══════════ -->
+    <cue name="DN_Fill_Settings" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+
+        <!-- ─ Abschnitt: Intervalle ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1010},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1020}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=60, $max=1800, $start=global.$dn_sync_interval_s,
+                       $step=60, $suffix='s', $echo='slider_sync',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1021}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=30, $max=600, $start=global.$dn_collect_interval_s,
+                       $step=30, $suffix='s', $echo='slider_collect',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Prioritäts-Schwellwerte ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1011},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1022}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=50, $start=global.$dn_prio_min_pct * 100,
+                       $step=5, $suffix='%', $echo='slider_prio_min',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1023}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=50, $max=100, $start=global.$dn_prio_max_pct * 100,
+                       $step=5, $suffix='%', $echo='slider_prio_max',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1026}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=50, $start=global.$dn_dc_delta_min * 100,
+                       $step=5, $suffix='%', $echo='slider_dc_delta',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1027}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Prioritäts-Basiswerte ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1028},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1029}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=50, $max=200, $start=global.$dn_prio_base_buildstorage,
+                       $step=5, $echo='slider_prio_base_bs',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1030}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=10, $max=100, $start=global.$dn_prio_base_factory,
+                       $step=5, $echo='slider_prio_base_factory',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1031}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=10, $max=100, $start=global.$dn_prio_base_dc,
+                       $step=5, $echo='slider_prio_base_dc',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1032}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=5, $max=50, $start=global.$dn_prio_stage_delta,
+                       $step=1, $echo='slider_prio_delta',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1033}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Auto-Konfiguration ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1034},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1035}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=5, $max=50, $start=global.$dn_autoconfig_max_pct * 100,
+                       $step=5, $suffix='%', $echo='slider_ac_maxpct',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1036}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1037}],
+                         table[$text={55701, 1038}]
+                       ],
+                       $startOption=(if global.$dn_autoconfig_in_loop gt 0 then 2 else 1),
+                       $echo='dropdown_ac_loop',
+                       $onDropDownConfirmed=DN_AC_Loop_Confirm]"/>
+
+        <!-- Ware-Auswahl: 4 Modi (0=Nur Wirtschaft / 1=+Drohnen / 2=Alle / 3=+Bauteile) -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1039}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1040}],
+                         table[$text={55701, 1041}],
+                         table[$text={55701, 1042}],
+                         table[$text={55701, 1043}]
+                       ],
+                       $startOption=(global.$dn_autoconfig_all_wares + 1),
+                       $echo='dropdown_ac_allwares',
+                       $onDropDownConfirmed=DN_AC_AllWares_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1044}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Bedarfssteuerung ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1050},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1051}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1052}],
+                         table[$text={55701, 1053}]
+                       ],
+                       $startOption=(if global.$dn_demand_enabled gt 0 then 2 else 1),
+                       $echo='dropdown_demand_enabled',
+                       $onDropDownConfirmed=DN_Demand_Enabled_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1054}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=200, $start=global.$dn_demand_boost_magnitude,
+                       $step=5, $echo='slider_demand_boost',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1055}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=30, $max=90, $start=global.$dn_demand_decay * 100,
+                       $step=5, $suffix='%', $echo='slider_demand_decay',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1056}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=600, $max=7200, $start=global.$dn_full_buffer_sec,
+                       $step=300, $suffix='s', $echo='slider_full_buffer',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1057}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1058}],
+                         table[$text={55701, 1059}]
+                       ],
+                       $startOption=(if global.$dn_demand_use_buildstorage gt 0 then 2 else 1),
+                       $echo='dropdown_demand_buildstorage',
+                       $onDropDownConfirmed=DN_Demand_Buildstorage_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1060}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Park-Verhalten ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1061},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1062}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1063}],
+                         table[$text={55701, 1064}]
+                       ],
+                       $startOption=(if global.$dn_park_mode == 'docked' then 2 else 1),
+                       $echo='dropdown_park',
+                       $onDropDownConfirmed=DN_Park_Mode_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1065}]"/>
+
+        <!-- Schiff-Tags (farbiges Rollen-Präfix im Namen) -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1066}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1067}],
+                         table[$text={55701, 1068}]
+                       ],
+                       $startOption=(if global.$dn_tag_ships == 1 then 2 else 1),
+                       $echo='dropdown_tag',
+                       $onDropDownConfirmed=DN_Tag_Ships_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1069}]"/>
+
+        <!-- Aktion: Tags jetzt auf bestehende Schiffe anwenden (nur fehlende) -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='action_retag']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1070}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <!-- ─ Abschnitt: Sonstiges ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1012},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1024}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=3, $start=global.$dn_debug_level,
+                       $step=1, $echo='slider_debug',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1025}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ NETZWERK-HANDEL ══════════ -->
+    <cue name="DN_Fill_NetTrade" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ref_dc" exact="@global.$dn_ref_dc"/>
+        <set_value name="$has_ref" exact="false"/>
+        <do_if value="$ref_dc? and $ref_dc != null and @$ref_dc.exists">
+          <set_value name="$has_ref" exact="true"/>
+        </do_if>
+        <set_value name="$num_wares_total" exact="0"/>
+        <do_if value="$has_ref and @$ref_dc.tradewares.list.count">
+          <set_value name="$num_wares_total" exact="$ref_dc.tradewares.list.count"/>
+        </do_if>
+
+        <!-- Filter & Pagination State -->
+        <do_if value="not global.$dn_nettrade_only_configured?">
+          <set_value name="global.$dn_nettrade_only_configured" exact="false"/>
+        </do_if>
+        <do_if value="not global.$dn_nettrade_page?">
+          <set_value name="global.$dn_nettrade_page" exact="1"/>
+        </do_if>
+        <set_value name="$only_cfg" exact="global.$dn_nettrade_only_configured"/>
+        <set_value name="$page_size" exact="6"/>
+
+        <!-- Sichtbare Waren-Liste -->
+        <set_value name="$visible_wares" exact="[]"/>
+        <do_if value="$has_ref">
+          <do_all exact="$num_wares_total" counter="$vi">
+            <set_value name="$vw" exact="$ref_dc.tradewares.list.{$vi}"/>
+            <do_if value="$only_cfg">
+              <set_value name="$vw_keep" exact="false"/>
+              <do_if value="@global.$dn_network_trade.{$vw}">
+                <set_value name="$vwc" exact="global.$dn_network_trade.{$vw}"/>
+                <do_if value="(@$vwc.$sell_pct        and $vwc.$sell_pct        gt 0.0f)
+                           or (@$vwc.$buy_pct         and $vwc.$buy_pct         gt 0.0f)
+                           or (@$vwc.$sell_once_units and $vwc.$sell_once_units gt 0)
+                           or (@$vwc.$buy_once_units  and $vwc.$buy_once_units  gt 0)">
+                  <set_value name="$vw_keep" exact="true"/>
+                </do_if>
+              </do_if>
+              <do_if value="$vw_keep">
+                <append_to_list name="$visible_wares" exact="$vw"/>
+              </do_if>
+            </do_if>
+            <do_else>
+              <append_to_list name="$visible_wares" exact="$vw"/>
+            </do_else>
+          </do_all>
+        </do_if>
+
+        <set_value name="$num_visible"  exact="$visible_wares.count"/>
+        <set_value name="$total_pages"  exact="if $num_visible gt 0 then ($num_visible + $page_size - 1) / $page_size else 1"/>
+        <do_if value="global.$dn_nettrade_page gt $total_pages">
+          <set_value name="global.$dn_nettrade_page" exact="$total_pages"/>
+        </do_if>
+        <do_if value="global.$dn_nettrade_page lt 1">
+          <set_value name="global.$dn_nettrade_page" exact="1"/>
+        </do_if>
+        <set_value name="$cur_page"   exact="global.$dn_nettrade_page"/>
+        <set_value name="$page_start" exact="($cur_page - 1) * $page_size + 1"/>
+        <set_value name="$page_end"   exact="[$cur_page * $page_size, $num_visible].min"/>
+
+        <debug_text text="'[DN][INF][menu] Fill_NetTrade: page=' + $cur_page + '/' + $total_pages + ' visible=' + $num_visible" filter="error"/>
+
+        <!-- Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
+                       $text={55701, 1300} + ' - ' + $cur_page + ' / ' + $total_pages + '  (' + $num_visible + ')',
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <!-- Navigation -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1301}]"/>
+
+        <do_if value="$cur_page gt 1">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true, $echo='nt_prev_page']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text={55701, 1302}]"/>
+        </do_if>
+        <do_if value="$cur_page lt $total_pages">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true, $echo='nt_next_page']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text={55701, 1303}]"/>
+        </do_if>
+
+        <!-- Filter Toggle -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nt_toggle_filter', $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
+                       $text=(if $only_cfg then {55701, 1305} else {55701, 1304})]"/>
+
+        <do_if value="not $has_ref">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text={55701, 1306}]"/>
+        </do_if>
+        <do_elseif value="$num_visible == 0">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3,
+                         $text=(if $only_cfg then {55701, 1307} else {55701, 1308})]"/>
+        </do_elseif>
+        <do_else>
+          <do_all exact="($page_end - $page_start + 1)" counter="$nti_off">
+            <set_value name="$nti" exact="$page_start + $nti_off - 1"/>
+            <set_value name="$ntw" exact="$visible_wares.{$nti}"/>
+
+            <set_value name="$nt_sp" exact="0"/>
+            <set_value name="$nt_bp" exact="0"/>
+            <set_value name="$nt_so" exact="0"/>
+            <set_value name="$nt_bo" exact="0"/>
+            <do_if value="@global.$dn_network_trade.{$ntw}">
+              <set_value name="$ntcfg" exact="global.$dn_network_trade.{$ntw}"/>
+              <do_if value="@$ntcfg.$sell_pct">
+                <set_value name="$nt_sp" exact="$ntcfg.$sell_pct * 100"/>
+              </do_if>
+              <do_if value="@$ntcfg.$buy_pct">
+                <set_value name="$nt_bp" exact="$ntcfg.$buy_pct * 100"/>
+              </do_if>
+              <do_if value="@$ntcfg.$sell_once_units">
+                <set_value name="$nt_so" exact="$ntcfg.$sell_once_units"/>
+              </do_if>
+              <do_if value="@$ntcfg.$buy_once_units">
+                <set_value name="$nt_bo" exact="$ntcfg.$buy_once_units"/>
+              </do_if>
+            </do_if>
+
+            <!-- Netzwerk-Total -->
+            <set_value name="$net_c" exact="0"/>
+            <set_value name="$net_t" exact="0"/>
+            <do_all exact="global.$dn_dc_list.count" counter="$ntdci">
+              <set_value name="$ntd" exact="global.$dn_dc_list.{$ntdci}"/>
+              <do_if value="not @$ntd.exists"><continue/></do_if>
+              <set_value name="$ndc" exact="@$ntd.cargo.{$ntw}.count"/>
+              <do_if value="not $ndc?"><set_value name="$ndc" exact="0"/></do_if>
+              <set_value name="$ndt" exact="@$ntd.cargo.{$ntw}.target"/>
+              <do_if value="not $ndt?"><set_value name="$ndt" exact="0"/></do_if>
+              <set_value name="$net_c" exact="$net_c + $ndc"/>
+              <set_value name="$net_t" exact="$net_t + $ndt"/>
+            </do_all>
+            <set_value name="$net_pct" exact="if $net_t gt 0 then $net_c * 100 / $net_t else 0"/>
+
+            <!-- Header-Row pro Ware -->
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $colSpan=3,
+                           $text='[' + $ntw.name + ']  ' + $net_c + ' / ' + $net_t + '  (' + $net_pct + '%)',
+                           $font='Helper.standardFontBold',
+                           $titleColor='Color.row_title']"/>
+
+            <!-- Sell % -->
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text={55701, 1310}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+              param="table[$col=2, $colspan=2,
+                           $min=0, $max=100, $start=$nt_sp,
+                           $step=5, $suffix='%',
+                           $echo=$ntw,
+                           $onSliderCellConfirm=DN_NT_SellPct_Confirm]"/>
+
+            <!-- Buy % -->
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text={55701, 1311}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+              param="table[$col=2, $colspan=2,
+                           $min=0, $max=100, $start=$nt_bp,
+                           $step=5, $suffix='%',
+                           $echo=$ntw,
+                           $onSliderCellConfirm=DN_NT_BuyPct_Confirm]"/>
+
+            <!-- Sell once -->
+            <set_value name="$so_max" exact="200000"/>
+            <do_if value="$net_c gt $so_max"><set_value name="$so_max" exact="$net_c"/></do_if>
+            <do_if value="$nt_so gt $so_max"><set_value name="$so_max" exact="$nt_so"/></do_if>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text={55701, 1312}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+              param="table[$col=2, $colspan=2,
+                           $min=0, $max=$so_max, $start=$nt_so,
+                           $step=100,
+                           $echo=$ntw,
+                           $onSliderCellConfirm=DN_NT_SellOnce_Confirm]"/>
+
+            <!-- Buy once -->
+            <set_value name="$bo_max" exact="200000"/>
+            <set_value name="$rem_cap" exact="$net_t - $net_c"/>
+            <do_if value="$rem_cap gt $bo_max"><set_value name="$bo_max" exact="$rem_cap"/></do_if>
+            <do_if value="$nt_bo gt $bo_max"><set_value name="$bo_max" exact="$nt_bo"/></do_if>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false, $borderBelow=true]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text={55701, 1313}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+              param="table[$col=2, $colspan=2,
+                           $min=0, $max=$bo_max, $start=$nt_bo,
+                           $step=100,
+                           $echo=$ntw,
+                           $onSliderCellConfirm=DN_NT_BuyOnce_Confirm]"/>
+          </do_all>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ══════════ NETZWERK-HANDEL CALLBACKS ══════════ -->
+    <cue name="DN_NT_Init_Entry" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$w" exact="event.param"/>
+        <do_if value="not @global.$dn_network_trade.{$w}">
+          <set_value name="global.$dn_network_trade.{$w}"
+                     exact="table[$sell_pct=0.0f, $buy_pct=0.0f, $sell_once_units=0, $buy_once_units=0]"/>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="DN_NT_SellPct_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$w"   exact="event.param.$echo"/>
+        <set_value name="$val" exact="event.param.$value"/>
+        <signal_cue_instantly cue="DN_NT_Init_Entry" param="$w"/>
+        <set_value name="global.$dn_network_trade.{$w}.$sell_pct" exact="$val / 100.0f"/>
+        <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
+        <debug_text text="'[DN][INF][nettrade] sell_pct ' + $w.id + ' = ' + $val + '%'" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_NT_BuyPct_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$w"   exact="event.param.$echo"/>
+        <set_value name="$val" exact="event.param.$value"/>
+        <signal_cue_instantly cue="DN_NT_Init_Entry" param="$w"/>
+        <set_value name="global.$dn_network_trade.{$w}.$buy_pct" exact="$val / 100.0f"/>
+        <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
+        <debug_text text="'[DN][INF][nettrade] buy_pct ' + $w.id + ' = ' + $val + '%'" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_NT_SellOnce_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$w"   exact="event.param.$echo"/>
+        <set_value name="$val" exact="event.param.$value"/>
+        <signal_cue_instantly cue="DN_NT_Init_Entry" param="$w"/>
+        <set_value name="global.$dn_network_trade.{$w}.$sell_once_units" exact="$val"/>
+        <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
+        <debug_text text="'[DN][INF][nettrade] sell_once ' + $w.id + ' = ' + $val" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_NT_BuyOnce_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$w"   exact="event.param.$echo"/>
+        <set_value name="$val" exact="event.param.$value"/>
+        <signal_cue_instantly cue="DN_NT_Init_Entry" param="$w"/>
+        <set_value name="global.$dn_network_trade.{$w}.$buy_once_units" exact="$val"/>
+        <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
+        <debug_text text="'[DN][INF][nettrade] buy_once ' + $w.id + ' = ' + $val" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ STATUS-SEITE ══════════
+         Zeigt pro DC: Sammler (idle/gesamt), Händler (idle/gesamt), Ø-Füllung.
+         Netzwerk-Gesamtzeile am Ende.
+    ══════════════════════════════════════════ -->
+    <cue name="DN_Fill_Status" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1500},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <!-- Zurück-Button direkt nach Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
+
+        <do_if value="not global.$dn_dc_list? or global.$dn_dc_list.count == 0">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text={55701, 1509}]"/>
+        </do_if>
+        <do_else>
+          <!-- Spalten-Header -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false, $borderBelow=true]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $text={55701, 1501}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=2, $text={55701, 1502} + ' / ' + {55701, 1503}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=3, $text={55701, 1504}]"/>
+
+          <!-- Alle Spieler-Schiffe einmalig holen -->
+          <find_ship name="$status_ships" space="player.galaxy" multiple="true"/>
+
+          <!-- Netzwerk-Akkumulatoren -->
+          <set_value name="$net_coll_total"  exact="0"/>
+          <set_value name="$net_coll_idle"   exact="0"/>
+          <set_value name="$net_trade_total" exact="0"/>
+          <set_value name="$net_trade_idle"  exact="0"/>
+          <set_value name="$net_fill_sum"    exact="0"/>
+          <set_value name="$net_dc_counted"  exact="0"/>
+
+          <!-- Pro DC -->
+          <do_all exact="global.$dn_dc_list.count" counter="$stdi">
+            <set_value name="$stdc" exact="global.$dn_dc_list.{$stdi}"/>
+            <do_if value="not $stdc.exists"><continue/></do_if>
+
+            <!-- Schiffe zählen -->
+            <set_value name="$dc_coll"       exact="0"/>
+            <set_value name="$dc_coll_idle"  exact="0"/>
+            <set_value name="$dc_trade"      exact="0"/>
+            <set_value name="$dc_trade_idle" exact="0"/>
+
+            <do_all exact="$status_ships.count" counter="$stsk">
+              <set_value name="$stship" exact="$status_ships.{$stsk}"/>
+              <do_if value="not @$stship.isplayerowned"><continue/></do_if>
+              <do_if value="not @$stship.commander"><continue/></do_if>
+              <!-- Top-Commander finden -->
+              <set_value name="$sttop" exact="$stship.commander"/>
+              <do_all exact="5" counter="$stlvl">
+                <do_if value="$sttop.isclass.station"><break/></do_if>
+                <do_if value="not @$sttop.commander"><break/></do_if>
+                <set_value name="$sttop" exact="$sttop.commander"/>
+              </do_all>
+              <do_if value="$sttop != $stdc"><continue/></do_if>
+
+              <set_value name="$strole" exact="@global.$dn_ship_roles.{$stship}"/>
+              <set_value name="$stidle" exact="false"/>
+              <do_if value="not @$stship.tradeorders? or @$stship.tradeorders.count == 0">
+                <set_value name="$stidle" exact="true"/>
+              </do_if>
+
+              <do_if value="$strole == 'transport'">
+                <set_value name="$dc_coll" exact="$dc_coll + 1"/>
+                <do_if value="$stidle">
+                  <set_value name="$dc_coll_idle" exact="$dc_coll_idle + 1"/>
+                </do_if>
+              </do_if>
+              <do_elseif value="$strole == 'sell'">
+                <set_value name="$dc_trade" exact="$dc_trade + 1"/>
+                <do_if value="$stidle">
+                  <set_value name="$dc_trade_idle" exact="$dc_trade_idle + 1"/>
+                </do_if>
+              </do_elseif>
+            </do_all>
+
+            <!-- Ø-Füllung dieses DC -->
+            <set_value name="$dc_tcur" exact="0"/>
+            <set_value name="$dc_ttgt" exact="0"/>
+            <do_if value="@$stdc.tradewares.list.count">
+              <do_all exact="$stdc.tradewares.list.count" counter="$sfwi">
+                <set_value name="$sfw"  exact="$stdc.tradewares.list.{$sfwi}"/>
+                <set_value name="$sfwc" exact="@$stdc.cargo.{$sfw}.count"/>
+                <set_value name="$sfwt" exact="@$stdc.cargo.{$sfw}.target"/>
+                <do_if value="not $sfwc?"><set_value name="$sfwc" exact="0"/></do_if>
+                <do_if value="not $sfwt?"><set_value name="$sfwt" exact="0"/></do_if>
+                <set_value name="$dc_tcur" exact="$dc_tcur + $sfwc"/>
+                <set_value name="$dc_ttgt" exact="$dc_ttgt + $sfwt"/>
+              </do_all>
+            </do_if>
+            <set_value name="$dc_fill" exact="if $dc_ttgt gt 0 then $dc_tcur * 100 / $dc_ttgt else 0"/>
+
+            <!-- Netzwerk-Akkus aufaddieren -->
+            <set_value name="$net_coll_total"  exact="$net_coll_total  + $dc_coll"/>
+            <set_value name="$net_coll_idle"   exact="$net_coll_idle   + $dc_coll_idle"/>
+            <set_value name="$net_trade_total" exact="$net_trade_total + $dc_trade"/>
+            <set_value name="$net_trade_idle"  exact="$net_trade_idle  + $dc_trade_idle"/>
+            <set_value name="$net_fill_sum"    exact="$net_fill_sum    + $dc_fill"/>
+            <set_value name="$net_dc_counted"  exact="$net_dc_counted  + 1"/>
+
+            <!-- Ref-DC Marker -->
+            <set_value name="$stdc_label" exact="$stdc.name"/>
+            <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $stdc">
+              <set_value name="$stdc_label" exact="$stdc.name + ' [' + {55701, 1510} + ']'"/>
+            </do_if>
+            <set_value name="$stdc_sector" exact="if $stdc.sector? then $stdc.sector.name else '?'"/>
+
+            <!-- DC-Zeile rendern -->
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+              param="table[$selectable=false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=1, $text=$stdc_label + '  (' + $stdc_sector + ')']"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=2, $text={55701,1502} + ': ' + $dc_coll_idle + '/' + $dc_coll
+                                        + '   ' + {55701,1503} + ': ' + $dc_trade_idle + '/' + $dc_trade]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+              param="table[$col=3, $text=$dc_fill + '%']"/>
+          </do_all>
+
+          <!-- Netzwerk-Gesamtzeile -->
+          <set_value name="$net_avg_fill" exact="if $net_dc_counted gt 0 then $net_fill_sum / $net_dc_counted else 0"/>
+          <set_value name="$net_total_ships" exact="$net_coll_total + $net_trade_total"/>
+          <set_value name="$net_idle_ships"  exact="$net_coll_idle  + $net_trade_idle"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false, $borderBelow=true]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $text=' ']"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=2,
+                         $text={55701, 1506} + '  ' + $net_total_ships + ' ' + {55701, 1507}
+                               + '  (' + $net_idle_ships + ' ' + {55701, 1505} + ')']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=3, $text={55701, 1508} + ' ' + $net_avg_fill + '%']"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ══════════ SLIDER-CALLBACKS ══════════ -->
+    <cue name="DN_AC_Loop_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="if $idx == 2 then 1 else 0"/>
+        <set_value name="global.$dn_autoconfig_in_loop"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_autoconfig_in_loop" exact="$new_val"/>
+        <debug_text text="'[DN][INF][menu] Auto-config loop: ' + (if $new_val gt 0 then 'ON' else 'OFF')" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- option_index 1..4 → mode 0..3 -->
+    <cue name="DN_AC_AllWares_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="$idx - 1"/>
+        <set_value name="global.$dn_autoconfig_all_wares"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_autoconfig_all_wares" exact="$new_val"/>
+        <set_value name="$desc" exact="
+          if $new_val == 0 then 'Economy only'
+          else if $new_val == 1 then 'Economy + drones'
+          else if $new_val == 2 then 'All wares'
+          else 'Economy + drones + build parts'"/>
+        <debug_text text="'[DN][INF][menu] Ware selection: ' + $desc" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Park_Mode_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"      exact="event.param.$option_index"/>
+        <set_value name="$new_mode" exact="if $idx == 2 then 'docked' else 'near'"/>
+        <set_value name="global.$dn_park_mode"             exact="$new_mode"/>
+        <set_value name="player.entity.$dn_saved_park_mode" exact="$new_mode"/>
+        <debug_text text="'[DN][INF][menu] Park mode: ' + $new_mode" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Tag_Ships_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="if $idx == 2 then 1 else 0"/>
+        <set_value name="global.$dn_tag_ships"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_tag_ships" exact="$new_val"/>
+        <!-- Sofort auf alle bestehenden DN-Schiffe anwenden bzw. Tags entfernen -->
+        <find_ship name="$tag_ships" space="player.galaxy" multiple="true"/>
+        <do_all exact="$tag_ships.count" counter="$tgi">
+          <set_value name="$tgs" exact="$tag_ships.{$tgi}"/>
+          <do_if value="not $tgs.isplayerowned or not $tgs.pilot? or not $tgs.pilot.$dn_role?"><continue/></do_if>
+          <set_value name="$tgrole" exact="$tgs.pilot.$dn_role"/>
+          <substitute_text source="$tgs.knownname" text="$tg_base">
+            <replace string="'\033#FFA95908#DN-C\033X - '" with="''"/>
+            <replace string="'\033#FFA95908#DN-T\033X - '" with="''"/>
+          </substitute_text>
+          <do_if value="$new_val == 1">
+            <do_if value="$tgrole == 'transport'">
+              <set_object_name object="$tgs" name="'\033#FFA95908#DN-C\033X - ' + $tg_base"/>
+            </do_if>
+            <do_elseif value="$tgrole == 'sell'">
+              <set_object_name object="$tgs" name="'\033#FFA95908#DN-T\033X - ' + $tg_base"/>
+            </do_elseif>
+          </do_if>
+          <do_elseif value="$tgs.knownname != $tg_base">
+            <set_object_name object="$tgs" name="$tg_base"/>
+          </do_elseif>
+        </do_all>
+        <debug_text text="'[DN][INF][menu] Schiff-Tags: ' + $new_val" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Slider_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$echo" exact="event.param.$echo"/>
+        <set_value name="$val"  exact="event.param.$value"/>
+
+        <do_if value="$echo == 'slider_sync'">
+          <set_value name="global.$dn_sync_interval_s"            exact="$val"/>
+          <set_value name="player.entity.$dn_saved_sync_interval" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Sync interval: ' + $val + 's'" filter="error"/>
+        </do_if>
+        <do_elseif value="$echo == 'slider_collect'">
+          <set_value name="global.$dn_collect_interval_s"           exact="$val"/>
+          <set_value name="player.entity.$dn_saved_collect_interval" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Collect interval: ' + $val + 's'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_min'">
+          <set_value name="global.$dn_prio_min_pct"          exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_prio_min" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] Prio min: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_max'">
+          <set_value name="global.$dn_prio_max_pct"          exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_prio_max" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] Prio max: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_dc_delta'">
+          <set_value name="global.$dn_dc_delta_min"              exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_dc_delta_min" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] DC delta: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_base_bs'">
+          <set_value name="global.$dn_prio_base_buildstorage"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_prio_base_buildstorage" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Prio base buildstorage: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_base_factory'">
+          <set_value name="global.$dn_prio_base_factory"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_prio_base_factory" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Prio base factory: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_base_dc'">
+          <set_value name="global.$dn_prio_base_dc"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_prio_base_dc" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Prio base DC: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_prio_delta'">
+          <set_value name="global.$dn_prio_stage_delta"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_prio_stage_delta" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Stage delta: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_debug'">
+          <set_value name="global.$dn_debug_level"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_debug_level" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Debug level: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_ac_maxpct'">
+          <set_value name="global.$dn_autoconfig_max_pct"              exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_autoconfig_max_pct" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] AC max share: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_demand_boost'">
+          <set_value name="global.$dn_demand_boost_magnitude"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_demand_boost_magnitude" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Demand boost: ' + $val" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_demand_decay'">
+          <set_value name="global.$dn_demand_decay"              exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_demand_decay" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] Demand decay: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_full_buffer'">
+          <set_value name="global.$dn_full_buffer_sec"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_full_buffer_sec" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Full buffer: ' + $val + 's'" filter="error"/>
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <!-- ══════════ DEMAND-CALLBACKS ══════════ -->
+    <cue name="DN_Demand_Enabled_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="if $idx == 2 then 1 else 0"/>
+        <set_value name="global.$dn_demand_enabled"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_demand_enabled" exact="$new_val"/>
+        <do_if value="$new_val == 0">
+          <set_value name="global.$dn_dc_demand"             exact="table[]"/>
+          <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
+        </do_if>
+        <debug_text text="'[DN][INF][menu] Demand: ' + (if $new_val gt 0 then 'ON' else 'OFF')" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Demand_Buildstorage_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="if $idx == 2 then 1 else 0"/>
+        <set_value name="global.$dn_demand_use_buildstorage"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_demand_use_buildstorage" exact="$new_val"/>
+        <debug_text text="'[DN][INF][menu] Demand buildstorage: ' + (if $new_val gt 0 then 'ON' else 'OFF')" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════ AUSWAHL-HANDLER ══════════ -->
+    <cue name="DN_Menu_OnSelect" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$echo" exact="event.param.$row_echo"/>
+
+        <do_if value="$echo == 'nav_stations'">
+          <set_value name="global.$dn_menu_page" exact="'stations'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_if>
+        <do_elseif value="$echo == 'nav_ships'">
+          <set_value name="global.$dn_menu_page" exact="'ships'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nav_settings'">
+          <set_value name="global.$dn_menu_page" exact="'settings'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nav_nettrade'">
+          <set_value name="global.$dn_menu_page"      exact="'nettrade'"/>
+          <set_value name="global.$dn_nettrade_page"  exact="1"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nav_status'">
+          <set_value name="global.$dn_menu_page" exact="'status'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nt_prev_page'">
+          <do_if value="global.$dn_nettrade_page? and global.$dn_nettrade_page gt 1">
+            <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page - 1"/>
+          </do_if>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nt_next_page'">
+          <do_if value="not global.$dn_nettrade_page?">
+            <set_value name="global.$dn_nettrade_page" exact="1"/>
+          </do_if>
+          <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page + 1"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nt_toggle_filter'">
+          <do_if value="not global.$dn_nettrade_only_configured?">
+            <set_value name="global.$dn_nettrade_only_configured" exact="false"/>
+          </do_if>
+          <set_value name="global.$dn_nettrade_only_configured"
+                     exact="not global.$dn_nettrade_only_configured"/>
+          <set_value name="global.$dn_nettrade_page" exact="1"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'back'">
+          <set_value name="global.$dn_menu_page" exact="'main'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_sync'">
+          <signal_cue_instantly cue="md.dn_core.DN_Sync_Force"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_collect'">
+          <signal_cue_instantly cue="md.dn_core.DN_Collector_Force"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_dump'">
+          <signal_cue_instantly cue="md.dn_core.DN_Debug_Dump"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_retag'">
+          <signal_cue_instantly cue="md.dn_core.DN_Retag_Ships_Force"/>
+        </do_elseif>
+        <do_else>
+          <debug_text text="'[DN][ERR][menu] Unknown action: ' + $echo" filter="error"/>
+        </do_else>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

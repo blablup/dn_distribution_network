@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<aiscript name="order.dn.collect" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="aiscripts.xsd">
+
+  <!--
+    Park-Modus für Sammler/Verteiler UND Ueberschuss-Haendler (sell-Rolle).
+    Wird ausgeführt wenn keine Trade-Orders in der Queue stehen.
+    Der MD Collector-/Sell-Loop erstellt vanilla create_trade_order Aktionen
+    direkt in der Schiff-Queue. Wenn die Queue leer ist, fällt das Schiff
+    auf dieses Standardverhalten zurück und wartet beim Commander-DC.
+
+    Park-Modus wird über global.$dn_park_mode gesteuert:
+      'near'   → im Sektor des DC halten (nicht andocken)
+      'docked' → am DC andocken
+  -->
+  <order id="dn_collect" name="DN: Park-Modus"
+         category="trade" infinite="true">
+    <params>
+      <param name="source" type="object" text="'Quelle'" default="null"/>
+      <param name="dest"   type="object" text="'Ziel'"   default="null"/>
+      <param name="ware"   type="ware"   text="'Ware'"   default="null"/>
+      <param name="amount" type="number" text="'Menge'"  default="0"/>
+    </params>
+  </order>
+
+  <interrupts>
+    <handler ref="SectorChangeHandler"/>
+    <handler ref="AttackHandler"/>
+    <handler ref="MissileLockHandler"/>
+    <handler ref="ScannedHandler"/>
+    <handler ref="InspectedHandler"/>
+    <handler ref="TaxiHandler"/>
+    <handler ref="TargetInvalidHandler"/>
+  </interrupts>
+
+  <init>
+    <!-- Syncpoint einmalig markieren: signalisiert X4 dass die Order "stabil" ist
+         und neue Trade-Orders über create_trade_order eingereiht werden dürfen.
+         Ohne dieses Element bleiben infinite Orders im "Startup"-Zustand,
+         was die gesamte Trade-Order-Zuweisung blockiert. -->
+    <set_order_syncpoint_reached order="this.ship.order"/>
+    <set_value name="$debugchance" exact="0"/>
+  </init>
+
+  <attention min="unknown">
+    <actions>
+      <set_value name="$debugchance" exact="0"/>
+
+      <label name="MAIN_LOOP"/>
+
+      <!-- Park-Modus aus globaler MD-Einstellung lesen -->
+      <set_value name="$park_mode" exact="'near'"/>
+      <do_if value="@global.$dn_park_mode">
+        <set_value name="$park_mode" exact="global.$dn_park_mode"/>
+      </do_if>
+
+      <do_if value="this.commander? and this.commander.exists">
+
+        <!-- Top-Commander finden — bei Wing/Gruppen-Setups ist this.commander
+             der Gruppen-Leader (ein Schiff), nicht die DC-Station. Wir laufen
+             bis zu 5 Ebenen hoch um die echte Station zu erreichen. -->
+        <set_value name="$home" exact="this.commander"/>
+        <do_if value="not $home.isclass.station and @$home.commander">
+          <set_value name="$home" exact="$home.commander"/>
+        </do_if>
+        <do_if value="not $home.isclass.station and @$home.commander">
+          <set_value name="$home" exact="$home.commander"/>
+        </do_if>
+        <do_if value="not $home.isclass.station and @$home.commander">
+          <set_value name="$home" exact="$home.commander"/>
+        </do_if>
+        <do_if value="not $home.isclass.station and @$home.commander">
+          <set_value name="$home" exact="$home.commander"/>
+        </do_if>
+
+        <do_if value="$home.isclass.station">
+          <do_if value="$park_mode == 'docked'">
+            <!-- ── DOCKED-MODUS: am Commander-DC andocken ──
+                 Wenn nicht bereits am DC angedockt → Dock-Manöver starten -->
+            <do_if value="not this.dockedat? or this.dockedat != $home">
+              <!-- Falls woanders angedockt: erst abdocken -->
+              <do_if value="this.dockedat?">
+                <run_script name="undock.generic"/>
+              </do_if>
+              <run_script name="'order.dock'">
+                <param name="destination" value="$home"/>
+                <param name="trading" value="false"/>
+              </run_script>
+            </do_if>
+          </do_if>
+
+          <do_else>
+            <!-- ── NEAR-MODUS: im Sektor des DC halten, nicht andocken ── -->
+            <do_if value="this.dockedat?">
+              <run_script name="undock.generic"/>
+            </do_if>
+            <do_if value="this.sector != $home.sector">
+              <run_script name="move.generic">
+                <param name="destination" value="$home"/>
+                <param name="endintargetzone" value="true"/>
+              </run_script>
+            </do_if>
+          </do_else>
+        </do_if>
+
+      </do_if>
+
+      <wait min="60s" max="120s"/>
+      <resume label="MAIN_LOOP"/>
+
+    </actions>
+  </attention>
+
+</aiscript>

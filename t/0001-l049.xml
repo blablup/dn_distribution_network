@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deutsch (l049) -->
+<language id="49">
+  <page id="55701" title="Distribution Network" descr="DN Mod UI Texte" voice="no">
+    <!-- Allgemein -->
+    <t id="1">Distribution Network</t>
+    <t id="2">DN Menü öffnen</t>
+    <t id="3">← Zurück</t>
+    <t id="4">Schließen</t>
+    <t id="10">Registrierte DCs: </t>
+    <t id="11">Referenz-DC: </t>
+    <t id="50">NICHT GESETZT</t>
+
+    <!-- Hauptmenü Navigation -->
+    <t id="20">&gt;  Stationen verwalten</t>
+    <t id="21">&gt;  Schiffe verwalten</t>
+    <t id="22">&gt;  Einstellungen</t>
+    <t id="23">Ware-Sync jetzt ausführen</t>
+    <t id="24">&gt;  Netzwerk-Handel</t>
+    <t id="25">&gt;  Status</t>
+
+    <!-- Interact-Menü Aktionen -->
+    <t id="100">DN: Als DC markieren</t>
+    <t id="101">DN: Als Referenz-DC festlegen</t>
+    <t id="102">DN: DC-Status entfernen</t>
+    <t id="103">DN: Prio-DC/Werft aktivieren</t>
+    <t id="104">DN: Prio-DC/Werft deaktivieren</t>
+    <t id="105">DN: Ware-Sync jetzt ausführen</t>
+    <t id="106">DN: Auto-Konfiguration anwenden</t>
+    <t id="107">DN: Als Template-Quelle speichern</t>
+    <t id="108">DN: Template-Quelle entfernen</t>
+    <t id="109">DN: Template-Zuweisung entfernen</t>
+
+    <!-- Stations-Status -->
+    <t id="110">[REF-DC]</t>
+    <t id="111">[DC]</t>
+    <t id="112">[Prio-DC]</t>
+    <t id="113">[─]</t>
+
+    <!-- Interact Menu – dynamische Aktionstexte (Fragmente) -->
+    <t id="115">DN: Template zuweisen</t>
+    <t id="116">DN: Sammler/Verteiler</t>
+    <t id="117">DN: Überschuss-Händler</t>
+    <t id="118">DN: Rolle entfernen</t>
+    <t id="119"> [AKTIV]</t>
+    <t id="120"> Schiffe</t>
+
+    <!-- Schiffsrollen -->
+    <t id="200">Rolle → Sammler / Verteiler</t>
+    <t id="201">Rolle → Überschuss-Händler</t>
+    <t id="202">Rolle entfernen</t>
+    <t id="210">[Sammler]</t>
+    <t id="211">[Händler]</t>
+    <t id="212">[─]</t>
+
+    <!-- Einstellungen alt -->
+    <t id="300">Sync-Intervall (Sekunden)</t>
+    <t id="301">Prio-DC Schwellwert (%)</t>
+    <t id="302">Überschuss ab (%)</t>
+    <t id="303">Debug-Level (0=stumm, 3=alles)</t>
+
+    <!-- Einstellungen Sektion-Header -->
+    <t id="1010">Intervalle</t>
+    <t id="1011">Prio-DC Schwellwerte</t>
+    <t id="1012">Sonstiges</t>
+
+    <!-- Einstellungen Labels – Intervalle -->
+    <t id="1020">Ware-Sync:</t>
+    <t id="1021">Frachter-Loop:</t>
+
+    <!-- Einstellungen Labels – Prioritäts-Schwellwerte -->
+    <t id="1022">Min-Füllung:</t>
+    <t id="1023">Max-Füllung (Prio):</t>
+    <t id="1026">DC↔DC Mindest-Delta:</t>
+    <t id="1027">(Zwischen DCs erst transportieren wenn Füllstand-Differenz größer ist)</t>
+
+    <!-- Einstellungen Labels – Prioritäts-Basiswerte -->
+    <t id="1028">Prioritäts-Basiswerte</t>
+    <t id="1029">Baulager:</t>
+    <t id="1030">Fabrik (Basis):</t>
+    <t id="1031">DC (Basis):</t>
+    <t id="1032">Stufen-Delta (+/-):</t>
+    <t id="1033">(Kritisch=base+2δ, Niedrig=base+δ, Normal=base, Gut=base-δ, FastVoll=base-2δ)</t>
+
+    <!-- Einstellungen Labels – Auto-Konfiguration -->
+    <t id="1034">Auto-Konfiguration (Smart Defaults)</t>
+    <t id="1035">Max-Anteil pro Ware:</t>
+    <t id="1036">Im Sync-Loop:</t>
+    <t id="1037">Aus (manuell auslösen)</t>
+    <t id="1038">An (jeden Sync-Zyklus)</t>
+    <t id="1039">Ware-Auswahl:</t>
+    <t id="1040">Nur Wirtschaft (eigene Waren)</t>
+    <t id="1041">Wirtschaft + Drohnen</t>
+    <t id="1042">Alle Waren handeln</t>
+    <t id="1043">Wirtschaft + Drohnen + Bauteile</t>
+    <t id="1044">(Manuell: Ref-DC anklicken → Aktionen → DN: Auto-Konfiguration anwenden)</t>
+
+    <!-- Einstellungen Labels – Bedarfssteuerung -->
+    <t id="1050">Bedarfssteuerung Spieler-Fabriken</t>
+    <t id="1051">Bedarfsbasierte Prio:</t>
+    <t id="1052">Aus (klassisches Schema)</t>
+    <t id="1053">An (verbrauchsabhängig)</t>
+    <t id="1054">Boost-Stärke:</t>
+    <t id="1055">Cascade-Decay/Hop:</t>
+    <t id="1056">Lager-Reichweite (voll):</t>
+    <t id="1057">Baulager einbeziehen:</t>
+    <t id="1058">Nein</t>
+    <t id="1059">Ja</t>
+    <t id="1060">(Misst Verbrauch der Fabriken; Bedarf zieht Waren bevorzugt durchs DC-Netz)</t>
+
+    <!-- Einstellungen Labels – Park-Verhalten -->
+    <t id="1061">Schiff-Park-Verhalten</t>
+    <t id="1062">Idle-Schiffe:</t>
+    <t id="1063">In DC-Sektor halten</t>
+    <t id="1064">Am DC andocken</t>
+    <t id="1065">(Wirkt auf Sammler/Verteiler und Überschuss-Händler ohne aktuellen Auftrag)</t>
+
+    <!-- Einstellungen Labels – Schiff-Tags -->
+    <t id="1066">Schiff-Tags (Namen):</t>
+    <t id="1067">Aus</t>
+    <t id="1068">An (farbiges Rollen-Tag)</t>
+    <t id="1069">(Benennt Schiffe um: 'DN-C - ' für Sammler/Verteiler, 'DN-T - ' für Überschuss-Händler)</t>
+    <t id="1070">&gt;  Tags jetzt auf bestehende Schiffe anwenden</t>
+
+    <!-- Einstellungen Labels – Debug -->
+    <t id="1024">Debug-Level:</t>
+    <t id="1025">(0 = stumm, 1 = Fehler, 2 = Info, 3 = Alles)</t>
+
+    <!-- Stationen / Schiffe Liste -->
+    <t id="1100">Station</t>
+    <t id="1101">Sektor</t>
+    <t id="1102">Status</t>
+    <t id="1103">DN-Rolle</t>
+    <t id="1110">Schiff</t>
+    <t id="1111">DC (Kommandeur)</t>
+    <t id="1112">Rolle</t>
+    <t id="1120">Keine DC-Untergebenen. Schiffe als Untergebene einer DC-Station zuweisen.</t>
+
+    <!-- Aktionen -->
+    <t id="1200">Ware-Sync jetzt ausführen</t>
+    <t id="1201">Frachter-Loop jetzt ausführen</t>
+    <t id="1202">[DBG] Status-Dump ins Log</t>
+
+    <!-- Netzwerk-Handel Seite -->
+    <t id="1300">Netzwerk-Handel</t>
+    <t id="1301">← Zurück zum Hauptmenü</t>
+    <t id="1302">&lt;&lt; Vorige Seite</t>
+    <t id="1303">Nächste Seite &gt;&gt;</t>
+    <t id="1304">[ ] Nur konfigurierte Waren anzeigen</t>
+    <t id="1305">[X] Nur konfigurierte Waren anzeigen</t>
+    <t id="1306">Keine Ref-DC gesetzt. Markiere zuerst eine DC als REF.</t>
+    <t id="1307">Keine Waren konfiguriert. Filter ausschalten um alle Waren zu sehen.</t>
+    <t id="1308">Ref-DC hat noch keine Waren – bitte Auto-Konfig oder Sync ausführen.</t>
+    <t id="1310">Verkauf ab Netzwerk-Füllung:</t>
+    <t id="1311">Einkauf bis Netzwerk-Füllung:</t>
+    <t id="1312">Einmal verkaufen (Einheiten):</t>
+    <t id="1313">Einmal kaufen (Einheiten):</t>
+
+    <!-- Status-Seite -->
+    <t id="1500">Netzwerk-Status</t>
+    <t id="1501">DC / Station</t>
+    <t id="1502">Sammler</t>
+    <t id="1503">Händler</t>
+    <t id="1504">Füllung</t>
+    <t id="1505">idle</t>
+    <t id="1506">Netzwerk gesamt:</t>
+    <t id="1507">Schiffe</t>
+    <t id="1508">Ø-Füllung</t>
+    <t id="1509">Keine DCs registriert.</t>
+    <t id="1510">Ref-DC:</t>
+
+    <!-- Custom Actions Group -->
+    <t id="9000">Distribution Network</t>
+
+    <!-- DC Lager-Aggregation (ids 2000+) -->
+    <t id="2000">DC Netzwerk-Lager</t>
+    <t id="2010">Alle DCs aggregiert anzeigen</t>
+    <t id="2011">← Pro Station</t>
+    <t id="2012">Aggregierten Lagerbestand aller Distributionszentren anzeigen</t>
+    <t id="2020">Ware</t>
+    <t id="2021">Bestand m³</t>
+    <t id="2022">Limit m³</t>
+    <t id="2023">%</t>
+    <t id="2030">Keine DCs registriert. Zuerst Stationen als DCs markieren.</t>
+  </page>
+</language>

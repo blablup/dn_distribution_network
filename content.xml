@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Distribution Network
+  Autor   : Rumo von Zamonien
+  Version : 103  (1.0.3 - Netzwerk-Handel-Tab im Stations-Info-Panel)
+  X4      : 9.x Beta
+
+  Stand 1.0 (v100):
+    - Sammler/Verteiler Frachter-Loop funktionsfähig (DC <-> Fabrik <-> Mine)
+    - Ware-Sync zwischen DCs via Lua C-API
+    - Überschuss-Händler (Sell-Role): DC -> NPC verkaufen, NPC -> Spieler-Station kaufen
+    - Reichweiten-Filter über DC-Manager Management-Skill (0-15 Skala, Sterne / 3 = Sprünge)
+    - Interact-Menü-Aktionen via Custom-Actions-Group "Distribution Network"
+    - Globales Optionsmenü mit Schiebereglern für Intervalle, Prio-Schwellen, Debug-Level
+    - "Tausch nicht mit anderen" wird automatisch beim DC-Markieren gesetzt
+
+  Stand 1.0.1 (v101):
+    - Idle-Park-Modus (near / docked) für Sammler+Verkäufer
+    - Templates für Nicht-DC-Stationen (Mining-Outposts etc.)
+
+  Stand 1.0.2 (v102):
+    - Auto-Konfiguration für Ref-DC (Smart Defaults, gewichtet, mit Volumen-Cap)
+    - Ware-Auswahl: Wirtschaft+Drohnen+Bauteile (Default) vs Alle Waren
+    - Stale-Cleanup beim Mode-Wechsel (RemoveTradeWare räumt vorige Konfigs)
+    - SetContainerStockLimitOverride aufgegeben (FFI-Sandbox-restricted)
+      → Buy-Limit fungiert als de-facto Stock-Ziel
+
+  Stand 1.0.3 (v103):
+    - Neuer Tab "Netzwerk-Handel" im Stations-Info-Panel (kuertee UI Extensions)
+      * Pro Ware: Bestand, %Belegung, Limit, Auto-Checkbox, %Kapazität
+      * Gruppierung nach Transport-Typ (Container/Feststoff/Flüssigkeit)
+      * Aufklappbare Slider: Belegung Stk., Verkauf/Einkauf-Schwellwert,
+        Einmal verkaufen/einkaufen (Netzwerk-Handel-Slider nur auf DCs)
+      * Belegungs-Slider nur auf Ref-DC und nur bei manueller Zuweisung
+    - Alt-Feature "Button im SSA-Tab" entfernt (inkl. optionaler SSA-Abhängigkeit)
+
+  Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
+-->
+<content
+  id="dn_distribution_network"
+  name="Distribution Network"
+  description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
+  version="103"
+  date="2026-05-26"
+  author="Rumo von Zamonien"
+  save="true"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="content.xsd">
+
+  <!--
+    optional="true": Mod lädt auch wenn die ID nicht stimmt.
+    Sobald das Menü funktioniert → auf false zurückstellen.
+    Die ID "ws_2042901274" ist die Steam-Workshop-ID.
+    Falls sn_mod_support_apis intern eine andere ID hat, hier anpassen.
+  -->
+  <dependency id="ws_2042901274" optional="true"/>
+  <dependency id="kuerteeUIExtensionsAndHUD" optional="false"/>
+
+</content>

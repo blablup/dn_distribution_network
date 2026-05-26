@@ -1,0 +1,8 @@
+# Claude Code lokale Einstellungen (maschinenspezifisch)
+.claude/settings.local.json
+
+# OS / Editor
+Thumbs.db
+desktop.ini
+*.swp
+*~

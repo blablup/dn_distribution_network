@@ -1,0 +1,840 @@
+-- ============================================================
+-- Distribution Network – dn_nettrade_tab.lua
+--
+-- Fuegt der Stations-Info-Seite einen eigenen Tab "Netzwerk-Handel"
+-- hinzu, der NUR bei DC-Stationen sichtbar ist. Inhalt: Pro Ware des
+-- DC-Netzwerks eine Zeile mit:
+--   - Ware-Name + aggregierter Netzwerk-Bestand X/Y (%)
+--   - Slider "Verkauf ab Netzwerk-Fuellung %" (sell_pct)
+--   - Slider "Einkauf bis Netzwerk-Fuellung %" (buy_pct)
+--   - Slider "Einmal verkaufen (Einheiten)"  (sell_once_units)
+--   - Slider "Einmal kaufen (Einheiten)"     (buy_once_units)
+--
+-- Datenfluss:
+--   MD owns: global.$dn_network_trade, mirrored to player.entity.$dn_saved_network_trade
+--   Lua reads via GetNPCBlackboard(playerId, "$dn_saved_network_trade")
+--   Slider-Aenderung → Lua schreibt $DN_NT_UpdateRequest auf Blackboard
+--                    → Lua signalisiert UI-Event "DN" / "NetTradeUpdate"
+--                    → MD-Cue DN_NT_Apply_Update liest Blackboard, updated global
+--                    → MD speichert auf player.entity.$dn_saved_network_trade
+--
+-- Pattern: kuertee UI Extensions, info_sub_menu_* Callbacks
+-- (Vorbild: station_storage_allocation.lua).
+--
+-- ABHAENGIGKEIT: ego_detailmonitor, kuerteeUIExtensionsAndHUD, sn_mod_support_apis
+-- Hinweis: dn_sync.lua wird VOR dieser Datei geladen (ui.xml-Reihenfolge)
+--          und deklariert ffi-Symbole. Kein eigenes ffi.cdef noetig.
+-- ============================================================
+
+local ffi = require("ffi")
+local C   = ffi.C
+
+local DN_NT_CATEGORY = "dn_network_trade"
+local DN_NT_PAGE     = 55701           -- selbe Text-Page wie restliche DN-Strings
+local DN_NT_MOD_ID   = "dn_nettrade_tab"
+
+-- Kategorie-ID des station_storage_allocation-Tabs (SSA). Wird AUSSCHLIESSLICH
+-- dazu benutzt, unseren EIGENEN Tab in config.infoCategories direkt HINTER dem
+-- SSA-Tab einzusortieren (siehe init()). Es wird KEIN Button in den SSA-Tab
+-- injiziert (das war ein frueherer Ansatz; jetzt ist es ein eigener Tab).
+-- Hinweis: X4 hat ein hartes 13-Spalten-Limit im Tab-Strip → init() fuegt den
+-- Tab nur ein, wenn noch Platz ist (sonst kein Crash, Tab bleibt unsichtbar).
+local SSA_CATEGORY   = "chem_station_storage_alloc"
+
+local menu   = nil
+local config = nil
+
+local dnnt = {
+    playerId       = nil,
+    cache          = nil,     -- aggregierte Ware-Daten pro Render
+    lastStation    = nil,     -- detect Station-Wechsel → cache invalidate
+    drafts         = {},      -- {ware = {sell_pct=N, buy_pct=N, sell_once=N, buy_once=N}}
+    onlyConfigured = false,   -- Filter Toggle State
+    expanded       = {},      -- Set: { [wareId] = true } aufgeklappte Waren (mehrere moeglich)
+}
+
+-- ── Logging ───────────────────────────────────────────────────────────────────
+local function log(msg)
+    if type(DebugError) == "function" then
+        DebugError("[DN][nt] " .. tostring(msg))
+    end
+end
+
+-- ── ID-Konversion (analog dn_sync.lua) ──────────────────────────────────────
+local function toID64(value)
+    if value == nil then return 0 end
+    local t = type(value)
+    if t == "number"  then return value end
+    if t == "cdata"   then return tonumber(value) or ConvertStringTo64Bit(tostring(value)) end
+    if t == "userdata" or t == "string" then
+        local s   = tostring(value)
+        local num = s:match("ID:%s*(%d+)")
+        if num then return tonumber(num) end
+        return ConvertStringTo64Bit(s)
+    end
+    return 0
+end
+
+-- ── DC-Station-Erkennung (zwei Pfade) ────────────────────────────────────────
+-- Primary: tradenpc.$dn_is_dc Blackboard-Flag (wird in DN_Add_DC/DN_Init gesetzt)
+-- Fallback: object-ID gegen player.entity.$dn_saved_dcs Liste pruefen
+--           (greift falls die Flag-Persistierung in einem Edge-Case versagt)
+local function isDCStation(object)
+    if not object or object == 0 then return false end
+
+    -- Pfad 1: Manager-Flag
+    local ok1, manager = pcall(function()
+        return GetComponentData(object, "tradenpc")
+    end)
+    if ok1 and manager then
+        local mgr64 = ConvertIDTo64Bit(manager)
+        if mgr64 and mgr64 ~= 0 then
+            local flag = GetNPCBlackboard(mgr64, "$dn_is_dc")
+            if flag == true or flag == 1 then
+                log("isDCStation: TRUE via manager-flag for " .. tostring(object))
+                return true
+            end
+        end
+    end
+
+    -- Pfad 2: DC-Liste pruefen
+    if dnnt.playerId then
+        local saved = GetNPCBlackboard(dnnt.playerId, "$dn_saved_dcs")
+        if type(saved) == "table" then
+            local objID = toID64(object)
+            for i = 1, #saved do
+                if toID64(saved[i]) == objID then
+                    log("isDCStation: TRUE via saved_dcs list for " .. tostring(object))
+                    return true
+                end
+            end
+        end
+    end
+
+    log("isDCStation: FALSE for " .. tostring(object))
+    return false
+end
+
+-- ── Ref-DC-Erkennung ─────────────────────────────────────────────────────────
+-- MD setzt auf dem Manager der Referenz-DC das Flag $dn_is_ref (analog $dn_is_dc).
+-- Nur auf der Ref-DC darf das Belegungs-Limit editiert werden (alle anderen DCs
+-- bekommen ihre Limits per Sync von der Ref-DC; lokale Aenderungen wuerden
+-- ueberschrieben).
+local function isRefDC(object)
+    if not object or object == 0 then return false end
+    -- Pfad 1: Manager-Flag $dn_is_ref
+    local ok, manager = pcall(function() return GetComponentData(object, "tradenpc") end)
+    if ok and manager then
+        local mgr64 = ConvertIDTo64Bit(manager)
+        if mgr64 and mgr64 ~= 0 then
+            local flag = GetNPCBlackboard(mgr64, "$dn_is_ref")
+            if flag == true or flag == 1 then return true end
+        end
+    end
+    -- Pfad 2: Vergleich mit gespeicherter Ref-DC (player.entity.$dn_saved_ref_dc)
+    if dnnt.playerId then
+        local ref = GetNPCBlackboard(dnnt.playerId, "$dn_saved_ref_dc")
+        if ref ~= nil then
+            local refID = toID64(ref)
+            if refID ~= 0 and refID == toID64(object) then return true end
+        end
+    end
+    return false
+end
+
+-- ── DC-Liste aus Blackboard ──────────────────────────────────────────────────
+local function getDCList()
+    if not dnnt.playerId then return {} end
+    local saved = GetNPCBlackboard(dnnt.playerId, "$dn_saved_dcs")
+    if type(saved) ~= "table" then return {} end
+    local result = {}
+    for i = 1, #saved do
+        local id = toID64(saved[i])
+        if id and id ~= 0 then result[#result + 1] = id end
+    end
+    return result
+end
+
+-- ── Netzwerk-Trade-Konfiguration lesen ───────────────────────────────────────
+-- Schluesselformat: ware-ID-String (Lua-Side). MD speichert nested per Ware.
+local function getNetworkTradeConfig()
+    if not dnnt.playerId then return {} end
+    local cfg = GetNPCBlackboard(dnnt.playerId, "$dn_saved_network_trade")
+    if type(cfg) ~= "table" then return {} end
+    return cfg
+end
+
+-- Pro Ware: { sell_pct, buy_pct, sell_once, buy_once }
+local function getWareConfig(cfg, wareId)
+    local entry = cfg[wareId]
+    if type(entry) ~= "table" then return { sell_pct=0, buy_pct=0, sell_once=0, buy_once=0 } end
+    local sp = entry["$sell_pct"]         or entry.sell_pct         or 0
+    local bp = entry["$buy_pct"]          or entry.buy_pct          or 0
+    local so = entry["$sell_once_units"]  or entry.sell_once_units  or 0
+    local bo = entry["$buy_once_units"]   or entry.buy_once_units   or 0
+    return {
+        sell_pct  = tonumber(sp) or 0,
+        buy_pct   = tonumber(bp) or 0,
+        sell_once = tonumber(so) or 0,
+        buy_once  = tonumber(bo) or 0,
+    }
+end
+
+local function hasConfig(wareConf)
+    return (wareConf.sell_pct  or 0) > 0
+        or (wareConf.buy_pct   or 0) > 0
+        or (wareConf.sell_once or 0) > 0
+        or (wareConf.buy_once  or 0) > 0
+end
+
+-- ── Per-Station Ware-Daten (SSA-Stil, ein DC) ────────────────────────────────
+-- Belegung + Storage-Limit pro Ware der aktuell geoeffneten DC. Modell wie
+-- station_storage_allocation collectWareData, aber ohne Cache-Tiers/Gruppen.
+-- Liefert sortierte Liste mit:
+--   id, name, icon, transport, volume, stock, limit, isAuto,
+--   stockM3, limitM3, typeCap, stockPct (stock/limit), allocPct (limit/typeCap)
+local function collectStationWares(station64)
+    -- Transport-Typen: Kapazitaet + belegter Platz (m³) + lokalisierter Name.
+    local typeCap  = {}
+    local typeInfo = {}   -- [transport] = { name, capacity, spaceUsed }
+    local n = tonumber(C.GetNumCargoTransportTypes(station64, true)) or 0
+    if n > 0 then
+        local buf = ffi.new("StorageInfo[?]", n)
+        n = tonumber(C.GetCargoTransportTypes(buf, n, station64, true, false)) or 0
+        for i = 0, n - 1 do
+            local tr  = ffi.string(buf[i].transport)
+            local cap = tonumber(buf[i].capacity) or 0
+            typeCap[tr]  = cap
+            typeInfo[tr] = {
+                name      = ffi.string(buf[i].name),
+                capacity  = cap,
+                spaceUsed = tonumber(buf[i].spaceused) or 0,
+            }
+        end
+    end
+
+    local luaID = ConvertStringToLuaID(tostring(station64))
+    local products, tradewares, cargo
+    local ok = pcall(function()
+        products, tradewares, cargo = GetComponentData(luaID, "products", "tradewares", "cargo")
+    end)
+    if not ok then return {} end
+    if type(products)   ~= "table" then products   = {} end
+    if type(tradewares) ~= "table" then tradewares = {} end
+    if type(cargo)      ~= "table" then cargo      = {} end
+
+    local wareSet = {}
+    for _, w in ipairs(products)   do wareSet[w] = true end
+    for _, w in ipairs(tradewares) do wareSet[w] = true end
+    for w in pairs(cargo)          do wareSet[w] = true end
+
+    local arr = {}
+    for ware in pairs(wareSet) do
+        if type(ware) == "string" then
+            local name, transport, volume, icon =
+                GetWareData(ware, "name", "transport", "volume", "icon")
+            volume    = volume or 1
+            if volume <= 0 then volume = 1 end
+            transport = transport or "container"
+            local stock = tonumber(cargo[ware]) or 0
+            -- WICHTIG: das effektive (auch automatisch zugewiesene) Lager-Limit
+            -- liefert GetWareProductionLimit (global, wie SSA) – NICHT
+            -- GetContainerStockLimit (das liefert oft 0 ⇒ Bar/Slider zeigte 0).
+            local limit = 0
+            if type(GetWareProductionLimit) == "function" then
+                pcall(function() limit = tonumber(GetWareProductionLimit(station64, ware)) or 0 end)
+            else
+                pcall(function() limit = tonumber(C.GetContainerStockLimit(station64, ware)) or 0 end)
+            end
+            -- isAuto: kein manuelles Override gesetzt. SSA nutzt die GLOBALE
+            -- Funktion HasContainerStockLimitOverride (die C.-FFI-Variante lieferte
+            -- bei uns immer false ⇒ Auto-Haken war faelschlich immer gesetzt).
+            local isAuto = true
+            if type(HasContainerStockLimitOverride) == "function" then
+                pcall(function() isAuto = not HasContainerStockLimitOverride(station64, ware) end)
+            else
+                pcall(function() isAuto = not C.HasContainerStockLimitOverride(station64, ware) end)
+            end
+            local cap     = typeCap[transport] or 0
+            local stockM3 = stock * volume
+            local limitM3 = limit * volume
+            arr[#arr + 1] = {
+                id        = ware,
+                name      = name or ware,
+                icon      = (icon and icon ~= "") and icon or "solid",
+                transport = transport,
+                volume    = volume,
+                stock     = stock,
+                limit     = limit,
+                isAuto    = isAuto,
+                stockM3   = stockM3,
+                limitM3   = limitM3,
+                typeCap   = cap,
+                -- %Belegung der eingestellten Kapazitaet (Stk/Limit, NICHT gedeckelt,
+                -- darf >100% sein wenn ueberfuellt – z.B. Eis 6125/5000 = 122,5%)
+                stockPct  = (limit > 0) and (stock / limit * 100) or 0,
+                -- %Kapazitaet: zugewiesenes Limit (m³) / Typ-Kapazitaet (m³)
+                allocPct  = (cap > 0 and limitM3 > 0) and (limitM3 / cap * 100) or 0,
+            }
+        end
+    end
+    table.sort(arr, function(a, b) return (a.name or "") < (b.name or "") end)
+    return arr, typeInfo
+end
+
+-- ── Slider-Wert nach MD senden via UI-triggered Event ────────────────────────
+local function sendUpdate(wareId, kind, value)
+    -- Draft wird vom Aufrufer gesetzt (Unit/Key-konsistent mit getWareConfig).
+    if not dnnt.drafts[wareId] then dnnt.drafts[wareId] = {} end
+
+    -- Update fuer MD vorbereiten.
+    -- WICHTIG: Die Lua→MD-Blackboard-Bruecke setzt verschachtelte Tabellen-Keys
+    -- OHNE $-Prefix (MD ergaenzt das $ beim Lesen via $req.$ware). Frueher wurde
+    -- ["$ware"] gesetzt → MD suchte $$ware → null ("Unbekannte Update-Kind: null").
+    -- Defensiv beide Formen schreiben, damit es unabhaengig von der Bruecke passt.
+    if dnnt.playerId then
+        SetNPCBlackboard(dnnt.playerId, "$DN_NT_UpdateRequest", {
+            ware  = wareId, kind  = kind, value = value,
+            ["$ware"] = wareId, ["$kind"] = kind, ["$value"] = value,
+        })
+    end
+    -- UI-Event triggern → MD-Cue DN_NT_Apply_Update reagiert
+    if type(AddUITriggeredEvent) == "function" then
+        AddUITriggeredEvent("DN", "NetTradeUpdate")
+    end
+    log(string.format("sendUpdate ware=%s kind=%s value=%s", tostring(wareId), tostring(kind), tostring(value)))
+end
+
+-- ── Storage-Limit-Override setzen/loeschen ───────────────────────────────────
+-- SSA nutzt die GLOBALEN Funktionen (die reinen C.-FFI-Varianten lieferten bei
+-- uns inkonsistente Ergebnisse, z.B. HasContainerStockLimitOverride==false).
+local function setStockOverride(station64, ware, amount)
+    if type(SetContainerStockLimitOverride) == "function" then
+        pcall(function() SetContainerStockLimitOverride(station64, ware, math.floor(amount)) end)
+    else
+        pcall(function() C.SetContainerStockLimitOverride(station64, ware, math.floor(amount)) end)
+    end
+end
+local function clearStockOverride(station64, ware)
+    if type(ClearContainerStockLimitOverride) == "function" then
+        pcall(function() ClearContainerStockLimitOverride(station64, ware) end)
+    else
+        pcall(function() C.ClearContainerStockLimitOverride(station64, ware) end)
+    end
+end
+
+-- ── UI-Konstanten ─────────────────────────────────────────────────────────────
+-- config wird in init() via menu.uix_getConfig() gesetzt und enthaelt
+-- (wie bei SSA) mapFontSize + mapRowHeight.
+local function getFontSize()
+    if config and config.mapFontSize then return config.mapFontSize end
+    return Helper.standardFontSize or 9
+end
+local function getRowHeight()
+    if config and config.mapRowHeight then return config.mapRowHeight end
+    return (Helper.scaleY and Helper.scaleY(22)) or 22
+end
+
+-- Zahlen kompakt formatieren (k/M), analog SSA fmt()
+local function fmt(n)
+    n = tonumber(n) or 0
+    if n >= 1000000 then return string.format("%.1fM", n / 1000000) end
+    if n >= 10000   then return string.format("%.0fk", n / 1000) end
+    return string.format("%d", math.floor(n + 0.5))
+end
+
+-- Header-Strip fuer Tab-Navigation anhaengen + Frame anzeigen (SSA-Pattern).
+-- OHNE diesen Header verschwindet die Tab-Leiste und man kommt nicht mehr zu
+-- anderen Tabs zurueck. createOrdersMenuHeader hat versch. Signaturen je nach
+-- kuertee/X4-Version → beide defensiv per pcall testen.
+local function attachHeaderAndDisplay(infoFrame, ftable, instance, infoBorder)
+    -- V9-Signatur: createOrdersMenuHeader(frame, infoBorder, instance).
+    -- Aeltere: (frame, instance). Erst V9 (mit infoBorder) versuchen, dann alt.
+    local tableHeader = nil
+    pcall(function()
+        tableHeader = menu.createOrdersMenuHeader(infoFrame, infoBorder, instance)
+    end)
+    if not tableHeader then
+        pcall(function()
+            tableHeader = menu.createOrdersMenuHeader(infoFrame, instance)
+        end)
+    end
+    local frameHeight = (infoFrame.properties and infoFrame.properties.height)
+        and math.floor(infoFrame.properties.height) or nil
+    if tableHeader and tableHeader.properties and ftable and ftable.properties then
+        local hh = 0
+        pcall(function() hh = tableHeader:getFullHeight() end)
+        ftable.properties.y = (tableHeader.properties.y or 0) + hh + (Helper.borderSize or 0)
+        -- Scrollen statt Pagination (SSA-Pattern): wenn der Tabelleninhalt hoeher
+        -- ist als der verfuegbare Frame, maxVisibleHeight setzen → die Tabelle
+        -- wird scrollbar (genau wie station_storage_allocation).
+        if frameHeight then
+            local fullH = 0
+            pcall(function() fullH = ftable:getFullHeight() end)
+            local avail = frameHeight - ftable.properties.y - (Helper.frameBorder or Helper.borderSize or 0)
+            if fullH > avail and avail > 0 then
+                ftable.properties.maxVisibleHeight = avail
+            end
+        end
+        local isLeft = (instance == "left")
+        pcall(function()
+            if isLeft and menu.playerinfotable then
+                menu.playerinfotable:addConnection(1, 2, true)
+            end
+            tableHeader:addConnection(isLeft and 2 or 1, isLeft and 2 or 3, true)
+            ftable:addConnection(isLeft and 3 or 2, isLeft and 2 or 3)
+        end)
+    else
+        log("attachHeader: createOrdersMenuHeader lieferte nil - Tab-Nav evtl. eingeschraenkt")
+    end
+    infoFrame:display()
+end
+
+-- ── Tab-Inhalt rendern ───────────────────────────────────────────────────────
+-- Eine editierbare Slider-Zeile rendern (Label col2, Slider col3 spannt 3-8,
+-- 9-Spalten-Tabelle wie SSA). onConfirm(val) wird mit dem gerundeten Slider-Wert
+-- (in Slider-Einheiten) aufgerufen. id = stabile Zeilen-ID (wichtig damit der
+-- Slider ueber menu.refreshInfoFrame() seine Identitaet/Selektion behaelt).
+local function addSliderRow(ftable, id, label, sliderOpts, onConfirm)
+    local row = ftable:addRow(false, { bgColor = Color and Color["row_background_unselectable"] })
+    row[2]:setColSpan(2):createText(label, { halign = "left", fontsize = getFontSize() })
+    sliderOpts.height = getRowHeight()
+    if sliderOpts.readOnly == nil then sliderOpts.readOnly = false end
+    sliderOpts.forceArrows = not sliderOpts.readOnly
+    if sliderOpts.maxSelect == nil then sliderOpts.maxSelect = sliderOpts.max end
+    row[4]:setColSpan(6):createSliderCell(sliderOpts)
+    -- readOnly-Slider: nur Anzeige, keine Handler.
+    if sliderOpts.readOnly then return end
+    -- WICHTIG: onSliderCellConfirm feuert beim Ziehen+Loslassen NICHT zuverlaessig.
+    -- Daher (wie SSA) den Wert kontinuierlich via onSliderCellChanged merken und
+    -- erst beim Loslassen (onSliderCellDeactivated) committen + refreshen.
+    local latest = sliderOpts.start
+    row[4].handlers.onSliderCellActivated   = function() menu.noupdate = true end
+    row[4].handlers.onSliderCellChanged     = function(_, val) latest = val end
+    row[4].handlers.onSliderCellConfirm     = function(_, val) latest = val end
+    row[4].handlers.onSliderCellDeactivated = function()
+        menu.noupdate = false
+        onConfirm(math.floor((latest or 0) + 0.5))
+        menu.refreshInfoFrame()
+    end
+end
+
+-- Frame-Border (V9-Pattern, noetig fuer createOrdersMenuHeader/Tab-Nav).
+local function makeInfoBorder(infoFrame, instance)
+    local infoBorder = nil
+    pcall(function()
+        local off = (Helper and Helper.standardContainerOffset) or 0
+        infoBorder = infoFrame:addFrameBorder("dn_nettrade", {
+            offsetBottom = off,
+            active       = menu.panelState and menu.panelState[instance .. "menu"],
+            color        = Helper.getFrameBorderColor and Helper.getFrameBorderColor(menu,
+                              menu.panelState and menu.panelState[instance .. "menu"],
+                              menu.panelPins  and menu.panelPins[instance .. "menu"]) or nil,
+            linewidth    = Helper.getFrameBorderLineWidth and Helper.getFrameBorderLineWidth(menu,
+                              menu.panelState and menu.panelState[instance .. "menu"]) or nil,
+        })
+        if infoBorder and Helper.setFrameBorderIcon and menu.sideBarWidth then
+            Helper.setFrameBorderIcon(menu, infoBorder, instance, menu.sideBarWidth / 2)
+        end
+    end)
+    return infoBorder
+end
+
+local function renderTab(infoFrame, instance)
+    if instance == "right" and menu.infoFrame2 then
+        infoFrame = menu.infoFrame2
+    end
+
+    local station = menu.infoSubmenuObject
+    if not station or station == 0 then return end
+
+    -- Kontext bestimmen: DC? Ref-DC? (Schiffe/Fremd-Stationen werden bereits von
+    -- cb_isValidFor abgefangen → dieser Tab erscheint dort gar nicht.)
+    --   - DC-Station         → Belegung + Netzwerk-Handel-Slider
+    --   - Spieler-Nicht-DC   → nur Belegung (keine Netzwerk-Slider)
+    --   - Belegung editierbar → nur auf Ref-DC ODER Nicht-DC, und nur wenn manuell
+    local isDC  = isDCStation(station)
+    local isRef = isDC and isRefDC(station)
+    local belegBaseEditable = (not isDC) or isRef
+
+    local station64 = toID64(station)
+
+    -- Cache invalidieren bei Station-Wechsel
+    local stKey = tostring(station)
+    if dnnt.lastStation ~= stKey then
+        dnnt.cache        = nil
+        dnnt.typeInfo     = nil
+        dnnt.drafts       = {}
+        dnnt.lastStation  = stKey
+        dnnt.expanded     = {}
+    end
+
+    if not dnnt.cache then
+        dnnt.cache, dnnt.typeInfo = collectStationWares(station64)
+    end
+    local typeInfo = dnnt.typeInfo or {}
+    local cfg = getNetworkTradeConfig()
+
+    -- Filter "nur konfigurierte" (nur auf DC; sonst alle Waren zeigen)
+    local applyFilter = isDC and dnnt.onlyConfigured
+    local wares = {}
+    for _, w in ipairs(dnnt.cache) do
+        local wc = getWareConfig(cfg, w.id)
+        if dnnt.drafts[w.id] then
+            for k, v in pairs(dnnt.drafts[w.id]) do wc[k] = v end
+        end
+        w._conf = wc
+        if not applyFilter or hasConfig(wc) then
+            wares[#wares + 1] = w
+        end
+    end
+
+    local numWares = #wares
+
+    -- ── Frame-Border (V9-Pattern, noetig fuer createOrdersMenuHeader/Tab-Nav) ──
+    local infoBorder = makeInfoBorder(infoFrame, instance)
+
+    -- ── 9-Spalten-Tabelle (exakt SSA-Layout für nativen Look) ──
+    --   1: +/- Button | 2-3: Icon+Name (flex) | 4: Bestand | 5: % belegt
+    --   6: Limit | 7: leer | 8: % Kapazitaet | 9: leer
+    -- backgroundPadding=0 + explizite width verhindern "column width exceeds
+    -- max table width".
+    local rh   = getRowHeight()
+    local fs   = getFontSize()
+    local off  = (Helper and Helper.standardContainerOffset) or 0
+    local scl  = (Helper and Helper.scaleX) and function(v) return Helper.scaleX(v) end or function(v) return v end
+    -- %-Spaltenbreite exakt auf "100.0%" gerechnet (wie SSA), sonst Fallback.
+    local pctW = scl(48)
+    pcall(function()
+        if C.GetTextWidth and Helper.scaleFont and Helper.standardFont then
+            pctW = math.ceil(C.GetTextWidth("100.0%", Helper.standardFont,
+                       Helper.scaleFont(Helper.standardFont, fs)))
+                   + 2 * scl(Helper.standardTextOffsetx or 5)
+        end
+    end)
+    local margin = scl(20)
+    local tw   = (infoFrame.properties and infoFrame.properties.width)
+                 and (infoFrame.properties.width - 2 * off - margin) or nil
+    local ftable = infoFrame:addTable(9, {
+        tabOrder          = 1,
+        x                 = off,
+        width             = tw,
+        backgroundID      = "solid",
+        backgroundColor   = Color and Color["container_subsection_background"] or nil,
+        backgroundPadding = 0,
+        frameborder       = infoBorder and infoBorder.id or nil,
+    })
+    ftable:setColWidth(1, rh, false)              -- +/- Button
+    ftable:setColWidthPercent(2, 15)              -- Name (schmaler Teil)
+    ftable:setColWidthMinPercent(3, 11)           -- Name/Label (flexibel)
+    ftable:setColWidthPercent(4, 14)              -- Bestand
+    ftable:setColWidth(5, pctW, false)            -- % belegt
+    ftable:setColWidthPercent(6, 14)              -- Limit
+    ftable:setColWidth(7, pctW, false)            -- (reserve / Auto)
+    ftable:setColWidth(8, pctW, false)            -- % Kapazitaet
+    ftable:setColWidth(9, rh, false)              -- (reserve)
+    ftable:setDefaultBackgroundColSpan(1, 9)
+    ftable:setDefaultCellProperties("text",   { minRowHeight = rh, fontsize = fs })
+    ftable:setDefaultCellProperties("button", { height = rh })
+    ftable:setDefaultCellProperties("slidercell", { height = rh })
+
+    -- Stations-Name-Header (SSA "info_focus"-Stil): Name links, Code rechts,
+    -- Karten-Fokus-Button ganz rechts → bringt den Stationsnamen in den Header.
+    local stationName, stationCode = "", ""
+    pcall(function() stationName = ffi.string(C.GetComponentName(station64)) end)
+    pcall(function() stationCode = ffi.string(C.GetObjectIDCode(station64)) end)
+    local titleColor = nil
+    pcall(function() titleColor = menu.getObjectColor and menu.getObjectColor(station64) or nil end)
+    local hdrFs = Helper.headerRow1FontSize or fs
+    -- Kein bgColor (wie SSA in V9) → kein grau-blauer Header-Hintergrund.
+    local nameRow = ftable:addRow("dnnt_focus", { fixed = true })
+    nameRow[1]:setBackgroundColSpan(8):setColSpan(6):createText(stationName,
+        { fontsize = hdrFs, font = "Helper.standardFontBold" })
+    if titleColor then nameRow[1].properties.color = titleColor end
+    nameRow[7]:setColSpan(2):createText(stationCode, { halign = "right", fontsize = hdrFs })
+    if titleColor then nameRow[7].properties.color = titleColor end
+    nameRow[9]:createButton({ width = rh, height = rh, cellBGColor = Color and Color["row_background"] })
+        :setIcon("menu_center_selection", { width = rh, height = rh })
+    nameRow[9].handlers.onClick = function()
+        pcall(function() C.SetFocusMapComponent(menu.holomap, menu.infoSubmenuObject, true) end)
+    end
+
+    -- Titel (DC: Netzwerk-Handel; sonst nur Lager-Belegung)
+    local hRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
+    hRow[1]:setColSpan(9):createText(
+        string.format("%s  (%d Waren)",
+            isDC and "Netzwerk-Handel" or "Lager-Belegung", numWares),
+        { halign = "center", fontsize = fs, font = "Helper.standardFontBold" })
+
+    -- Filter-Checkbox nur auf DC sinnvoll (Netzwerk-Handel-Konfig ist DC-global).
+    if isDC then
+        local fRow = ftable:addRow("dnnt_filter", { fixed = true })
+        fRow[1]:createCheckBox(dnnt.onlyConfigured, { active = true, height = rh, width = rh })
+        fRow[1].handlers.onClick = function(_, checked)
+            dnnt.onlyConfigured = checked and true or false
+            menu.refreshInfoFrame()
+        end
+        fRow[2]:setColSpan(8):createText("Nur konfigurierte Waren anzeigen",
+            { halign = "left", fontsize = fs })
+    end
+
+    -- Spalten-Header (blau, wie SSA-Tabellenkopf)
+    local cRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
+    cRow[2]:setColSpan(2):createText("Ware", { fontsize = fs })
+    cRow[4]:createText("Bestand", { halign = "right",  fontsize = fs })
+    cRow[5]:createText("%",       { halign = "right",  fontsize = fs })
+    cRow[6]:createText("Limit",   { halign = "right",  fontsize = fs })
+    cRow[7]:createText("Auto",    { halign = "center", fontsize = fs })
+    cRow[8]:createText("%Kap",    { halign = "right",  fontsize = fs })
+
+    if numWares == 0 then
+        local eRow = ftable:addRow(false, { interactive = false })
+        eRow[2]:setColSpan(7):createText(
+            applyFilter
+                and "Keine Waren konfiguriert. Filter ausschalten um alle Waren zu sehen."
+                or  "Keine Waren an dieser Station.",
+            { fontsize = fs, wordwrap = true })
+        attachHeaderAndDisplay(infoFrame, ftable, instance, infoBorder)
+        return
+    end
+
+    -- Pro Ware: Spalten-Zeile (Bestand | %Belegung | Limit | Auto | %Kapazitaet),
+    -- exakt SSA-View-Layout. Aufgeklappt folgen die editierbaren Slider.
+    -- STRING-ID-Zeile ("dnnt_ware_<id>") → behaelt Identitaet ueber refreshInfoFrame.
+    local function renderWareRow(w)
+        local wc       = w._conf
+        local capW     = w.id
+        local expanded = dnnt.expanded[w.id] and true or false
+
+        local wRow = ftable:addRow("dnnt_ware_" .. tostring(w.id),
+            { bgColor = Color and Color["row_background_unselectable"] })
+        wRow[1]:createButton({ width = rh, height = rh, cellBGColor = Color and Color["row_background"] })
+              :setText(expanded and "-" or "+", { halign = "center" })
+        -- Toggle ohne das fehlerhafte `a and nil or b`-Idiom (a and nil => nil).
+        wRow[1].handlers.onClick = function()
+            dnnt.expanded[w.id] = (not expanded) or nil
+            menu.refreshInfoFrame()
+        end
+        wRow[2]:setColSpan(2):createText("\027[" .. w.icon .. "] " .. (w.name or w.id),
+            { halign = "left", fontsize = fs })
+        wRow[4]:createText(fmt(w.stock),                        { halign = "right", fontsize = fs })
+        wRow[5]:createText(string.format("%.1f%%", w.stockPct), { halign = "right", fontsize = fs })
+        wRow[6]:createText(fmt(w.limit),                        { halign = "right", fontsize = fs })
+        -- Auto-Checkbox (col7): Haken = automatisch zugewiesen. Nur klickbar auf
+        -- Ref-DC oder Nicht-DC (sonst per Sync von der Ref-DC ueberschrieben).
+        wRow[7]:createCheckBox(w.isAuto, { active = belegBaseEditable, height = rh, width = rh })
+        wRow[7].handlers.onClick = function(_, checked)
+            if checked then
+                clearStockOverride(station64, capW)            -- Auto wiederherstellen
+            else
+                setStockOverride(station64, capW, math.max(1, w.limit))  -- manuell fixieren
+            end
+            dnnt.cache = nil
+            menu.refreshInfoFrame()
+        end
+        wRow[8]:createText(string.format("%.1f%%", w.allocPct), { halign = "right", fontsize = fs })
+
+        if expanded then
+            -- (1) Belegung Stk. → Storage-Limit DIESER Station.
+            -- Editierbar nur auf Ref-DC/Nicht-DC UND wenn nicht automatisch.
+            local maxUnits = (w.volume > 0 and w.typeCap > 0)
+                and math.floor(w.typeCap / w.volume) or 0
+            if maxUnits < w.limit then maxUnits = w.limit end
+            if maxUnits < 1 then maxUnits = 1 end
+            local belegEditable = belegBaseEditable and (not w.isAuto)
+            addSliderRow(ftable, "dnnt_belegung_" .. capW, "Belegung Stk.:",
+                { min = 0, max = maxUnits, start = math.min(w.limit, maxUnits),
+                  step = math.max(1, math.floor(maxUnits / 100)),
+                  readOnly = not belegEditable },
+                function(val)
+                    setStockOverride(station64, capW, val)
+                    dnnt.cache = nil   -- Belegungs-Daten neu lesen
+                end)
+
+            -- Netzwerk-Handel-Slider NUR auf DC-Stationen (netzwerk-global).
+            if isDC then
+                -- (2) Verkauf ab Netzwerk-Fuellung %. wc.sell_pct ist ein BRUCH (0..1).
+                addSliderRow(ftable, "dnnt_sell_" .. capW, "Verkauf ab Netzwerk-Fuellung:",
+                    { min = 0, max = 100, start = math.floor((wc.sell_pct or 0) * 100 + 0.5),
+                      step = 5, suffix = "%" },
+                    function(val)
+                        sendUpdate(capW, "sell_pct", val)          -- an MD: Prozent
+                        dnnt.drafts[capW].sell_pct = val / 100     -- Anzeige: Bruch
+                    end)
+
+                -- (3) Einkauf bis Netzwerk-Fuellung %
+                addSliderRow(ftable, "dnnt_buy_" .. capW, "Einkauf bis Netzwerk-Fuellung:",
+                    { min = 0, max = 100, start = math.floor((wc.buy_pct or 0) * 100 + 0.5),
+                      step = 5, suffix = "%" },
+                    function(val)
+                        sendUpdate(capW, "buy_pct", val)
+                        dnnt.drafts[capW].buy_pct = val / 100
+                    end)
+
+                -- (4) Einmal verkaufen (Einheiten)
+                local soMax = math.max(50000, w.stock, math.floor(wc.sell_once or 0))
+                addSliderRow(ftable, "dnnt_sellonce_" .. capW, "Einmal verkaufen (Einheiten):",
+                    { min = 0, max = soMax, start = math.floor(wc.sell_once or 0), step = 100 },
+                    function(val)
+                        sendUpdate(capW, "sell_once_units", val)
+                        dnnt.drafts[capW].sell_once = val
+                    end)
+
+                -- (5) Einmal einkaufen (Einheiten)
+                local boMax = math.max(50000, math.floor(wc.buy_once or 0))
+                addSliderRow(ftable, "dnnt_buyonce_" .. capW, "Einmal einkaufen (Einheiten):",
+                    { min = 0, max = boMax, start = math.floor(wc.buy_once or 0), step = 100 },
+                    function(val)
+                        sendUpdate(capW, "buy_once_units", val)
+                        dnnt.drafts[capW].buy_once = val
+                    end)
+            end
+        end
+    end
+
+    -- ── Waren nach Transport-Typ gruppieren (Container/Feststoff/Flüssigkeit) ──
+    -- Jede Gruppe bekommt eine blaue Kopfzeile mit Belegungs-Bar (wie SSA-Typen),
+    -- aber NICHT aufklappbar. Darunter die zugehoerigen Ware-Zeilen.
+    local groups, order = {}, {}
+    for _, w in ipairs(wares) do
+        local tr = w.transport or "container"
+        if not groups[tr] then groups[tr] = {}; order[#order + 1] = tr end
+        table.insert(groups[tr], w)
+    end
+    -- Reihenfolge: container, solid, liquid, dann uebrige alphabetisch.
+    local rank = { container = 1, solid = 2, liquid = 3 }
+    table.sort(order, function(a, b)
+        local ra, rb = rank[a] or 99, rank[b] or 99
+        if ra ~= rb then return ra < rb end
+        local na = (typeInfo[a] and typeInfo[a].name) or a
+        local nb = (typeInfo[b] and typeInfo[b].name) or b
+        return na < nb
+    end)
+
+    -- m³-Suffix fuer die Typ-Belegungs-Bar (vanilla Text-Ref 1001,110 = " m³")
+    local m3suffix = " m³"
+    pcall(function() m3suffix = ReadText(1001, 110) end)
+
+    for _, tr in ipairs(order) do
+        local ti   = typeInfo[tr] or { name = tr, capacity = 0, spaceUsed = 0 }
+        local list = groups[tr]
+        -- Blaue Typ-Kopfzeile mit Belegungs-Bar (readOnly, NICHT aufklappbar).
+        local tRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
+        tRow[1]:setColSpan(9):createSliderCell({
+            height   = rh,
+            start    = ti.spaceUsed,
+            max      = math.max(1, ti.capacity),
+            readOnly = true,
+            suffix   = m3suffix,
+        }):setText(string.format("%s  (%d Waren)", ti.name or tr, #list),
+            { fontsize = fs, font = "Helper.standardFontBold" })
+        for _, w in ipairs(list) do
+            renderWareRow(w)
+        end
+    end
+
+    attachHeaderAndDisplay(infoFrame, ftable, instance, infoBorder)
+end
+
+-- ── kuertee UIX-Callbacks ─────────────────────────────────────────────────────
+-- NetTrade-Tab ist ein EIGENER Tab in config.infoCategories. Inhalt: scrollbare
+-- Tabelle aller Netzwerk-Waren mit Belegungs-Bar + Sell%/Buy%/Once-Slidern.
+-- Genau wie SSA und PST eigene Tabs registrieren.
+-- WICHTIG: gueltig fuer ALLE spielereigenen Stationen (nicht nur DCs).
+-- Grund: war der Tab nur fuer DCs gueltig, wurde beim Wechsel auf eine
+-- Nicht-DC-Station der gerade aktive Tab ungueltig → das Info-Fenster
+-- verschwand ohne Fallback. Wie SSA bleibt der Tab daher sichtbar und
+-- renderTab zeigt bei Nicht-DCs einen Hinweistext (Fallback).
+local function cb_isValidFor(object, mode)
+    if mode ~= DN_NT_CATEGORY then return nil end
+    if not object or object == 0 then return false end
+    local ok, classId, isPlayerOwned = pcall(function()
+        return GetComponentData(object, "realclassid", "isplayerowned")
+    end)
+    if not ok then return false end
+    local isStation = classId ~= nil and Helper.isComponentClass
+        and Helper.isComponentClass(classId, "station")
+    return (isStation and isPlayerOwned) and true or false
+end
+
+local function cb_toShow(object, mode)
+    if mode ~= DN_NT_CATEGORY then return nil end
+    return cb_isValidFor(object, mode)
+end
+
+local function cb_onCreate(infoFrame, instance)
+    local mode = (instance == "right") and menu.infoMode.right or menu.infoMode.left
+    -- WICHTIG: nur reagieren wenn UNSER Mode aktiv ist. Sonst fummeln wir
+    -- am Frame anderer Tabs herum (war die SSA-Crash-Ursache).
+    if mode ~= DN_NT_CATEGORY then return end
+    log("cb_onCreate: rendering NetTrade for station=" .. tostring(menu.infoSubmenuObject))
+    renderTab(infoFrame, instance)
+end
+
+-- ── Init ──────────────────────────────────────────────────────────────────────
+local function init()
+    log("init() gestartet")
+    menu = Helper.getMenu("MapMenu")
+    if not menu then
+        log("Helper.getMenu('MapMenu') = nil")
+        return
+    end
+    if type(menu.registerCallback) ~= "function" then
+        log("menu.registerCallback ist keine Funktion")
+        return
+    end
+
+    -- WICHTIG: X4 hat ein hartes Limit von 13 Spalten in der Tab-Strip-Tabelle
+    -- der Stations-Info-Seite. Bei diesem User-Setup sind die 13 Slots bereits
+    -- durch andere Mods belegt (SSA, PST, ware_overview_tab, mycu_custom_tabs
+    -- mit eigenen Tabs, kuertee_signal_leak_hunter etc.). Ein zusaetzlicher
+    -- Tab fuehrt zu einem "14 columns while max is 13" Validation-Error und
+    -- crasht die komplette Info-Seite.
+    --
+    -- ZAEHLEN BEVOR EINFUEGEN: nur einfuegen wenn noch Platz ist. Bei < 13
+    -- existierenden Kategorien fuegen wir den Tab ein, sonst skipen wir
+    -- (Tab nicht sichtbar, aber kein Crash). Nutzer kann durch Deaktivieren
+    -- eines anderen Tab-Mods Platz schaffen.
+    config = type(menu.uix_getConfig) == "function" and menu.uix_getConfig() or nil
+    if config and config.infoCategories then
+        local objectInfoIdx, ssaIdx, alreadyAdded = nil, nil, false
+        local existingCount = 0
+        for i, entry in ipairs(config.infoCategories) do
+            existingCount = existingCount + 1
+            if entry.category == "objectinfo"   then objectInfoIdx = i end
+            if entry.category == SSA_CATEGORY   then ssaIdx        = i end
+            if entry.category == DN_NT_CATEGORY then alreadyAdded  = true end
+        end
+        log("infoCategories aktuell: " .. existingCount .. " Eintraege")
+        if alreadyAdded then
+            log("NetTrade-Tab bereits in Liste")
+        elseif existingCount >= 13 then
+            -- Hard limit erreicht. Tab nicht einfuegen → kein Crash.
+            log("KEIN Tab eingefuegt: " .. existingCount
+                .. " Eintraege >= 13-col-Limit. Bitte einen anderen Tab-Mod "
+                .. "deaktivieren wenn das NetTrade-Tab im Stations-Info-Panel "
+                .. "erscheinen soll. NetTrade-UI ist weiterhin im ESC-Menue "
+                .. "(Optionen -> Distribution Network -> Netzwerk-Handel) erreichbar.")
+        else
+            local anchor = ssaIdx or objectInfoIdx or existingCount
+            table.insert(config.infoCategories, anchor + 1, {
+                category      = DN_NT_CATEGORY,
+                name          = "Netzwerk-Handel",
+                icon          = "mapst_ol_stations",
+                helpOverlayID = "dn_network_trade",
+            })
+            log("infoCategories: eigener NetTrade-Tab eingefuegt nach Index " .. anchor)
+        end
+    else
+        log("config.infoCategories nicht verfuegbar - Tab kann nicht registriert werden")
+    end
+
+    menu.registerCallback("info_sub_menu_to_show",      cb_toShow,     DN_NT_MOD_ID)
+    menu.registerCallback("info_sub_menu_is_valid_for", cb_isValidFor, DN_NT_MOD_ID)
+    menu.registerCallback("info_sub_menu_create",       cb_onCreate,   DN_NT_MOD_ID)
+
+    dnnt.playerId = ConvertStringTo64Bit(tostring(C.GetPlayerID()))
+    log("init() fertig, playerId=" .. tostring(dnnt.playerId))
+end
+
+Register_OnLoad_Init(init, "extensions.dn_distribution_network.ui.dn_nettrade_tab")

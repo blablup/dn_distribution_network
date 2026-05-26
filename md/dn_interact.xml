@@ -1,0 +1,492 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Distribution Network - dn_interact.xml
+
+  Recherche-Erkenntnisse umgesetzt:
+  - Schiff-Aktionen in section='selected_orders' (isorder=true) für Multi-Select
+  - Callbacks lesen $selectedplayerships direkt aus event.param (nicht aus $echo)
+  - $echo trägt nur einen String-Token zur Unterscheidung der Aktion
+  - DN-Aktionen erscheinen unter "Benutzerdefinierte Aktionen → Distribution Network ►"
+    via kuertee_ui_extensions Custom Actions Group API
+-->
+<mdscript name="dn_interact"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <!-- ══ GROUP-REGISTRIERUNG ══
+         Erstellt "Distribution Network ►" in Benutzerdefinierte Aktionen.
+         Benötigt kuertee_ui_extensions (Interact_Menu_API Add_Custom_Actions_Group).
+    ══════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Register_Actions_Group" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'Interact_Menu_API'" control="'reloaded'"/>
+      </conditions>
+      <actions>
+        <raise_lua_event name="'Interact_Menu_API.Add_Custom_Actions_Group_Id'"
+                         param="'dn_actions'"/>
+        <raise_lua_event name="'Interact_Menu_API.Add_Custom_Actions_Group_Text'"
+                         param="'Distribution Network'"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Get_Actions" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.Interact_Menu_API.Get_Actions"/>
+      </conditions>
+      <actions>
+        <set_value name="$obj" exact="@event.param.$object"/>
+
+        <set_value name="$sel_count" exact="0"/>
+        <do_if value="@event.param.$selectedplayerships.count">
+          <set_value name="$sel_count" exact="@event.param.$selectedplayerships.count"/>
+        </do_if>
+
+        <do_if value="$obj?">
+
+          <!-- ══ STATIONSAKTIONEN (nur ohne Schiffsauswahl) ══ -->
+          <do_if value="$obj.isclass.station and $obj.isplayerowned and $sel_count == 0">
+            <set_value name="$is_dc"  exact="false"/>
+            <set_value name="$is_ref" exact="false"/>
+            <do_if value="global.$dn_dc_list?">
+              <do_all exact="global.$dn_dc_list.count" counter="$d">
+                <do_if value="global.$dn_dc_list.{$d} == $obj">
+                  <set_value name="$is_dc" exact="true"/>
+                </do_if>
+              </do_all>
+            </do_if>
+            <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $obj">
+              <set_value name="$is_ref" exact="true"/>
+            </do_if>
+            <set_value name="$is_ht" exact="false"/>
+            <do_if value="$obj.manager? and $obj.manager.$dn_is_prio?">
+              <set_value name="$is_ht" exact="true"/>
+            </do_if>
+            <do_if value="not $is_ht and player.entity.$dn_saved_prio_dcs?">
+              <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$ipi">
+                <do_if value="player.entity.$dn_saved_prio_dcs.{$ipi} == $obj">
+                  <set_value name="$is_ht" exact="true"/>
+                </do_if>
+              </do_all>
+            </do_if>
+
+            <do_if value="not $is_dc">
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_mark_dc', $text={55701, 100},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Mark_DC, $echo=$obj]"/>
+            </do_if>
+            <do_if value="$is_dc and not $is_ref">
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_set_ref', $text={55701, 101},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Set_Ref, $echo=$obj]"/>
+            </do_if>
+            <do_if value="$is_dc">
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_remove_dc', $text={55701, 102},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Remove_DC, $echo=$obj]"/>
+            </do_if>
+            <set_value name="$ht_text" exact="
+              if $is_ht then {55701, 104}
+              else {55701, 103}"/>
+            <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+              param="table[$id='dn_toggle_ht', $text=$ht_text,
+                           $section='dn_actions', $active=true,
+                           $callback=DN_CB_Toggle_HT, $echo=$obj]"/>
+
+            <!-- Auto-Configure: only meaningful on Ref-DC, Sync propagates afterward -->
+            <do_if value="$is_ref">
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_autoconfig',
+                             $text={55701, 106},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Auto_Configure, $echo=$obj]"/>
+            </do_if>
+
+            <!-- ══ TEMPLATE-AKTIONEN (nur für Nicht-DC-Stationen) ══ -->
+            <do_if value="not $is_dc">
+              <!-- Status: Ist Station eine Template-Quelle? -->
+              <set_value name="$is_tref" exact="false"/>
+              <do_if value="global.$dn_template_refs?">
+                <do_all exact="global.$dn_template_refs.count" counter="$tci">
+                  <do_if value="global.$dn_template_refs.{$tci} == $obj">
+                    <set_value name="$is_tref" exact="true"/>
+                  </do_if>
+                </do_all>
+              </do_if>
+
+              <!-- Status: Ist Station einem Template zugewiesen? -->
+              <set_value name="$assigned_ref" exact="null"/>
+              <do_if value="global.$dn_template_assignments? and global.$dn_template_assignments.{$obj}?">
+                <set_value name="$assigned_ref" exact="global.$dn_template_assignments.{$obj}"/>
+              </do_if>
+
+              <!-- Action: mark / unmark as template source -->
+              <do_if value="$is_tref">
+                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                  param="table[$id='dn_unmark_tmpl', $text={55701, 108},
+                               $section='dn_actions', $active=true,
+                               $callback=DN_CB_Unmark_Template, $echo=$obj]"/>
+              </do_if>
+              <do_elseif value="$assigned_ref == null">
+                <!-- Not a member of another ref → template source allowed -->
+                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                  param="table[$id='dn_mark_tmpl', $text={55701, 107},
+                               $section='dn_actions', $active=true,
+                               $callback=DN_CB_Mark_Template, $echo=$obj]"/>
+              </do_elseif>
+
+              <!-- Action: detach from template assignment -->
+              <do_if value="$assigned_ref != null">
+                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                  param="table[$id='dn_unassign_tmpl',
+                               $text={55701, 109} + ' (' + $assigned_ref.name + ')',
+                               $section='dn_actions', $active=true,
+                               $callback=DN_CB_Unassign_Template, $echo=$obj]"/>
+              </do_if>
+
+              <!-- Action: assign to a template — one action per existing ref -->
+              <do_if value="not $is_tref and global.$dn_template_refs?">
+                <do_all exact="global.$dn_template_refs.count" counter="$tai">
+                  <set_value name="$tmpl_ref" exact="global.$dn_template_refs.{$tai}"/>
+                  <do_if value="$tmpl_ref != $obj and $tmpl_ref.exists and $assigned_ref != $tmpl_ref">
+                    <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                      param="table[$id='dn_assign_tmpl_' + $tai,
+                                   $text={55701, 115} + ' &quot;' + $tmpl_ref.name + '&quot;',
+                                   $section='dn_actions', $active=true,
+                                   $callback=DN_CB_Assign_Template, $echo=$tmpl_ref]"/>
+                  </do_if>
+                </do_all>
+              </do_if>
+            </do_if>
+          </do_if>
+
+          <!-- ══ SCHIFFSAKTIONEN ══ -->
+          <do_if value="$obj.isclass.ship and $obj.isplayerowned">
+
+            <set_value name="$has_dc_ship" exact="false"/>
+            <set_value name="$dc_ship_count" exact="0"/>
+
+            <do_if value="global.$dn_dc_list? and @$obj.commander">
+              <!-- Top-Commander finden (s. x4_modding_knowledge: commander-Kette) -->
+              <set_value name="$obj_top" exact="$obj.commander"/>
+              <do_all exact="5" counter="$lvl_o">
+                <do_if value="$obj_top.isclass.station"><break/></do_if>
+                <do_if value="not @$obj_top.commander"><break/></do_if>
+                <set_value name="$obj_top" exact="$obj_top.commander"/>
+              </do_all>
+              <do_if value="$obj_top.isclass.station">
+                <do_all exact="global.$dn_dc_list.count" counter="$d">
+                  <do_if value="global.$dn_dc_list.{$d}.exists and $obj_top == global.$dn_dc_list.{$d}">
+                    <set_value name="$has_dc_ship" exact="true"/>
+                    <set_value name="$dc_ship_count" exact="$dc_ship_count + 1"/>
+                  </do_if>
+                </do_all>
+              </do_if>
+            </do_if>
+
+            <do_if value="$sel_count gt 0">
+              <do_all exact="$sel_count" counter="$s">
+                <set_value name="$cand" exact="@event.param.$selectedplayerships.{$s}"/>
+                <do_if value="$cand? and $cand.isclass.ship and $cand.isplayerowned and $cand != $obj">
+                  <do_if value="global.$dn_dc_list? and @$cand.commander">
+                    <!-- Top-Commander finden für gruppierte Schiffe -->
+                    <set_value name="$cand_top" exact="$cand.commander"/>
+                    <do_all exact="5" counter="$lvl_c">
+                      <do_if value="$cand_top.isclass.station"><break/></do_if>
+                      <do_if value="not @$cand_top.commander"><break/></do_if>
+                      <set_value name="$cand_top" exact="$cand_top.commander"/>
+                    </do_all>
+                    <do_if value="$cand_top.isclass.station">
+                      <do_all exact="global.$dn_dc_list.count" counter="$d2">
+                        <do_if value="global.$dn_dc_list.{$d2}.exists and $cand_top == global.$dn_dc_list.{$d2}">
+                          <set_value name="$has_dc_ship" exact="true"/>
+                          <set_value name="$dc_ship_count" exact="$dc_ship_count + 1"/>
+                        </do_if>
+                      </do_all>
+                    </do_if>
+                  </do_if>
+                </do_if>
+              </do_all>
+            </do_if>
+
+            <do_if value="$has_dc_ship">
+
+              <set_value name="$cur_role" exact="
+                if $dc_ship_count == 1 and global.$dn_ship_roles? and global.$dn_ship_roles.{$obj}?
+                then global.$dn_ship_roles.{$obj} else null"/>
+
+              <set_value name="$cnt_hint" exact="
+                if $dc_ship_count gt 1 then ' (' + $dc_ship_count + {55701, 120} + ')' else ''"/>
+
+              <!-- Single ship: section='main' (normales Rechtsklick-Menü) -->
+              <!-- Multi ship:  section='selected_orders' (Befehle für N Schiffe Menü) -->
+              <set_value name="$sec_ships"
+                exact="if $dc_ship_count gt 1 then 'selected_orders' else 'dn_actions'"/>
+
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[
+                  $id       = 'dn_role_transport',
+                  $text     = {55701, 116}
+                              + (if $cur_role == 'transport' then {55701, 119} else '')
+                              + $cnt_hint,
+                  $section  = $sec_ships,
+                  $active   = ($cur_role != 'transport' or $dc_ship_count gt 1),
+                  $callback = DN_CB_Role_Transport,
+                  $echo     = 'transport'
+                ]"/>
+
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[
+                  $id       = 'dn_role_sell',
+                  $text     = {55701, 117}
+                              + (if $cur_role == 'sell' then {55701, 119} else '')
+                              + $cnt_hint,
+                  $section  = $sec_ships,
+                  $active   = ($cur_role != 'sell' or $dc_ship_count gt 1),
+                  $callback = DN_CB_Role_Sell,
+                  $echo     = 'sell'
+                ]"/>
+
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[
+                  $id       = 'dn_role_remove',
+                  $text     = {55701, 118} + $cnt_hint,
+                  $section  = $sec_ships,
+                  $active   = true,
+                  $callback = DN_CB_Role_Remove,
+                  $echo     = 'remove'
+                ]"/>
+            </do_if>
+          </do_if>
+
+        </do_if>
+      </actions>
+    </cue>
+
+
+    <!-- ══ STATION-CALLBACKS ══ -->
+    <cue name="DN_CB_Mark_DC" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Add_DC" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Set_Ref" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Set_Ref_DC" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Remove_DC" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Remove_DC" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Toggle_HT" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Auto_Configure" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Auto_Configure" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+
+    <!-- ══ TEMPLATE-CALLBACKS ══ -->
+    <cue name="DN_CB_Mark_Template" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Mark_Template_Ref" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Unmark_Template" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Unmark_Template_Ref" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Assign_Template" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- event.param.$echo = Template-Ref, event.param.$object = die rechtsangeklickte Station -->
+        <signal_cue_instantly cue="md.dn_core.DN_Assign_To_Template"
+                              param="table[$station=event.param.$object, $ref=event.param.$echo]"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Unassign_Template" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Unassign_From_Template" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+
+    <!-- ══ SCHIFF-CALLBACKS ══
+         Iterieren $object + $selectedplayerships, filtern nach DC-Untergebenen.
+    ══════════════════════════════════════════════════════════════ -->
+
+    <cue name="DN_CB_Role_Transport" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$applied" exact="0"/>
+        <set_value name="$candidates" exact="[]"/>
+
+        <do_if value="event.param.$object?">
+          <append_to_list name="$candidates" exact="event.param.$object"/>
+        </do_if>
+        <do_if value="@event.param.$selectedplayerships.count">
+          <do_all exact="event.param.$selectedplayerships.count" counter="$s">
+            <set_value name="$cand" exact="event.param.$selectedplayerships.{$s}"/>
+            <set_value name="$dup" exact="false"/>
+            <do_all exact="$candidates.count" counter="$c">
+              <do_if value="$candidates.{$c} == $cand">
+                <set_value name="$dup" exact="true"/>
+              </do_if>
+            </do_all>
+            <do_if value="not $dup">
+              <append_to_list name="$candidates" exact="$cand"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <do_all exact="$candidates.count" counter="$k">
+          <set_value name="$ship" exact="$candidates.{$k}"/>
+          <do_if value="$ship? and $ship.exists and $ship.isclass.ship and $ship.isplayerowned">
+            <set_value name="$is_sub" exact="false"/>
+            <do_if value="global.$dn_dc_list? and @$ship.commander">
+              <!-- Top-Commander finden (commander-Kette für Wing/Gruppen-Setups) -->
+              <set_value name="$ship_top" exact="$ship.commander"/>
+              <do_all exact="5" counter="$lvl_st">
+                <do_if value="$ship_top.isclass.station"><break/></do_if>
+                <do_if value="not @$ship_top.commander"><break/></do_if>
+                <set_value name="$ship_top" exact="$ship_top.commander"/>
+              </do_all>
+              <do_if value="$ship_top.isclass.station">
+                <do_all exact="global.$dn_dc_list.count" counter="$d">
+                  <do_if value="global.$dn_dc_list.{$d}.exists and $ship_top == global.$dn_dc_list.{$d}">
+                    <set_value name="$is_sub" exact="true"/>
+                  </do_if>
+                </do_all>
+              </do_if>
+            </do_if>
+            <do_if value="$is_sub">
+              <signal_cue_instantly cue="md.dn_core.DN_Set_Ship_Role"
+                param="table[$ship=$ship, $role='transport']"/>
+              <set_value name="$applied" exact="$applied + 1"/>
+            </do_if>
+          </do_if>
+        </do_all>
+
+        <debug_text text="'[DN][INF][interact] Sammler/Verteiler angewendet auf ' + $applied + ' Schiff(e).'" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Role_Sell" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$applied" exact="0"/>
+        <set_value name="$candidates" exact="[]"/>
+
+        <do_if value="event.param.$object?">
+          <append_to_list name="$candidates" exact="event.param.$object"/>
+        </do_if>
+        <do_if value="@event.param.$selectedplayerships.count">
+          <do_all exact="event.param.$selectedplayerships.count" counter="$s">
+            <set_value name="$cand" exact="event.param.$selectedplayerships.{$s}"/>
+            <set_value name="$dup" exact="false"/>
+            <do_all exact="$candidates.count" counter="$c">
+              <do_if value="$candidates.{$c} == $cand">
+                <set_value name="$dup" exact="true"/>
+              </do_if>
+            </do_all>
+            <do_if value="not $dup">
+              <append_to_list name="$candidates" exact="$cand"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <do_all exact="$candidates.count" counter="$k">
+          <set_value name="$ship" exact="$candidates.{$k}"/>
+          <do_if value="$ship? and $ship.exists and $ship.isclass.ship and $ship.isplayerowned">
+            <set_value name="$is_sub" exact="false"/>
+            <do_if value="global.$dn_dc_list? and @$ship.commander">
+              <!-- Top-Commander finden (commander-Kette für Wing/Gruppen-Setups) -->
+              <set_value name="$ship_top" exact="$ship.commander"/>
+              <do_all exact="5" counter="$lvl_st">
+                <do_if value="$ship_top.isclass.station"><break/></do_if>
+                <do_if value="not @$ship_top.commander"><break/></do_if>
+                <set_value name="$ship_top" exact="$ship_top.commander"/>
+              </do_all>
+              <do_if value="$ship_top.isclass.station">
+                <do_all exact="global.$dn_dc_list.count" counter="$d">
+                  <do_if value="global.$dn_dc_list.{$d}.exists and $ship_top == global.$dn_dc_list.{$d}">
+                    <set_value name="$is_sub" exact="true"/>
+                  </do_if>
+                </do_all>
+              </do_if>
+            </do_if>
+            <do_if value="$is_sub">
+              <signal_cue_instantly cue="md.dn_core.DN_Set_Ship_Role"
+                param="table[$ship=$ship, $role='sell']"/>
+              <set_value name="$applied" exact="$applied + 1"/>
+            </do_if>
+          </do_if>
+        </do_all>
+
+        <debug_text text="'[DN][INF][interact] Haendler angewendet auf ' + $applied + ' Schiff(e).'" filter="error"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Role_Remove" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$applied" exact="0"/>
+        <set_value name="$candidates" exact="[]"/>
+
+        <do_if value="event.param.$object?">
+          <append_to_list name="$candidates" exact="event.param.$object"/>
+        </do_if>
+        <do_if value="@event.param.$selectedplayerships.count">
+          <do_all exact="event.param.$selectedplayerships.count" counter="$s">
+            <set_value name="$cand" exact="event.param.$selectedplayerships.{$s}"/>
+            <set_value name="$dup" exact="false"/>
+            <do_all exact="$candidates.count" counter="$c">
+              <do_if value="$candidates.{$c} == $cand">
+                <set_value name="$dup" exact="true"/>
+              </do_if>
+            </do_all>
+            <do_if value="not $dup">
+              <append_to_list name="$candidates" exact="$cand"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <do_all exact="$candidates.count" counter="$k">
+          <set_value name="$ship" exact="$candidates.{$k}"/>
+          <do_if value="$ship? and $ship.exists and $ship.isclass.ship and $ship.isplayerowned">
+            <signal_cue_instantly cue="md.dn_core.DN_Remove_Ship_Role" param="$ship"/>
+            <set_value name="$applied" exact="$applied + 1"/>
+          </do_if>
+        </do_all>
+
+        <debug_text text="'[DN][INF][interact] Rolle entfernt von ' + $applied + ' Schiff(e).'" filter="error"/>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

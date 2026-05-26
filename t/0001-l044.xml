@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (l044) -->
+<language id="44">
+  <page id="55701" title="Distribution Network" descr="DN Mod UI Texts" voice="no">
+    <!-- General -->
+    <t id="1">Distribution Network</t>
+    <t id="2">Open DN Menu</t>
+    <t id="3">← Back</t>
+    <t id="4">Close</t>
+    <t id="10">Registered DCs: </t>
+    <t id="11">Reference DC: </t>
+    <t id="50">NOT SET</t>
+
+    <!-- Main Menu Navigation -->
+    <t id="20">&gt;  Manage Stations</t>
+    <t id="21">&gt;  Manage Ships</t>
+    <t id="22">&gt;  Settings</t>
+    <t id="23">Run ware sync now</t>
+    <t id="24">&gt;  Network Trade</t>
+    <t id="25">&gt;  Status</t>
+
+    <!-- Interact Menu Actions -->
+    <t id="100">DN: Mark as Distribution Center</t>
+    <t id="101">DN: Set as Reference DC</t>
+    <t id="102">DN: Remove DC Status</t>
+    <t id="103">DN: Enable Priority DC/Wharf</t>
+    <t id="104">DN: Disable Priority DC/Wharf</t>
+    <t id="105">DN: Run ware sync now</t>
+    <t id="106">DN: Apply Auto-Configure</t>
+    <t id="107">DN: Save as template source</t>
+    <t id="108">DN: Remove template source</t>
+    <t id="109">DN: Remove template assignment</t>
+
+    <!-- Station Status -->
+    <t id="110">[REF-DC]</t>
+    <t id="111">[DC]</t>
+    <t id="112">[Prio-DC]</t>
+    <t id="113">[─]</t>
+
+    <!-- Interact Menu – dynamic action text fragments -->
+    <t id="115">DN: Assign template</t>
+    <t id="116">DN: Collector/Distributor</t>
+    <t id="117">DN: Surplus Trader</t>
+    <t id="118">DN: Remove Role</t>
+    <t id="119"> [ACTIVE]</t>
+    <t id="120"> ships</t>
+
+    <!-- Ship Roles -->
+    <t id="200">Role → Collector / Distributor</t>
+    <t id="201">Role → Surplus Trader</t>
+    <t id="202">Remove Role</t>
+    <t id="210">[Collector]</t>
+    <t id="211">[Trader]</t>
+    <t id="212">[─]</t>
+
+    <!-- Settings (old) -->
+    <t id="300">Sync interval (seconds)</t>
+    <t id="301">Priority DC threshold (%)</t>
+    <t id="302">Surplus from (%)</t>
+    <t id="303">Debug level (0=silent, 3=verbose)</t>
+
+    <!-- Settings section headers -->
+    <t id="1010">Intervals</t>
+    <t id="1011">Priority DC Thresholds</t>
+    <t id="1012">Miscellaneous</t>
+
+    <!-- Settings Labels – Intervals -->
+    <t id="1020">Ware Sync:</t>
+    <t id="1021">Freighter Loop:</t>
+
+    <!-- Settings Labels – Priority thresholds -->
+    <t id="1022">Min Fill:</t>
+    <t id="1023">Max Fill (Priority):</t>
+    <t id="1026">DC↔DC min delta:</t>
+    <t id="1027">(Transfer between DCs only when fill difference exceeds this)</t>
+
+    <!-- Settings Labels – Priority base values -->
+    <t id="1028">Priority base values</t>
+    <t id="1029">Build-storage:</t>
+    <t id="1030">Factory (base):</t>
+    <t id="1031">DC (base):</t>
+    <t id="1032">Stage delta (+/-):</t>
+    <t id="1033">(Critical=base+2δ, Low=base+δ, Normal=base, Good=base-δ, Full=base-2δ)</t>
+
+    <!-- Settings Labels – Auto-Configure -->
+    <t id="1034">Auto-Configure (Smart Defaults)</t>
+    <t id="1035">Max share per ware:</t>
+    <t id="1036">Sync-loop:</t>
+    <t id="1037">Off (manual trigger)</t>
+    <t id="1038">On (every sync cycle)</t>
+    <t id="1039">Ware selection:</t>
+    <t id="1040">Economy only (own wares)</t>
+    <t id="1041">Economy + drones</t>
+    <t id="1042">All wares</t>
+    <t id="1043">Economy + drones + build parts</t>
+    <t id="1044">(Manual: right-click Ref-DC → Actions → Apply Auto-Config)</t>
+
+    <!-- Settings Labels – Factory supply / demand -->
+    <t id="1050">Factory supply (player stations)</t>
+    <t id="1051">Demand-based priority:</t>
+    <t id="1052">Off (classic scheme)</t>
+    <t id="1053">On (consumption-based)</t>
+    <t id="1054">Boost strength:</t>
+    <t id="1055">Cascade decay/hop:</t>
+    <t id="1056">Storage range (full):</t>
+    <t id="1057">Include build-storage:</t>
+    <t id="1058">No</t>
+    <t id="1059">Yes</t>
+    <t id="1060">(Measures factory consumption; demand pulls wares preferentially through the DC network)</t>
+
+    <!-- Settings Labels – Park behaviour -->
+    <t id="1061">Ship park behaviour</t>
+    <t id="1062">Idle ships:</t>
+    <t id="1063">Keep in DC sector</t>
+    <t id="1064">Dock at DC</t>
+    <t id="1065">(Applies to Collectors and Surplus Traders without current orders)</t>
+
+    <!-- Settings Labels – Ship tags -->
+    <t id="1066">Ship tags (names):</t>
+    <t id="1067">Off</t>
+    <t id="1068">On (coloured role tag)</t>
+    <t id="1069">(Renames ships: 'DN-C - ' for Collectors, 'DN-T - ' for Surplus Traders)</t>
+    <t id="1070">&gt;  Apply tags to existing ships now</t>
+
+    <!-- Settings Labels – Debug -->
+    <t id="1024">Debug Level:</t>
+    <t id="1025">(0 = silent, 1 = errors, 2 = info, 3 = verbose)</t>
+
+    <!-- Stations / Ships List -->
+    <t id="1100">Station</t>
+    <t id="1101">Sector</t>
+    <t id="1102">Status</t>
+    <t id="1103">DN Role</t>
+    <t id="1110">Ship</t>
+    <t id="1111">DC (Commander)</t>
+    <t id="1112">Role</t>
+    <t id="1120">No DC subordinates. Assign ships as subordinates of a DC station.</t>
+
+    <!-- Actions -->
+    <t id="1200">Run ware sync now</t>
+    <t id="1201">Run freighter loop now</t>
+    <t id="1202">[DBG] Dump status to log</t>
+
+    <!-- Network Trade page -->
+    <t id="1300">Network Trade</t>
+    <t id="1301">← Back to main menu</t>
+    <t id="1302">&lt;&lt; Previous page</t>
+    <t id="1303">Next page &gt;&gt;</t>
+    <t id="1304">[ ] Show configured wares only</t>
+    <t id="1305">[X] Show configured wares only</t>
+    <t id="1306">No Ref-DC set. Mark a DC as REF first.</t>
+    <t id="1307">No wares configured. Disable filter to see all wares.</t>
+    <t id="1308">Ref-DC has no wares yet – run Auto-Config or Sync first.</t>
+    <t id="1310">Sell from network fill:</t>
+    <t id="1311">Buy until network fill:</t>
+    <t id="1312">Sell once (units):</t>
+    <t id="1313">Buy once (units):</t>
+
+    <!-- Status page -->
+    <t id="1500">Network Status</t>
+    <t id="1501">DC / Station</t>
+    <t id="1502">Coll.</t>
+    <t id="1503">Trade</t>
+    <t id="1504">Fill</t>
+    <t id="1505">idle</t>
+    <t id="1506">Network total:</t>
+    <t id="1507">ships</t>
+    <t id="1508">avg fill</t>
+    <t id="1509">No DCs registered.</t>
+    <t id="1510">Ref-DC:</t>
+
+    <!-- Custom Actions Group -->
+    <t id="9000">Distribution Network</t>
+
+    <!-- DC Storage Aggregation (ids 2000+) -->
+    <t id="2000">DC Network Storage</t>
+    <t id="2010">Show all DCs aggregated</t>
+    <t id="2011">← Per Station</t>
+    <t id="2012">Show aggregated storage across all Distribution Centers</t>
+    <t id="2020">Ware</t>
+    <t id="2021">Stock m³</t>
+    <t id="2022">Limit m³</t>
+    <t id="2023">%</t>
+    <t id="2030">No DCs registered. Mark stations as DCs first.</t>
+  </page>
+</language>
