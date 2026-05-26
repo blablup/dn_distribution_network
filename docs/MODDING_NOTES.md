@@ -99,6 +99,11 @@ gehen verloren.
 - **Auto-Konfig „Max-Anteil pro Ware" gilt nur für Container.** Feststoff = fest
   50 %/Ware, Flüssigkeit = fest 60 %/Ware (überlappende Per-Ware-Caps; X4 teilt den
   physischen Platz auf). Sonst erreichen Lager mit wenigen Waren nie 100 %.
+- **Bedarfsgesteuert:** Nur Waren mit Verbrauch (`cons > 0`, d.h. ein Spieler-
+  Modul/Bautask verbraucht sie) bekommen den großen Headroom. Waren ohne Verbrauch
+  (Produkte/Mining-Output/Überschuss wie Medikamente/Nividium) bekommen nur
+  `ceil(stock · 1.02)` — also aktueller Bestand + 2 %. Verhindert sinnloses
+  Reservieren von Platz für ungenutzte Waren.
 - Buy-/Sell-Limits bleiben zusätzlich für die dynamische, bedarfsbasierte Verteilung.
 
 ## 7. UX-Muster: Aktivierung gehört ins Interact-Menü

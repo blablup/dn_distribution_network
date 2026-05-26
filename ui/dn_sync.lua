@@ -269,10 +269,10 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                 local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
                 local tgtUnits = (tgtCap > 0) and math.floor(refFrac * tgtCap / vol) or 0
                 -- UNTERGRENZE: das Lagerziel darf nie unter dem aktuell GELAGERTEN
-                -- Bestand dieser DC liegen, sonst stuende die Ware ueber 100% (passt
-                -- nicht). So passt die netzwerkweite Menge garantiert in den Speicher.
-                local tgtStock = tgt.stock or 0
-                if tgtUnits < tgtStock then tgtUnits = tgtStock end
+                -- Bestand dieser DC (+2% Puffer) liegen, sonst stuende die Ware ueber
+                -- 100% (passt nicht). So passt die netzwerkweite Menge garantiert.
+                local tgtFloor = math.ceil((tgt.stock or 0) * 1.02)
+                if tgtUnits < tgtFloor then tgtUnits = tgtFloor end
                 if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
                     nOvr = nOvr + 1
                     -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
@@ -354,7 +354,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
     for _, ware in ipairs(tgtData.wares) do
         local t = tgtData.wareMap[ware]
         if t and (t.stock or 0) > 0 and not srcData.wareMap[ware] then
-            if setStockOverride(tgtID64, ware, t.stock) then nOvr = nOvr + 1 end
+            if setStockOverride(tgtID64, ware, math.ceil(t.stock * 1.02)) then nOvr = nOvr + 1 end
         end
     end
 
@@ -727,11 +727,22 @@ local function onAutoConfigure()
             --    GESETZT (funktioniert im UI-Lua-Kontext). BuyLimit bleibt zusaetzlich
             --    fuer die dynamische bedarfsbasierte Verteilung.
             for _, e in ipairs(list) do
-                local units = math.floor(e.allocVol / e.volume)
+                -- Bedarfsgesteuerte Allokation:
+                --   VERBRAUCHTE Ware (cons > 0): voller Headroom gemaess Allokation,
+                --     mindestens aber aktueller Bestand + 2% Puffer.
+                --   NICHT verbrauchte Ware (Produkt/Überschuss/Mining): NUR aktueller
+                --     Bestand + 2% (aufgerundet). Kein grosser Reserve-Platz fuer
+                --     Waren, die der Spieler nicht braucht (z.B. Medikamente/Nividium).
+                local stk        = stockMap[e.ware] or 0
+                local stockFloor = math.ceil(stk * 1.02)
+                local units
+                if (e.cons or 0) > 0 then
+                    units = math.floor(e.allocVol / e.volume)
+                    if units < stockFloor then units = stockFloor end
+                else
+                    units = stockFloor
+                end
                 if units < 1 then units = 1 end
-                -- UNTERGRENZE: Lagerziel nie unter aktuellem Bestand (passt nicht sonst).
-                local stk = stockMap[e.ware] or 0
-                if units < stk then units = stk end
                 pcall(function() C.AddTradeWare(stID64, e.ware) end)
                 local ok1 = pcall(function() C.SetContainerWareIsBuyable(stID64,  e.ware, true) end)
                 local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)
@@ -755,7 +766,7 @@ local function onAutoConfigure()
     local nFloor = 0
     for ware, stk in pairs(stockMap) do
         if stk > 0 and not grouped[ware] then
-            if setStockOverride(stID64, ware, stk) then nFloor = nFloor + 1 end
+            if setStockOverride(stID64, ware, math.ceil(stk * 1.02)) then nFloor = nFloor + 1 end
         end
     end
 

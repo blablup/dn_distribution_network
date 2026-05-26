@@ -2,7 +2,7 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 106  (1.0.6 - Bestands-Untergrenze + Auto-Konfig-Toggle auf Ref-DC)
+  Version : 107  (1.0.7 - Bedarfsgesteuerte Allokation: ungenutzte Waren nur Bestand+2%)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -59,6 +59,13 @@
       mit; einmalige Anwendung = aktivieren, dann deaktivieren. Aktivieren löst
       sofort einen Sync aus. Der "Im Sync-Loop"-Schalter im Globalmenü entfällt.
     - Read-Back der Overrides nutzt jetzt die globale Funktion (Log-Zähler korrekt).
+
+  Stand 1.0.7 (v107):
+    - Bedarfsgesteuerte Allokation: nur tatsächlich verbrauchte Waren (cons > 0,
+      d.h. ein Spieler-Modul/Bautask braucht sie) bekommen den großen Headroom.
+      Ungenutzte Waren (Produkte/Mining/Überschuss wie Medikamente/Nividium)
+      reservieren nur noch den aktuellen Bestand + 2% (aufgerundet) statt großer
+      Lagerflächen. Gilt in Auto-Konfig UND Sync (auch netzwerkweit konsistent).
 
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->

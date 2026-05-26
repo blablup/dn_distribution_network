@@ -1061,7 +1061,7 @@
             <set_value name="$ship.pilot.$dn_role" exact="$role"/>
           </do_if>
           <debug_text
-            text="'[DN][INF][core] Schiff-Rolle: ' + $ship.name + ' -> ' + $role"
+            text="'[DN][INF][core] Schiff-Rolle: ' + $ship.idcode + ' -> ' + $role"
             filter="error"/>
 
           <!-- ── Farbiges Rollen-Tag im Schiffsnamen ──
@@ -1093,7 +1093,7 @@
             <do_if value="$ship.$dn_busy?"><remove_value name="$ship.$dn_busy"/></do_if>
             <create_order object="$ship" id="'dn_collect'" default="true"/>
             <debug_text
-              text="'[DN][INF][core] Park-Order gesetzt für: ' + $ship.name + ' (Rolle: ' + $role + ')'"
+              text="'[DN][INF][core] Park-Order gesetzt für: ' + $ship.idcode + ' (Rolle: ' + $role + ')'"
               filter="error"/>
           </do_if>
           <!-- Bei 'remove': aktuelle dn_collect Order entfernen -->
@@ -1131,7 +1131,7 @@
           <do_if value="$ship.knownname != $dn_basename">
             <set_object_name object="$ship" name="$dn_basename"/>
           </do_if>
-          <debug_text text="'[DN][INF][core] Schiff-Rolle entfernt: ' + $ship.name" filter="error"/>
+          <debug_text text="'[DN][INF][core] Schiff-Rolle entfernt: ' + $ship.idcode" filter="error"/>
         </do_if>
       </actions>
     </cue>
@@ -1522,11 +1522,11 @@
               </do_elseif>
             </do_if>
             <set_value name="$once_rolled_back" exact="$once_rolled_back + 1"/>
-            <debug_text text="'[DN][INF][nettrade]   ROLLBACK (Trade unvollstaendig, cargo=' + $occ + '): ' + $ocs.name + ' ' + $ock + ' ' + $ocw.id" filter="error"/>
+            <debug_text text="'[DN][INF][nettrade]   ROLLBACK (Trade unvollstaendig, cargo=' + $occ + '): ' + $ocs.idcode + ' ' + $ock + ' ' + $ocw.id" filter="error"/>
           </do_if>
           <do_else>
             <set_value name="$once_completed" exact="$once_completed + 1"/>
-            <debug_text text="'[DN][INF][nettrade]   COMPLETE: ' + $ocs.name + ' ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/>
+            <debug_text text="'[DN][INF][nettrade]   COMPLETE: ' + $ocs.idcode + ' ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/>
           </do_else>
           <remove_value name="$ocs.$dn_once_marker"/>
         </do_all>
@@ -1877,7 +1877,7 @@
                 <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
               </do_elseif>
 
-              <debug_text text="'[DN][INF][nettrade] SCHEDULED ' + $nt_action + ' ' + $ntw.id + ' ×' + $nt_amount + ' | Ship: ' + $nt_best_ship.name + ' | DC: ' + $nt_best_dc.name + ' | NPC: ' + $nt_best_npc.name + ' @ ' + $nt_best_price + 'cr'" filter="error"/>
+              <debug_text text="'[DN][INF][nettrade] SCHEDULED ' + $nt_action + ' ' + $ntw.id + ' ×' + $nt_amount + ' | Ship: ' + $nt_best_ship.idcode + ' | DC: ' + $nt_best_dc.name + ' | NPC: ' + $nt_best_npc.name + ' @ ' + $nt_best_price + 'cr'" filter="error"/>
             </do_all>
           </do_if>
 
@@ -2156,7 +2156,7 @@
                                       amount="$s_pairs.{$ss1}.$units" immediate="false" internal="false"/>
                 </do_all>
 
-                <debug_text text="'[DN][INF][sell] SELL: ' + $ship.name + ' | '
+                <debug_text text="'[DN][INF][sell] SELL: ' + $ship.idcode + ' | '
                                   + $sopp.$src.name + ' → ' + $sopp.$dst.name
                                   + ' | ' + $sopp.$ware.id + ' ×' + $sfinal
                                   + ' (Score:' + $sopp.$score + ')'" filter="error"/>
@@ -2165,7 +2165,7 @@
                   <do_all exact="$s_pairs.count" counter="$slg">
                     <set_value name="$s_log" exact="$s_log + ' +' + $s_pairs.{$slg}.$ware.id + '×' + $s_pairs.{$slg}.$units"/>
                   </do_all>
-                  <debug_text text="'[DN][INF][sell] MULTI-WARE SELL: ' + $ship.name + ' ' + $s_pairs.count + ' zusätzlich:' + $s_log" filter="error"/>
+                  <debug_text text="'[DN][INF][sell] MULTI-WARE SELL: ' + $ship.idcode + ' ' + $s_pairs.count + ' zusätzlich:' + $s_log" filter="error"/>
                 </do_if>
 
                 <set_value name="$sell_done" exact="true"/>
@@ -2402,7 +2402,7 @@
                                       amount="$b_pairs.{$bs1}.$units" immediate="false" internal="false"/>
                 </do_all>
 
-                <debug_text text="'[DN][INF][sell] BUY: ' + $ship.name + ' | '
+                <debug_text text="'[DN][INF][sell] BUY: ' + $ship.idcode + ' | '
                                   + $bopp.$src.name + ' → ' + $bopp.$dst.name
                                   + ' | ' + $bopp.$ware.id + ' ×' + $bfinal
                                   + ' (Score:' + $bopp.$score + ')'" filter="error"/>
@@ -2411,38 +2411,101 @@
                   <do_all exact="$b_pairs.count" counter="$blg">
                     <set_value name="$b_log" exact="$b_log + ' +' + $b_pairs.{$blg}.$ware.id + '×' + $b_pairs.{$blg}.$units"/>
                   </do_all>
-                  <debug_text text="'[DN][INF][sell] MULTI-WARE BUY: ' + $ship.name + ' ' + $b_pairs.count + ' zusätzlich:' + $b_log" filter="error"/>
+                  <debug_text text="'[DN][INF][sell] MULTI-WARE BUY: ' + $ship.idcode + ' ' + $b_pairs.count + ' zusätzlich:' + $b_log" filter="error"/>
                 </do_if>
 
                 <set_value name="$buy_done" exact="true"/>
               </do_all>
 
               <do_if value="not $sell_done and not $buy_done">
-                <debug_text text="'[DN][INF][sell] ' + $ship.name + ': kein Trade gefunden.'" filter="error"/>
 
-                <!-- Idle Sell-Schiff heimschicken wenn keine Aktive Order und nicht am DC -->
-                <do_if value="$ship.orders.count == 0">
-                  <set_value name="$park_mode_s" exact="
-                    if global.$dn_park_mode? then global.$dn_park_mode else 'near'"/>
-                  <set_value name="$shome_dist" exact="@$dc.sector.gatedistance.{$ship.sector}"/>
-                  <do_if value="not $shome_dist?"><set_value name="$shome_dist" exact="0"/></do_if>
+                <!-- ═══ DUMP-FALLBACK: Restladung bei einer DC abladen ═══
+                     Surplus-Trader mit Restladung (z.B. fehlgeschlagener/abge-
+                     brochener Trade) und ohne neuen Trade laden ihre Ware bei
+                     einer DC ab, statt nutzlos zu parken. Ziel: zuerst der
+                     Heimat-DC, dann andere DCs in Reichweite mit Kaufangebot.
+                     (Analog zur Collector-Phase-B, aber NUR DC-Ziele.) -->
+                <set_value name="$sdump_done" exact="false"/>
+                <set_value name="$sdump_ware" exact="null"/>
+                <do_if value="@$ship.cargo.list.count and $ship.cargo.list.count gt 0">
+                  <set_value name="$sdump_ware" exact="$ship.cargo.list.{1}"/>
+                </do_if>
+                <do_if value="$sdump_ware?">
+                  <set_value name="$sdump_amount" exact="@$ship.cargo.{$sdump_ware}.count"/>
+                  <do_if value="not $sdump_amount?"><set_value name="$sdump_amount" exact="0"/></do_if>
+                  <do_if value="$sdump_amount gt 0">
+                    <debug_text text="'[DN][INF][sell]   ' + $ship.idcode + ': hat Reste ' + $sdump_amount + ' ' + $sdump_ware.id + ' → suche DC-Abnehmer'" filter="error"/>
 
-                  <do_if value="$park_mode_s == 'docked'">
-                    <do_if value="not $ship.dockedat? or $ship.dockedat != $dc">
-                      <create_order object="$ship" id="'DockAt'" default="false">
-                        <param name="destination" value="$dc"/>
+                    <!-- Kandidaten-DCs: Heimat-DC zuerst, dann übrige DCs in Reichweite -->
+                    <set_value name="$sdump_cands" exact="[]"/>
+                    <append_to_list name="$sdump_cands" exact="$dc"/>
+                    <do_all exact="global.$dn_dc_list.count" counter="$sdci">
+                      <set_value name="$sdcc" exact="global.$dn_dc_list.{$sdci}"/>
+                      <do_if value="not $sdcc.exists or $sdcc == $dc"><continue/></do_if>
+                      <set_value name="$sdcc_dist" exact="@$dc.sector.gatedistance.{$sdcc.sector}"/>
+                      <do_if value="not $sdcc_dist?"><set_value name="$sdcc_dist" exact="0"/></do_if>
+                      <do_if value="$sdcc_dist gt $max_jumps"><continue/></do_if>
+                      <append_to_list name="$sdump_cands" exact="$sdcc"/>
+                    </do_all>
+
+                    <do_all exact="$sdump_cands.count" counter="$sdki">
+                      <do_if value="$sdump_done"><break/></do_if>
+                      <set_value name="$sdump_dest" exact="$sdump_cands.{$sdki}"/>
+                      <do_if value="not $sdump_dest.exists"><continue/></do_if>
+                      <find_buy_offer tradepartner="$ship" buyer="$sdump_dest" result="$sdumpoffer" wares="$sdump_ware"/>
+                      <do_if value="$sdumpoffer == null">
+                        <debug_text text="'[DN][INF][sell]     kein Kaufangebot bei ' + $sdump_dest.name + ' für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/>
+                        <continue/>
+                      </do_if>
+                      <set_value name="$sdump_avail" exact="@$sdumpoffer.offeramount.{$ship}"/>
+                      <do_if value="$sdump_avail == null"><set_value name="$sdump_avail" exact="@$sdumpoffer.amount"/></do_if>
+                      <do_if value="$sdump_avail == null or $sdump_avail le 0">
+                        <set_value name="$sdump_avail" exact="@$sdump_dest.cargo.{$sdump_ware}.target - @$sdump_dest.cargo.{$sdump_ware}.count"/>
+                        <do_if value="$sdump_avail == null or $sdump_avail lt 0"><set_value name="$sdump_avail" exact="0"/></do_if>
+                      </do_if>
+                      <set_value name="$sdump_final" exact="[$sdump_amount, $sdump_avail].min"/>
+                      <do_if value="$sdump_final le 0">
+                        <debug_text text="'[DN][INF][sell]     ' + $sdump_dest.name + ' hat keinen Platz für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/>
+                        <continue/>
+                      </do_if>
+
+                      <do_if value="$ship.$dn_park?"><remove_value name="$ship.$dn_park"/></do_if>
+                      <cancel_all_orders object="$ship"/>
+                      <create_trade_order object="$ship" tradeoffer="$sdumpoffer"
+                                          amount="$sdump_final" immediate="false" internal="false"/>
+                      <debug_text text="'[DN][INF][sell]   DUMP: ' + $ship.idcode + ' → entlade Reste ' + $sdump_ware.id + ' ×' + $sdump_final + ' bei ' + $sdump_dest.name" filter="error"/>
+                      <set_value name="$sdump_done" exact="true"/>
+                    </do_all>
+                  </do_if>
+                </do_if>
+
+                <do_if value="not $sdump_done">
+                  <debug_text text="'[DN][INF][sell] ' + $ship.idcode + ': kein Trade gefunden.'" filter="error"/>
+
+                  <!-- Idle Sell-Schiff heimschicken wenn keine Aktive Order und nicht am DC -->
+                  <do_if value="$ship.orders.count == 0">
+                    <set_value name="$park_mode_s" exact="
+                      if global.$dn_park_mode? then global.$dn_park_mode else 'near'"/>
+                    <set_value name="$shome_dist" exact="@$dc.sector.gatedistance.{$ship.sector}"/>
+                    <do_if value="not $shome_dist?"><set_value name="$shome_dist" exact="0"/></do_if>
+
+                    <do_if value="$park_mode_s == 'docked'">
+                      <do_if value="not $ship.dockedat? or $ship.dockedat != $dc">
+                        <create_order object="$ship" id="'DockAt'" default="false">
+                          <param name="destination" value="$dc"/>
+                        </create_order>
+                        <set_value name="$ship.$dn_park" exact="true"/>
+                        <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.idcode + ' → ' + $dc.name" filter="error"/>
+                      </do_if>
+                    </do_if>
+                    <do_elseif value="$shome_dist gt 0">
+                      <create_order object="$ship" id="'MoveWait'" default="false">
+                        <param name="destination" value="[$dc.sector, $dc.position]"/>
                       </create_order>
                       <set_value name="$ship.$dn_park" exact="true"/>
-                      <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.name + ' → ' + $dc.name" filter="error"/>
-                    </do_if>
+                      <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.idcode + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/>
+                    </do_elseif>
                   </do_if>
-                  <do_elseif value="$shome_dist gt 0">
-                    <create_order object="$ship" id="'MoveWait'" default="false">
-                      <param name="destination" value="[$dc.sector, $dc.position]"/>
-                    </create_order>
-                    <set_value name="$ship.$dn_park" exact="true"/>
-                    <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.name + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/>
-                  </do_elseif>
                 </do_if>
               </do_if>
 
@@ -2612,7 +2675,7 @@
               <do_if value="not $ship.exists"><continue/></do_if>
               <!-- Schiff hat aktive Aufträge? -->
               <do_if value="$ship.tradeorders.count gt 0">
-                <debug_text text="'[DN][INF][collect]   ' + $ship.name + ': hat ' + $ship.tradeorders.count + ' aktive Trade(s) → skip'" filter="error"/>
+                <debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat ' + $ship.tradeorders.count + ' aktive Trade(s) → skip'" filter="error"/>
                 <continue/>
               </do_if>
               <!-- Schiff hat noch Cargo aus früherem (fehlgeschlagenen) Trade? -->
@@ -2639,7 +2702,7 @@
               <set_value name="$ship" exact="$loaded_ships.{$lsi}"/>
               <do_if value="not $ship.exists"><continue/></do_if>
 
-              <debug_text text="'[DN][INF][collect]   ' + $ship.name + ': hat Reste → suche Abnehmer'" filter="error"/>
+              <debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat Reste → suche Abnehmer'" filter="error"/>
 
               <!-- Erste Cargo-Ware -->
               <set_value name="$dump_ware" exact="null"/>
@@ -2649,7 +2712,7 @@
               <do_if value="not $dump_ware?"><continue/></do_if>
               <set_value name="$dump_amount" exact="@$ship.cargo.{$dump_ware}.count"/>
               <do_if value="not $dump_amount? or $dump_amount le 0"><continue/></do_if>
-              <debug_text text="'[DN][INF][collect]     ' + $ship.name + ': hat ' + $dump_amount + ' ' + $dump_ware.id + ' → suche Abnehmer'" filter="error"/>
+              <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': hat ' + $dump_amount + ' ' + $dump_ware.id + ' → suche Abnehmer'" filter="error"/>
 
               <!-- Sortierte Kandidatenliste aufbauen
                    Prio 100: Baulager (isclass.buildstorage oder aktive Bauaufträge)
@@ -2703,7 +2766,7 @@
               </do_all>
 
               <do_if value="$dump_cands.count == 0">
-                <debug_text text="'[DN][INF][collect]     ' + $ship.name + ': KEIN ZIEL gefunden für ' + $dump_ware.id" filter="error"/>
+                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': KEIN ZIEL gefunden für ' + $dump_ware.id" filter="error"/>
                 <continue/>
               </do_if>
 
@@ -2731,7 +2794,7 @@
 
                 <find_buy_offer tradepartner="$ship" buyer="$dump_dest" result="$dumpoffer" wares="$dump_ware"/>
                 <do_if value="$dumpoffer == null">
-                  <debug_text text="'[DN][INF][collect]     ' + $ship.name + ': kein Kaufangebot bei ' + $dump_dest.name + ' für ' + $dump_ware.id + ' → Fallback'" filter="error"/>
+                  <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Kaufangebot bei ' + $dump_dest.name + ' für ' + $dump_ware.id + ' → Fallback'" filter="error"/>
                   <continue/>
                 </do_if>
 
@@ -2743,19 +2806,19 @@
                 </do_if>
                 <set_value name="$dump_final" exact="[$dump_amount, $dumpsell_avail].min"/>
                 <do_if value="$dump_final le 0">
-                  <debug_text text="'[DN][INF][collect]     ' + $ship.name + ': dump_final=0 bei ' + $dump_dest.name + ' → Fallback'" filter="error"/>
+                  <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': dump_final=0 bei ' + $dump_dest.name + ' → Fallback'" filter="error"/>
                   <continue/>
                 </do_if>
 
                 <cancel_all_orders object="$ship"/>
                 <create_trade_order object="$ship" tradeoffer="$dumpoffer"
                                     amount="$dump_final" immediate="false" internal="false"/>
-                <debug_text text="'[DN][INF][collect]     ' + $ship.name + ' → entlade ' + $dump_ware.id + ' ×' + $dump_final + ' bei ' + $dump_dest.name + ' (Score:' + $dump_score + ')'" filter="error"/>
+                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ' → entlade ' + $dump_ware.id + ' ×' + $dump_final + ' bei ' + $dump_dest.name + ' (Score:' + $dump_score + ')'" filter="error"/>
                 <set_value name="$dump_done" exact="true"/>
               </do_all>
 
               <do_if value="not $dump_done">
-                <debug_text text="'[DN][INF][collect]     ' + $ship.name + ': kein Ziel mit Kaufangebot für ' + $dump_ware.id" filter="error"/>
+                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Ziel mit Kaufangebot für ' + $dump_ware.id" filter="error"/>
               </do_if>
             </do_all>
 
@@ -3254,7 +3317,7 @@
               <find_buy_offer  tradepartner="$ship" buyer="$t_dst"  result="$selloffer" wares="$t_ware"/>
 
               <do_if value="$buyoffer == null or $selloffer == null">
-                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.name + ' | ' + $t_ware.id + ' | buyoffer=' + (if $buyoffer != null then 'OK' else 'NULL') + ' selloffer=' + (if $selloffer != null then 'OK' else 'NULL')" filter="error"/>
+                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | buyoffer=' + (if $buyoffer != null then 'OK' else 'NULL') + ' selloffer=' + (if $selloffer != null then 'OK' else 'NULL')" filter="error"/>
                 <continue/>
               </do_if>
 
@@ -3274,7 +3337,7 @@
               <set_value name="$final_amt" exact="[$amt, $buy_avail, $sell_avail].min"/>
 
               <do_if value="$final_amt le 0">
-                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.name + ' | ' + $t_ware.id + ' | amt=0 (buy=' + $buy_avail + ' sell=' + $sell_avail + ')'" filter="error"/>
+                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | amt=0 (buy=' + $buy_avail + ' sell=' + $sell_avail + ')'" filter="error"/>
                 <continue/>
               </do_if>
 
@@ -3357,7 +3420,7 @@
               </do_all>
 
               <debug_text
-                text="'[DN][INF][collect]   ZUGEWIESEN: ' + $ship.name
+                text="'[DN][INF][collect]   ZUGEWIESEN: ' + $ship.idcode
                       + ' | ' + $t_src.name + ' → ' + $t_dst.name
                       + ' | ' + $t_ware.id + ' ×' + $final_amt + '/' + $trade.$amount
                       + ' (Cap:' + $best_ship_cap + ' buy:' + $buy_avail + ' sell:' + $sell_avail + ')'
@@ -3369,7 +3432,7 @@
                 <do_all exact="$mw_pairs.count" counter="$mwlg">
                   <set_value name="$mw_log" exact="$mw_log + ' +' + $mw_pairs.{$mwlg}.$ware.id + '×' + $mw_pairs.{$mwlg}.$units"/>
                 </do_all>
-                <debug_text text="'[DN][INF][collect]   MULTI-WARE: ' + $ship.name + ' ' + $mw_pairs.count + ' zusätzlich:' + $mw_log + ' (Rest: ' + $rem_vol + 'm³)'" filter="error"/>
+                <debug_text text="'[DN][INF][collect]   MULTI-WARE: ' + $ship.idcode + ' ' + $mw_pairs.count + ' zusätzlich:' + $mw_log + ' (Rest: ' + $rem_vol + 'm³)'" filter="error"/>
               </do_if>
 
               <!-- Schiff aus free_ships entfernen -->
