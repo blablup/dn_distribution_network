@@ -26,7 +26,7 @@
     <t id="103">DN: Enable Priority DC/Wharf</t>
     <t id="104">DN: Disable Priority DC/Wharf</t>
     <t id="105">DN: Run ware sync now</t>
-    <t id="106">DN: Apply Auto-Configure</t>
+    <t id="106">DN: Auto-Configure</t>
     <t id="107">DN: Save as template source</t>
     <t id="108">DN: Remove template source</t>
     <t id="109">DN: Remove template assignment</t>
@@ -84,7 +84,7 @@
 
     <!-- Settings Labels – Auto-Configure -->
     <t id="1034">Auto-Configure (Smart Defaults)</t>
-    <t id="1035">Max share per ware:</t>
+    <t id="1035">Max share per ware (container):</t>
     <t id="1036">Sync-loop:</t>
     <t id="1037">Off (manual trigger)</t>
     <t id="1038">On (every sync cycle)</t>

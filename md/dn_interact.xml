@@ -96,11 +96,15 @@
                            $section='dn_actions', $active=true,
                            $callback=DN_CB_Toggle_HT, $echo=$obj]"/>
 
-            <!-- Auto-Configure: only meaningful on Ref-DC, Sync propagates afterward -->
+            <!-- Auto-Konfig: Toggle auf der Ref-DC (wie Schiffsrollen). Aktiv → laeuft
+                 im Sync-Loop mit. Fuer einmalige Anwendung: aktivieren, dann wieder
+                 deaktivieren. [AKTIV]-Marker zeigt den aktuellen Zustand. -->
             <do_if value="$is_ref">
+              <set_value name="$ac_on"
+                exact="global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0"/>
               <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
                 param="table[$id='dn_autoconfig',
-                             $text={55701, 106},
+                             $text={55701, 106} + (if $ac_on then {55701, 119} else ''),
                              $section='dn_actions', $active=true,
                              $callback=DN_CB_Auto_Configure, $echo=$obj]"/>
             </do_if>
@@ -299,7 +303,7 @@
     <cue name="DN_CB_Auto_Configure" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <signal_cue_instantly cue="md.dn_core.DN_Auto_Configure" param="event.param.$echo"/>
+        <signal_cue_instantly cue="md.dn_core.DN_Toggle_AutoConfig" param="event.param.$echo"/>
       </actions>
     </cue>
 

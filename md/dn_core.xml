@@ -3455,6 +3455,32 @@
          Ware-Volumen sind dort einfacher zugänglich).
     ══════════════════════════════════════════════════════════════════ -->
 
+    <!-- ══════════════════════════════════════════════════════════════════
+         DN_Toggle_AutoConfig — schaltet die Auto-Konfig-im-Sync-Loop um.
+         Aufgerufen vom Ref-DC-Interact-Menue (wie Schiffsrollen). Bei
+         Aktivierung wird sofort ein Sync ausgeloest (der die Auto-Konfig auf
+         der Ref-DC ausfuehrt und auf alle DCs propagiert). Fuer einmalige
+         Anwendung: aktivieren, dann wieder deaktivieren.
+         Param: event.param = die (Ref-)DC-Station (nur fuer Logging genutzt).
+    ══════════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Toggle_AutoConfig" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$now_on"
+          exact="not (global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0)"/>
+        <set_value name="global.$dn_autoconfig_in_loop" exact="if $now_on then 1 else 0"/>
+        <set_value name="player.entity.$dn_saved_autoconfig_in_loop"
+                   exact="global.$dn_autoconfig_in_loop"/>
+        <do_if value="$now_on">
+          <debug_text text="'[DN][INF][autoconf] Auto-Konfig AKTIVIERT (laeuft im Sync-Loop) → sofortiger Sync'" filter="error"/>
+          <signal_cue_instantly cue="DN_Do_Sync"/>
+        </do_if>
+        <do_else>
+          <debug_text text="'[DN][INF][autoconf] Auto-Konfig DEAKTIVIERT'" filter="error"/>
+        </do_else>
+      </actions>
+    </cue>
+
     <cue name="DN_Auto_Configure" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>

@@ -2,7 +2,7 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 105  (1.0.5 - Frachtraumzuweisung wird synchronisiert + Auto-Konfig-Fix)
+  Version : 106  (1.0.6 - Bestands-Untergrenze + Auto-Konfig-Toggle auf Ref-DC)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -49,13 +49,24 @@
       Feststoff: fest 50% pro Ware, Flüssigkeit: fest 60% pro Ware
       (verhindert, dass wenige Waren nie 100% Belegung erreichen können)
 
+  Stand 1.0.6 (v106):
+    - Lagerziel-Untergrenze: das zugewiesene Limit ist nie kleiner als der
+      aktuell gelagerte Bestand (pro DC). Damit passt die netzwerkweite Menge
+      garantiert in den Speicher und nichts steht über 100%. Auch gestockte
+      Waren ausserhalb der Auto-Konfig (Mining-Output) bekommen ein Limit.
+    - Auto-Konfig wird jetzt über das Interact-Menü der Ref-DC ein-/ausgeschaltet
+      (Toggle wie Schiffsrollen, mit [AKTIV]-Marker). Aktiv → läuft im Sync-Loop
+      mit; einmalige Anwendung = aktivieren, dann deaktivieren. Aktivieren löst
+      sofort einen Sync aus. Der "Im Sync-Loop"-Schalter im Globalmenü entfällt.
+    - Read-Back der Overrides nutzt jetzt die globale Funktion (Log-Zähler korrekt).
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="105"
+  version="106"
   date="2026-05-26"
   author="Rumo von Zamonien"
   save="true"

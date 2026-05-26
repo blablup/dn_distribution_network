@@ -26,7 +26,7 @@
     <t id="103">DN: Prio-DC/Werft aktivieren</t>
     <t id="104">DN: Prio-DC/Werft deaktivieren</t>
     <t id="105">DN: Ware-Sync jetzt ausführen</t>
-    <t id="106">DN: Auto-Konfiguration anwenden</t>
+    <t id="106">DN: Auto-Konfiguration</t>
     <t id="107">DN: Als Template-Quelle speichern</t>
     <t id="108">DN: Template-Quelle entfernen</t>
     <t id="109">DN: Template-Zuweisung entfernen</t>
@@ -84,7 +84,7 @@
 
     <!-- Einstellungen Labels – Auto-Konfiguration -->
     <t id="1034">Auto-Konfiguration (Smart Defaults)</t>
-    <t id="1035">Max-Anteil pro Ware:</t>
+    <t id="1035">Max-Anteil pro Ware (Container):</t>
     <t id="1036">Im Sync-Loop:</t>
     <t id="1037">Aus (manuell auslösen)</t>
     <t id="1038">An (jeden Sync-Zyklus)</t>

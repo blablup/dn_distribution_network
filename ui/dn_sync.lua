@@ -81,8 +81,14 @@ local function setStockOverride(id64, ware, units)
     else
         pcall(function() C.SetContainerStockLimitOverride(id64, ware, units) end)
     end
+    -- Read-Back: die GLOBALE Funktion liefert verlaessliche Ergebnisse; die reine
+    -- C.-FFI-Variante meldet hier faelschlich immer false (siehe Netzwerk-Handel-Tab).
     local has = false
-    pcall(function() has = C.HasContainerStockLimitOverride(id64, ware) end)
+    if type(HasContainerStockLimitOverride) == "function" then
+        pcall(function() has = HasContainerStockLimitOverride(id64, ware) end)
+    else
+        pcall(function() has = C.HasContainerStockLimitOverride(id64, ware) end)
+    end
     return has
 end
 
@@ -149,6 +155,7 @@ local function collectWareData(id64)
         wareMap[ware] = {
             transport            = transport,
             volume               = volume,
+            stock                = tonumber(cargoWares[ware]) or 0,
             storageLimit         = storageLimit,
             storagePct           = storagePct,
             storageLimitOverride = storageLimitOverride,
@@ -190,9 +197,15 @@ local function loadSingleWare(tgtID64, ware, tgtData)
         storageLimit = GetWareProductionLimit(tgtID64, ware) or 0
     end
     local storagePct = (capForWare > 0) and (100.0 * storageLimit / capForWare) or 100.0
+    local stock = 0
+    pcall(function()
+        local c = GetComponentData(ConvertStringToLuaID(tostring(tgtID64)), "cargo")
+        if type(c) == "table" then stock = tonumber(c[ware]) or 0 end
+    end)
     local entry = {
         transport            = transport,
         volume               = volume,
+        stock                = stock,
         storageLimit         = storageLimit,
         storagePct           = storagePct,
         storageLimitOverride = false,
@@ -254,13 +267,16 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                 local vol      = (src.volume and src.volume > 0) and src.volume or 1
                 local srcCapM3 = srcData.caps[src.transport] or 0
                 local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
-                if refFrac > 0 and tgtCap > 0 then
-                    local tgtUnits = math.floor(refFrac * tgtCap / vol)
-                    if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
-                        nOvr = nOvr + 1
-                        -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
-                        tgt.storageLimit = tgtUnits
-                    end
+                local tgtUnits = (tgtCap > 0) and math.floor(refFrac * tgtCap / vol) or 0
+                -- UNTERGRENZE: das Lagerziel darf nie unter dem aktuell GELAGERTEN
+                -- Bestand dieser DC liegen, sonst stuende die Ware ueber 100% (passt
+                -- nicht). So passt die netzwerkweite Menge garantiert in den Speicher.
+                local tgtStock = tgt.stock or 0
+                if tgtUnits < tgtStock then tgtUnits = tgtStock end
+                if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
+                    nOvr = nOvr + 1
+                    -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
+                    tgt.storageLimit = tgtUnits
                 end
 
                 -- ──────────────────────────────────────────────────────
@@ -330,6 +346,15 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                     -- Sell TradeRule: ebenfalls globale Stationsregel wirken lassen
                 end
             end
+        end
+    end
+
+    -- Untergrenze auch fuer Ziel-eigene Waren ohne Ref-Pendant (Mining-Output etc.):
+    -- mindestens den aktuellen Bestand als Lagerziel sichern.
+    for _, ware in ipairs(tgtData.wares) do
+        local t = tgtData.wareMap[ware]
+        if t and (t.stock or 0) > 0 and not srcData.wareMap[ware] then
+            if setStockOverride(tgtID64, ware, t.stock) then nOvr = nOvr + 1 end
         end
     end
 
@@ -522,6 +547,14 @@ local function onAutoConfigure()
 
     -- Cargo-Kapazitäten der Ziel-Station (pro Transport-Typ, in m³)
     local caps = getCargoCapacities(stID64)
+    -- Aktueller Bestand pro Ware (für die Untergrenze: Lagerziel >= Bestand).
+    local stockMap = {}
+    pcall(function()
+        local c = GetComponentData(ConvertStringToLuaID(tostring(stID64)), "cargo")
+        if type(c) == "table" then
+            for w, n in pairs(c) do stockMap[w] = tonumber(n) or 0 end
+        end
+    end)
     local modeNames = {[0]="nur Wirtschaft", [1]="+Drohnen", [2]="alle Waren", [3]="+Drohnen+Bauteile"}
     log(string.format("AutoConfig: Station=%s maxPct=%.0f%% mode=%d (%s)",
                       tostring(stID64), maxPct * 100, mode, modeNames[mode] or "?"))
@@ -641,6 +674,7 @@ local function onAutoConfigure()
     -- 2. Pro Gruppe Allokation berechnen
     -- ──────────────────────────────────────────────────────
     local nApplied, nOvr = 0, 0
+    local grouped = {}   -- Waren, die bereits per Gruppe ein Lagerziel bekamen
     for transport, list in pairs(groups) do
         local groupCap = caps[transport] or 0
         if groupCap > 0 and #list > 0 then
@@ -695,6 +729,9 @@ local function onAutoConfigure()
             for _, e in ipairs(list) do
                 local units = math.floor(e.allocVol / e.volume)
                 if units < 1 then units = 1 end
+                -- UNTERGRENZE: Lagerziel nie unter aktuellem Bestand (passt nicht sonst).
+                local stk = stockMap[e.ware] or 0
+                if units < stk then units = stk end
                 pcall(function() C.AddTradeWare(stID64, e.ware) end)
                 local ok1 = pcall(function() C.SetContainerWareIsBuyable(stID64,  e.ware, true) end)
                 local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)
@@ -702,6 +739,7 @@ local function onAutoConfigure()
                 local ok4 = pcall(function() C.SetContainerSellLimitOverride(stID64, e.ware, 0) end)
                 -- Frachtraumzuweisung explizit setzen (= Lagerziel pro Ware)
                 if setStockOverride(stID64, e.ware, units) then nOvr = nOvr + 1 end
+                grouped[e.ware] = true
                 if ok1 and ok2 and ok3 and ok4 then
                     nApplied = nApplied + 1
                 end
@@ -711,7 +749,18 @@ local function onAutoConfigure()
         end
     end
 
-    log(string.format("AutoConfig fertig: %d Waren angewendet, %d Frachtraum-Overrides gesetzt.", nApplied, nOvr))
+    -- Abschluss-Pass: jede Ware mit aktuellem Bestand, die NICHT in der Auto-Konfig
+    -- gruppiert wurde (z.B. Mining-Output wie Eis/Nividium), bekommt mindestens
+    -- ein Lagerziel = Bestand, damit nichts ueber 100% steht / "verloren" geht.
+    local nFloor = 0
+    for ware, stk in pairs(stockMap) do
+        if stk > 0 and not grouped[ware] then
+            if setStockOverride(stID64, ware, stk) then nFloor = nFloor + 1 end
+        end
+    end
+
+    log(string.format("AutoConfig fertig: %d Waren angewendet, %d Frachtraum-Overrides, %d Bestands-Floors.",
+                      nApplied, nOvr, nFloor))
 end
 
 -- ============================================================

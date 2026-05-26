@@ -577,19 +577,9 @@
                        $step=5, $suffix='%', $echo='slider_ac_maxpct',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1036}]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
-          param="table[$col=2, $colspan=2,
-                       $options=[
-                         table[$text={55701, 1037}],
-                         table[$text={55701, 1038}]
-                       ],
-                       $startOption=(if global.$dn_autoconfig_in_loop gt 0 then 2 else 1),
-                       $echo='dropdown_ac_loop',
-                       $onDropDownConfirmed=DN_AC_Loop_Confirm]"/>
+        <!-- Hinweis: Die Aktivierung der Auto-Konfig (im Sync-Loop) erfolgt jetzt
+             ueber das Interact-Menue der Ref-DC (Rechtsklick → "DN: Auto-Konfiguration").
+             Der frueher hier befindliche "Im Sync-Loop"-Dropdown wurde entfernt. -->
 
         <!-- Ware-Auswahl: 4 Modi (0=Nur Wirtschaft / 1=+Drohnen / 2=Alle / 3=+Bauteile) -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
