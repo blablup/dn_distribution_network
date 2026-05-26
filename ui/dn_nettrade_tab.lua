@@ -50,6 +50,7 @@ local dnnt = {
     lastStation    = nil,     -- detect Station-Wechsel → cache invalidate
     drafts         = {},      -- {ware = {sell_pct=N, buy_pct=N, sell_once=N, buy_once=N}}
     onlyConfigured = false,   -- Filter Toggle State
+    aggregateAll   = false,   -- Belegung über ALLE DCs aggregiert anzeigen (nur DC)
     expanded       = {},      -- Set: { [wareId] = true } aufgeklappte Waren (mehrere moeglich)
 }
 
@@ -282,6 +283,49 @@ local function collectStationWares(station64)
     return arr, typeInfo
 end
 
+-- ── Aggregierte Ware-Daten über ALLE registrierten DCs ───────────────────────
+-- Summiert Bestand/Limit/m³ je Ware und Kapazitaet/belegt je Transport-Typ über
+-- alle DCs. Liefert dieselbe Struktur wie collectStationWares, damit dieselbe
+-- Render-Logik genutzt werden kann (read-only Übersicht).
+local function collectAggregateWares()
+    local wareMap = {}   -- [id]        = aggregierter Ware-Record
+    local typeAgg = {}   -- [transport] = { name, capacity, spaceUsed }
+    for _, dc in ipairs(getDCList()) do
+        local arr, ti = collectStationWares(dc)
+        if type(ti) == "table" then
+            for tr, info in pairs(ti) do
+                if not typeAgg[tr] then typeAgg[tr] = { name = info.name, capacity = 0, spaceUsed = 0 } end
+                typeAgg[tr].capacity  = typeAgg[tr].capacity  + (info.capacity  or 0)
+                typeAgg[tr].spaceUsed = typeAgg[tr].spaceUsed + (info.spaceUsed or 0)
+            end
+        end
+        for _, w in ipairs(arr or {}) do
+            local agg = wareMap[w.id]
+            if not agg then
+                agg = { id = w.id, name = w.name, icon = w.icon, transport = w.transport,
+                        volume = w.volume, stock = 0, limit = 0, isAuto = true,
+                        stockM3 = 0, limitM3 = 0, typeCap = 0 }
+                wareMap[w.id] = agg
+            end
+            agg.stock   = agg.stock   + w.stock
+            agg.limit   = agg.limit   + w.limit
+            agg.stockM3 = agg.stockM3 + w.stockM3
+            agg.limitM3 = agg.limitM3 + w.limitM3
+            if not w.isAuto then agg.isAuto = false end   -- mind. 1 manuell → nicht "auto"
+        end
+    end
+    local arr = {}
+    for _, agg in pairs(wareMap) do
+        local cap = (typeAgg[agg.transport] and typeAgg[agg.transport].capacity) or 0
+        agg.typeCap  = cap
+        agg.stockPct = (agg.limit > 0) and (agg.stock / agg.limit * 100) or 0
+        agg.allocPct = (cap > 0 and agg.limitM3 > 0) and (agg.limitM3 / cap * 100) or 0
+        arr[#arr + 1] = agg
+    end
+    table.sort(arr, function(a, b) return (a.name or "") < (b.name or "") end)
+    return arr, typeAgg
+end
+
 -- ── Slider-Wert nach MD senden via UI-triggered Event ────────────────────────
 local function sendUpdate(wareId, kind, value)
     -- Draft wird vom Aufrufer gesetzt (Unit/Key-konsistent mit getWareConfig).
@@ -455,7 +499,10 @@ local function renderTab(infoFrame, instance)
     --   - Belegung editierbar → nur auf Ref-DC ODER Nicht-DC, und nur wenn manuell
     local isDC  = isDCStation(station)
     local isRef = isDC and isRefDC(station)
-    local belegBaseEditable = (not isDC) or isRef
+    local aggregateMode = isDC and dnnt.aggregateAll
+    -- Belegung editierbar: nur Ref-DC oder Nicht-DC, und NICHT im Aggregat-Modus
+    -- (dort ist die summierte Belegung nur eine read-only Übersicht).
+    local belegBaseEditable = ((not isDC) or isRef) and (not aggregateMode)
 
     local station64 = toID64(station)
 
@@ -470,7 +517,11 @@ local function renderTab(infoFrame, instance)
     end
 
     if not dnnt.cache then
-        dnnt.cache, dnnt.typeInfo = collectStationWares(station64)
+        if aggregateMode then
+            dnnt.cache, dnnt.typeInfo = collectAggregateWares()
+        else
+            dnnt.cache, dnnt.typeInfo = collectStationWares(station64)
+        end
     end
     local typeInfo = dnnt.typeInfo or {}
     local cfg = getNetworkTradeConfig()
@@ -563,10 +614,12 @@ local function renderTab(infoFrame, instance)
     local hRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
     hRow[1]:setColSpan(9):createText(
         string.format("%s  (%d Waren)",
-            isDC and "Netzwerk-Handel" or "Lager-Belegung", numWares),
+            aggregateMode and "Netzwerk-Handel — alle DCs aggregiert"
+                or (isDC and "Netzwerk-Handel" or "Lager-Belegung"),
+            numWares),
         { halign = "center", fontsize = fs, font = "Helper.standardFontBold" })
 
-    -- Filter-Checkbox nur auf DC sinnvoll (Netzwerk-Handel-Konfig ist DC-global).
+    -- Filter-/Aggregat-Checkboxen nur auf DC sinnvoll (Netzwerk-Konfig ist DC-global).
     if isDC then
         local fRow = ftable:addRow("dnnt_filter", { fixed = true })
         fRow[1]:createCheckBox(dnnt.onlyConfigured, { active = true, height = rh, width = rh })
@@ -575,6 +628,18 @@ local function renderTab(infoFrame, instance)
             menu.refreshInfoFrame()
         end
         fRow[2]:setColSpan(8):createText("Nur konfigurierte Waren anzeigen",
+            { halign = "left", fontsize = fs })
+
+        -- Aggregat-Checkbox: Belegung über ALLE DCs summiert anzeigen.
+        local aRow = ftable:addRow("dnnt_aggregate", { fixed = true })
+        aRow[1]:createCheckBox(dnnt.aggregateAll, { active = true, height = rh, width = rh })
+        aRow[1].handlers.onClick = function(_, checked)
+            dnnt.aggregateAll = checked and true or false
+            dnnt.cache    = nil   -- Datenquelle wechselt → neu sammeln
+            dnnt.typeInfo = nil
+            menu.refreshInfoFrame()
+        end
+        aRow[2]:setColSpan(8):createText("Belegung über alle DCs aggregieren",
             { halign = "left", fontsize = fs })
     end
 

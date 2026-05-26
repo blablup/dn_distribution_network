@@ -2,7 +2,7 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 103  (1.0.3 - Netzwerk-Handel-Tab im Stations-Info-Panel)
+  Version : 104  (1.0.4 - Aggregierte DC-Belegung im Netzwerk-Handel-Tab)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -34,13 +34,18 @@
       * Belegungs-Slider nur auf Ref-DC und nur bei manueller Zuweisung
     - Alt-Feature "Button im SSA-Tab" entfernt (inkl. optionaler SSA-Abhängigkeit)
 
+  Stand 1.0.4 (v104):
+    - Checkbox "Belegung über alle DCs aggregieren": summiert Bestand/Limit/
+      Kapazität je Ware und Transport-Typ über alle registrierten DCs
+      (read-only Übersicht; Belegungs-Slider/Auto im Aggregat-Modus gesperrt)
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="103"
+  version="104"
   date="2026-05-26"
   author="Rumo von Zamonien"
   save="true"
