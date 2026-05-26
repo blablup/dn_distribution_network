@@ -22,11 +22,9 @@ Open items, planned features, and ongoing investigations — in no particular pr
 
 ## Planned Features
 
-- [ ] **Per-DC override of Ware-selection mode** — allow a wharf Prio-DC to run
-  *All wares* while regional mining DCs stay on *Economy only*.
-
 - [ ] **Per-ship cargo statistics** — in the interact menu: lifetime tonnage moved,
   last 10 trades, average jump distance. Useful for spotting underused freighters.
+  Maybe also with an Tab in Information Menu.
 
 - [ ] **Build-storage donor list** — allow a Prio-DC to temporarily serve a named
   build storage at higher priority while a specific module is queued.
@@ -46,6 +44,12 @@ Open items, planned features, and ongoing investigations — in no particular pr
 - [ ] **Auto-detect manager skill changes** — re-log the new jump radius when the
   Management skill of a DC's manager increases, so the player notices star-up events
   that affect ship range.
+
+- [ ] **Redisign Globel Options** — Global Options are not consistent in design and 
+  should be looked at.
+
+- [ ] **Save Compatiblity** — Make it possible to remove the Mod. At the Moment the
+  Save refuses to load if it is saved once with this mod.
 
 ---
 
