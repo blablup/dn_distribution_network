@@ -6,3 +6,7 @@ Thumbs.db
 desktop.ini
 *.swp
 *~
+
+# OpenCloud / Dropbox Konflikt-Kopien
+*conflicted copy*
+*(conflicted copy*
