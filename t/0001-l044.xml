@@ -12,12 +12,12 @@
     <t id="50">NOT SET</t>
 
     <!-- Main Menu Navigation -->
-    <t id="20">&gt;  Manage Stations</t>
-    <t id="21">&gt;  Manage Ships</t>
-    <t id="22">&gt;  Settings</t>
+    <t id="20">Manage Stations</t>
+    <t id="21">Manage Ships</t>
+    <t id="22">Settings</t>
     <t id="23">Run ware sync now</t>
-    <t id="24">&gt;  Network Trade</t>
-    <t id="25">&gt;  Status</t>
+    <t id="24">Network Trade</t>
+    <t id="25">Network Status</t>
 
     <!-- Interact Menu Actions -->
     <t id="100">DN: Mark as Distribution Center</t>
@@ -120,7 +120,8 @@
     <t id="1067">Off</t>
     <t id="1068">On (coloured role tag)</t>
     <t id="1069">(Renames ships: 'DN-C - ' for Collectors, 'DN-T - ' for Surplus Traders)</t>
-    <t id="1070">&gt;  Apply tags to existing ships now</t>
+    <t id="1070">Apply tags to existing ships now</t>
+    <t id="1071">(Applies coloured role tags to all existing DN ships; missing tags are added)</t>
 
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>
@@ -136,17 +137,21 @@
     <t id="1112">Role</t>
     <t id="1120">No DC subordinates. Assign ships as subordinates of a DC station.</t>
 
-    <!-- Actions -->
+    <!-- Actions (Quick Actions section) -->
     <t id="1200">Run ware sync now</t>
     <t id="1201">Run freighter loop now</t>
     <t id="1202">[DBG] Dump status to log</t>
+    <t id="1203">(Immediately starts a full ware sync across the entire DC network)</t>
+    <t id="1204">(Immediately starts the freighter collection loop for all registered DCs)</t>
+    <t id="1205">(Writes current network status and configuration to the log file)</t>
+    <t id="1213">Quick Actions</t>
 
     <!-- Network Trade page -->
     <t id="1300">Network Trade</t>
     <t id="1301">← Back to main menu</t>
     <t id="1302">&lt;&lt; Previous page</t>
     <t id="1303">Next page &gt;&gt;</t>
-    <t id="1304">[ ] Show configured wares only</t>
+    <t id="1304">Show configured wares only</t>
     <t id="1305">[X] Show configured wares only</t>
     <t id="1306">No Ref-DC set. Mark a DC as REF first.</t>
     <t id="1307">No wares configured. Disable filter to see all wares.</t>

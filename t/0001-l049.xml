@@ -12,12 +12,12 @@
     <t id="50">NICHT GESETZT</t>
 
     <!-- Hauptmenü Navigation -->
-    <t id="20">&gt;  Stationen verwalten</t>
-    <t id="21">&gt;  Schiffe verwalten</t>
-    <t id="22">&gt;  Einstellungen</t>
+    <t id="20">Stationen verwalten</t>
+    <t id="21">Schiffe verwalten</t>
+    <t id="22">Einstellungen</t>
     <t id="23">Ware-Sync jetzt ausführen</t>
-    <t id="24">&gt;  Netzwerk-Handel</t>
-    <t id="25">&gt;  Status</t>
+    <t id="24">Netzwerk-Handel</t>
+    <t id="25">Netzwerk-Status</t>
 
     <!-- Interact-Menü Aktionen -->
     <t id="100">DN: Als DC markieren</t>
@@ -120,7 +120,8 @@
     <t id="1067">Aus</t>
     <t id="1068">An (farbiges Rollen-Tag)</t>
     <t id="1069">(Benennt Schiffe um: 'DN-C - ' für Sammler/Verteiler, 'DN-T - ' für Überschuss-Händler)</t>
-    <t id="1070">&gt;  Tags jetzt auf bestehende Schiffe anwenden</t>
+    <t id="1070">Tags jetzt auf bestehende Schiffe anwenden</t>
+    <t id="1071">(Wendet farbige Rollen-Tags auf alle bestehenden DN-Schiffe an; fehlende Tags werden ergänzt)</t>
 
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>
@@ -136,17 +137,21 @@
     <t id="1112">Rolle</t>
     <t id="1120">Keine DC-Untergebenen. Schiffe als Untergebene einer DC-Station zuweisen.</t>
 
-    <!-- Aktionen -->
+    <!-- Aktionen (Schnellaktionen-Sektion) -->
     <t id="1200">Ware-Sync jetzt ausführen</t>
     <t id="1201">Frachter-Loop jetzt ausführen</t>
     <t id="1202">[DBG] Status-Dump ins Log</t>
+    <t id="1203">(Startet sofort einen vollständigen Ware-Sync im gesamten DC-Netzwerk)</t>
+    <t id="1204">(Startet sofort den Frachter-Sammel-Loop für alle registrierten DCs)</t>
+    <t id="1205">(Schreibt aktuellen Netzwerk-Status und Konfiguration ins Logfile)</t>
+    <t id="1213">Schnellaktionen</t>
 
     <!-- Netzwerk-Handel Seite -->
     <t id="1300">Netzwerk-Handel</t>
     <t id="1301">← Zurück zum Hauptmenü</t>
     <t id="1302">&lt;&lt; Vorige Seite</t>
     <t id="1303">Nächste Seite &gt;&gt;</t>
-    <t id="1304">[ ] Nur konfigurierte Waren anzeigen</t>
+    <t id="1304">Nur konfigurierte Waren anzeigen</t>
     <t id="1305">[X] Nur konfigurierte Waren anzeigen</t>
     <t id="1306">Keine Ref-DC gesetzt. Markiere zuerst eine DC als REF.</t>
     <t id="1307">Keine Waren konfiguriert. Filter ausschalten um alle Waren zu sehen.</t>
