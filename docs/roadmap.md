@@ -15,8 +15,14 @@ Open items, planned features, and ongoing investigations — in no particular pr
 - [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
   sizes (small DC vs. very large Prio-DC).
 
-- [ ] **Sell threshold on DCs** — ensure the minimum sell threshold on DCs always
+- [x] **Sell threshold on DCs** — ensure the minimum sell threshold on DCs always
   matches at least the globally configured threshold when *sell to all* is active.
+  Implemented in `ui/dn_sync.lua` (`syncDC`, sell `ownRule` branch): when a ware is
+  sellable under the user's own trade rule (sell-to-all), the per-ware sell limit
+  override is clamped to at least `prioMinPct * refLimit` (the global Min-Fill
+  threshold). Prevents a DC from selling a ware down to 0 to NPCs when no explicit
+  override was set. The mod-managed internal-distribution path (sell limit 0,
+  protected by "no trade with others") is intentionally left untouched.
 
 ---
 

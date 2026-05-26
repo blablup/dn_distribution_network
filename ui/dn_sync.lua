@@ -322,13 +322,28 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
 
                 -- ─ Verkauf ─
                 if src.sell.ownRule then
-                    -- User-Regel: 1:1 kopieren
+                    -- User-Regel: 1:1 kopieren (z.B. "Verkauf an alle")
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
-                    if src.sell.allowed and src.sell.override then
+                    if src.sell.allowed then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
-                        local newLimit = math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
-                        C.SetContainerSellLimitOverride(tgtID64, ware, newLimit)
-                        nSell = nSell + 1
+                        -- Vom Ref kopierter Sell-Limit (nur wenn dort ein Override gesetzt war)
+                        local newLimit = src.sell.override
+                            and math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
+                            or 0
+                        -- UNTERGRENZE beim "Verkauf an alle" (sell to all): Das Sell-Limit ist
+                        -- die Reserve die NICHT an NPCs verkauft wird. Es muss mindestens dem
+                        -- global konfigurierten Schwellwert (Min-Fuellung = prioMinPct) des
+                        -- Lagerziels entsprechen, damit eine DC nie unter diesen Mindestbestand
+                        -- an Fremde verkauft. Ohne diese Klammer wuerde eine "sell to all"-Ware
+                        -- ohne expliziten Override bis auf 0 abverkauft.
+                        local minLimit = math.floor((prioMinPct or 0) * refLimit)
+                        if newLimit < minLimit then newLimit = minLimit end
+                        if newLimit > 0 then
+                            C.SetContainerSellLimitOverride(tgtID64, ware, newLimit)
+                            nSell = nSell + 1
+                        else
+                            C.ClearContainerSellLimitOverride(tgtID64, ware)
+                        end
                     else
                         C.ClearContainerSellLimitOverride(tgtID64, ware)
                     end
