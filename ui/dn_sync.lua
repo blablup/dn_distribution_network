@@ -69,6 +69,23 @@ local function getPlayerId()
     return ConvertStringToLuaID(tostring(current))
 end
 
+-- Storage-Limit-Override setzen (Frachtraumzuweisung). Bevorzugt die GLOBALE
+-- X4-Funktion (funktioniert im UI-Lua-Kontext, wie im Netzwerk-Handel-Tab
+-- bewiesen); faellt auf die C.-FFI-Variante zurueck. Liefert true wenn nach dem
+-- Setzen ein Override aktiv ist (Read-Back zur Verifikation im Log).
+local function setStockOverride(id64, ware, units)
+    units = math.floor(units)
+    if units < 0 then units = 0 end
+    if type(SetContainerStockLimitOverride) == "function" then
+        pcall(function() SetContainerStockLimitOverride(id64, ware, units) end)
+    else
+        pcall(function() C.SetContainerStockLimitOverride(id64, ware, units) end)
+    end
+    local has = false
+    pcall(function() has = C.HasContainerStockLimitOverride(id64, ware) end)
+    return has
+end
+
 -- Cargo-Kapazitäten nach Transport-Typ
 local function getCargoCapacities(id64)
     local caps = {}
@@ -112,10 +129,11 @@ local function collectWareData(id64)
     local caps = getCargoCapacities(id64)
     local wareMap = {}
     for _, ware in ipairs(wares) do
-        local transport = "container"
+        local transport, volume = "container", 1
         if GetWareData then
-            local _, t = GetWareData(ware, "name", "transport")
+            local _, t, v = GetWareData(ware, "name", "transport", "volume")
             if t then transport = t end
+            if v and v > 0 then volume = v end
         end
         local capForWare   = caps[transport] or 0
         local storageLimit = 0
@@ -130,6 +148,7 @@ local function collectWareData(id64)
         local storageLimitOverride = okOvr and hasOvr or false
         wareMap[ware] = {
             transport            = transport,
+            volume               = volume,
             storageLimit         = storageLimit,
             storagePct           = storagePct,
             storageLimitOverride = storageLimitOverride,
@@ -159,10 +178,11 @@ end
 -- (Crash-Risiko bei der Initial-Sync einer leeren DC).
 local function loadSingleWare(tgtID64, ware, tgtData)
     if not tgtData then return nil end
-    local transport = "container"
+    local transport, volume = "container", 1
     if GetWareData then
-        local _, t = GetWareData(ware, "name", "transport")
+        local _, t, v = GetWareData(ware, "name", "transport", "volume")
         if t then transport = t end
+        if v and v > 0 then volume = v end
     end
     local capForWare   = tgtData.caps[transport] or 0
     local storageLimit = 0
@@ -172,6 +192,7 @@ local function loadSingleWare(tgtID64, ware, tgtData)
     local storagePct = (capForWare > 0) and (100.0 * storageLimit / capForWare) or 100.0
     local entry = {
         transport            = transport,
+        volume               = volume,
         storageLimit         = storageLimit,
         storagePct           = storagePct,
         storageLimitOverride = false,
@@ -208,7 +229,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
         return { added = 0, buy = 0, sell = 0, rules = 0 }
     end
 
-    local nAdded, nBuy, nSell, nRule = 0, 0, 0, 0
+    local nAdded, nBuy, nSell, nRule, nOvr = 0, 0, 0, 0, 0
 
     for _, ware in ipairs(srcData.wares) do
         local src = srcData.wareMap[ware]
@@ -223,11 +244,24 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
             if tgt then
                 local tgtCap = tgtData.caps[src.transport] or 0
 
-                -- Hinweis: SetContainerStockLimitOverride ist in X4 sandbox-restricted
-                -- (engine blockiert FFI-Zugriff aus MD-Event-Kontext). Daher übertragen
-                -- wir die Lager-Allokation NICHT direkt; stattdessen wirkt das Buy-Limit
-                -- (weiter unten gesetzt) als de-facto Stock-Ziel — X4's automatische
-                -- Frachtraumzuweisung verteilt den physischen Platz proportional dazu.
+                -- ── Frachtraumzuweisung prozentual von der Ref-DC kopieren ──
+                -- Der zugewiesene Lager-Anteil (StockLimitOverride) soll auf ALLEN
+                -- DCs prozentual gleich sein. Ref-Anteil = refLimit_m³ / refCap_m³,
+                -- auf Ziel-Kapazitaet umgerechnet und als Override gesetzt.
+                -- (Funktioniert im UI-Lua-Kontext; frueher faelschlich als
+                -- "sandboxed" ausgelassen.) BuyLimit unten bleibt fuer die
+                -- dynamische bedarfsbasierte Verteilung.
+                local vol      = (src.volume and src.volume > 0) and src.volume or 1
+                local srcCapM3 = srcData.caps[src.transport] or 0
+                local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
+                if refFrac > 0 and tgtCap > 0 then
+                    local tgtUnits = math.floor(refFrac * tgtCap / vol)
+                    if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
+                        nOvr = nOvr + 1
+                        -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
+                        tgt.storageLimit = tgtUnits
+                    end
+                end
 
                 -- ──────────────────────────────────────────────────────
                 -- Neue Logik: Mod erstellt automatisch Buy-Offers für DCs
@@ -299,8 +333,8 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
         end
     end
 
-    log(string.format("  Fertig: +Waren=%d Kauf=%d Verk=%d Regeln=%d", nAdded, nBuy, nSell, nRule))
-    return { added = nAdded, buy = nBuy, sell = nSell, rules = nRule }
+    log(string.format("  Fertig: +Waren=%d Kauf=%d Verk=%d Regeln=%d Frachtraum=%d", nAdded, nBuy, nSell, nRule, nOvr))
+    return { added = nAdded, buy = nBuy, sell = nSell, rules = nRule, overrides = nOvr }
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -403,8 +437,8 @@ local function onSyncRequest(_, seq)
         isPrioDC and " [PRIO]" or "", #srcData.wares))
 
     local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
-    log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits",
-        tostring(seq), r.added, r.buy))
+    log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
+        tostring(seq), r.added, r.buy, r.overrides or 0))
 end
 
 -- ============================================================
@@ -606,68 +640,78 @@ local function onAutoConfigure()
     -- ──────────────────────────────────────────────────────
     -- 2. Pro Gruppe Allokation berechnen
     -- ──────────────────────────────────────────────────────
-    local nApplied = 0
+    local nApplied, nOvr = 0, 0
     for transport, list in pairs(groups) do
         local groupCap = caps[transport] or 0
         if groupCap > 0 and #list > 0 then
-            local sumW = 0
-            for _, e in ipairs(list) do sumW = sumW + e.weight end
-            if sumW <= 0 then sumW = 1 end
+            -- Pro-Ware-Kapazitaetsanteil je Transport-Typ:
+            --   Feststoff (oft 3-4 Waren): FEST 50% pro Ware
+            --   Fluessigkeit (oft 2-3 Waren): FEST 60% pro Ware
+            --   Container (viele Waren): gewichtete Verteilung, gedeckelt bei maxPct
+            -- Begruendung: bei wenigen Waren wuerde ein kleiner maxPct (z.B. 20%)
+            -- nie 100% Belegung zulassen. Feste, sich ueberlappende Anteile pro Ware
+            -- erlauben, dass jede Ware genug Platz bekommt (X4 teilt physisch auf).
+            if transport == "solid" or transport == "liquid" then
+                local frac = (transport == "solid") and 0.5 or 0.6
+                for _, e in ipairs(list) do e.allocVol = groupCap * frac end
+            else
+                local sumW = 0
+                for _, e in ipairs(list) do sumW = sumW + e.weight end
+                if sumW <= 0 then sumW = 1 end
+                local capVol = groupCap * maxPct  -- max Volumen pro Ware in m³
 
-            local capVol  = groupCap * maxPct  -- max Volumen pro Ware in m³
-
-            -- 1. Pass: rohe Volumen-Anteile mit Cap
-            local usedVol = 0
-            for _, e in ipairs(list) do
-                local share = (e.weight / sumW) * groupCap
-                if share > capVol then share = capVol end
-                e.allocVol = share
-                usedVol = usedVol + share
-            end
-
-            -- 2. Pass: verbleibende Kapazität an noch-nicht-gecappte Waren verteilen
-            local rest = groupCap - usedVol
-            if rest > 0 then
-                local underCapped = {}
-                local underSumW = 0
+                -- 1. Pass: rohe Volumen-Anteile mit Cap
+                local usedVol = 0
                 for _, e in ipairs(list) do
-                    if e.allocVol < capVol then
-                        underCapped[#underCapped + 1] = e
-                        underSumW = underSumW + e.weight
-                    end
+                    local share = (e.weight / sumW) * groupCap
+                    if share > capVol then share = capVol end
+                    e.allocVol = share
+                    usedVol = usedVol + share
                 end
-                if underSumW > 0 then
-                    for _, e in ipairs(underCapped) do
-                        local extra = (e.weight / underSumW) * rest
-                        e.allocVol = math.min(capVol, e.allocVol + extra)
+
+                -- 2. Pass: verbleibende Kapazität an noch-nicht-gecappte Waren verteilen
+                local rest = groupCap - usedVol
+                if rest > 0 then
+                    local underCapped, underSumW = {}, 0
+                    for _, e in ipairs(list) do
+                        if e.allocVol < capVol then
+                            underCapped[#underCapped + 1] = e
+                            underSumW = underSumW + e.weight
+                        end
+                    end
+                    if underSumW > 0 then
+                        for _, e in ipairs(underCapped) do
+                            local extra = (e.weight / underSumW) * rest
+                            e.allocVol = math.min(capVol, e.allocVol + extra)
+                        end
                     end
                 end
             end
 
-            -- 3. Anwenden: jeden FFI-Call EINZELN in pcall einkapseln, damit ein
-            --    restricted/fehlschlagender Call nicht die nachfolgenden überspringt.
-            --    SetContainerStockLimitOverride ist in X4 sandboxed → wird ausgelassen.
-            --    BuyLimit fungiert als de-facto Lagerziel (auto-Frachtraumzuweisung
-            --    skaliert physischen Platz proportional dazu).
+            -- 3. Anwenden: jeden FFI-Call EINZELN in pcall einkapseln. Die Lager-
+            --    Allokation (Frachtraumzuweisung) wird jetzt per StockLimitOverride
+            --    GESETZT (funktioniert im UI-Lua-Kontext). BuyLimit bleibt zusaetzlich
+            --    fuer die dynamische bedarfsbasierte Verteilung.
             for _, e in ipairs(list) do
                 local units = math.floor(e.allocVol / e.volume)
                 if units < 1 then units = 1 end
-                local stepsOk = true
                 pcall(function() C.AddTradeWare(stID64, e.ware) end)
                 local ok1 = pcall(function() C.SetContainerWareIsBuyable(stID64,  e.ware, true) end)
                 local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)
                 local ok3 = pcall(function() C.SetContainerBuyLimitOverride(stID64,  e.ware, units) end)
                 local ok4 = pcall(function() C.SetContainerSellLimitOverride(stID64, e.ware, 0) end)
+                -- Frachtraumzuweisung explizit setzen (= Lagerziel pro Ware)
+                if setStockOverride(stID64, e.ware, units) then nOvr = nOvr + 1 end
                 if ok1 and ok2 and ok3 and ok4 then
                     nApplied = nApplied + 1
                 end
             end
-            log(string.format("  Gruppe '%s': %d Waren, Kapazität %d m³ → %d konfiguriert",
-                              transport, #list, groupCap, #list))
+            log(string.format("  Gruppe '%s': %d Waren, Kapazität %d m³ konfiguriert",
+                              transport, #list, groupCap))
         end
     end
 
-    log(string.format("AutoConfig fertig: %d Waren angewendet.", nApplied))
+    log(string.format("AutoConfig fertig: %d Waren angewendet, %d Frachtraum-Overrides gesetzt.", nApplied, nOvr))
 end
 
 -- ============================================================

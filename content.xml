@@ -2,7 +2,7 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 104  (1.0.4 - Aggregierte DC-Belegung im Netzwerk-Handel-Tab)
+  Version : 105  (1.0.5 - Frachtraumzuweisung wird synchronisiert + Auto-Konfig-Fix)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -39,13 +39,23 @@
       Kapazität je Ware und Transport-Typ über alle registrierten DCs
       (read-only Übersicht; Belegungs-Slider/Auto im Aggregat-Modus gesperrt)
 
+  Stand 1.0.5 (v105):
+    - Frachtraumzuweisung (StockLimitOverride) wird jetzt tatsächlich gesetzt:
+      die frühere "FFI-sandboxed"-Annahme war falsch (funktioniert im UI-Lua).
+      * Auto-Konfig setzt das Lagerziel pro Ware auf der Ref-DC
+      * Sync kopiert die Allokation PROZENTUAL identisch auf alle DCs
+      (Buy-/Sell-Limits bleiben zusätzlich für die dynamische Verteilung)
+    - Auto-Konfig "Max-Anteil pro Ware" gilt nur noch für Container-Lager.
+      Feststoff: fest 50% pro Ware, Flüssigkeit: fest 60% pro Ware
+      (verhindert, dass wenige Waren nie 100% Belegung erreichen können)
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="104"
+  version="105"
   date="2026-05-26"
   author="Rumo von Zamonien"
   save="true"
