@@ -29,9 +29,9 @@
         <event_cue_signalled cue="md.Simple_Menu_API.Reloaded"/>
       </conditions>
       <actions>
-        <do_if value="not global.$dn_menu_page?">
-          <set_value name="global.$dn_menu_page" exact="'main'"/>
-        </do_if>
+        <!-- Immer auf Hauptseite zurücksetzen wenn das Menü neu geladen wird -->
+        <set_value name="global.$dn_menu_page"             exact="'main'"/>
+        <set_value name="global.$dn_menu_refresh_pending"  exact="false"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu"
           param="table[
             $id      = 'dn_main_menu',
@@ -495,6 +495,48 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
+        <!-- ─ Abschnitt: Festpreise (DC-Handelspreise) ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1072},
+                       $halign='center', $font='Helper.standardFontBold',
+                       $titleColor='Color.row_title']"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1073}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1074}],
+                         table[$text={55701, 1075}]
+                       ],
+                       $startOption=(if global.$dn_manage_prices == 1 then 2 else 1),
+                       $echo='dropdown_prices',
+                       $onDropDownConfirmed=DN_Manage_Prices_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1076}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=25, $start=global.$dn_price_margin * 100,
+                       $step=1, $suffix='%', $echo='slider_price_margin',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1077}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
         <!-- ─ Abschnitt: Sonstiges ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -524,6 +566,15 @@
     <cue name="DN_Fill_Stations" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <!-- Zurück-Button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3,
+                       $text={55701, 3},
+                       $echo='back',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+
         <!-- Spalten-Header -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -664,6 +715,15 @@
     <cue name="DN_Fill_Ships" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <!-- Zurück-Button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3,
+                       $text={55701, 3},
+                       $echo='back',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+
         <!-- Spalten-Header -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -835,6 +895,15 @@
                        $text={55701, 1300} + '  (' + $num_visible + ')',
                        $halign='center', $font='Helper.standardFontBold',
                        $titleColor='Color.row_title']"/>
+
+        <!-- Zurück-Button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3,
+                       $text={55701, 3},
+                       $echo='back',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
 
         <!-- Filter Checkbox -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1053,6 +1122,15 @@
                        $halign='center', $font='Helper.standardFontBold',
                        $titleColor='Color.row_title']"/>
 
+        <!-- Zurück-Button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3,
+                       $text={55701, 3},
+                       $echo='back',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+
         <do_if value="not global.$dn_dc_list? or global.$dn_dc_list.count == 0">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
             param="table[$selectable=false]"/>
@@ -1202,10 +1280,16 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="$echo" exact="event.param.$echo"/>
-        <do_if value="$echo == 'action_sync'">
+        <do_if value="$echo == 'back'">
+          <!-- Zurück zur Hauptseite navigieren -->
+          <set_value name="global.$dn_menu_page"            exact="'main'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_if>
+        <do_elseif value="$echo == 'action_sync'">
           <signal_cue_instantly cue="md.dn_core.DN_Sync_Force"/>
           <debug_text text="'[DN][INF][menu] Button: Ware-Sync gestartet'" filter="error"/>
-        </do_if>
+        </do_elseif>
         <do_elseif value="$echo == 'action_collect'">
           <signal_cue_instantly cue="md.dn_core.DN_Collector_Force"/>
           <debug_text text="'[DN][INF][menu] Button: Frachter-Loop gestartet'" filter="error"/>
@@ -1297,6 +1381,17 @@
       </actions>
     </cue>
 
+    <cue name="DN_Manage_Prices_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx"     exact="event.param.$option_index"/>
+        <set_value name="$new_val" exact="if $idx == 2 then 1 else 0"/>
+        <set_value name="global.$dn_manage_prices"             exact="$new_val"/>
+        <set_value name="player.entity.$dn_saved_manage_prices" exact="$new_val"/>
+        <debug_text text="'[DN][INF][menu] Festpreise: ' + $new_val" filter="error"/>
+      </actions>
+    </cue>
+
     <cue name="DN_Slider_Confirm" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
@@ -1327,6 +1422,11 @@
           <set_value name="global.$dn_dc_delta_min"              exact="$val / 100.0f"/>
           <set_value name="player.entity.$dn_saved_dc_delta_min" exact="$val / 100.0f"/>
           <debug_text text="'[DN][INF][menu] DC delta: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_price_margin'">
+          <set_value name="global.$dn_price_margin"              exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_price_margin" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] Preis-Marge: ' + $val + '%'" filter="error"/>
         </do_elseif>
         <do_elseif value="$echo == 'slider_prio_base_bs'">
           <set_value name="global.$dn_prio_base_buildstorage"              exact="$val"/>
