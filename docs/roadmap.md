@@ -43,12 +43,28 @@ Open items, planned features, and ongoing investigations — in no particular pr
 - [ ] **Build-storage donor list** — allow a Prio-DC to temporarily serve a named
   build storage at higher priority while a specific module is queued.
 
-- [ ] **Mod-managed buy/sell prices on DCs** — scan all NPC stations reachable from
+- [x] **Mod-managed buy/sell prices on DCs** — scan all NPC stations reachable from
   any DC, find the cheapest seller and most expensive buyer per ware, and set each
   DC's per-ware buy/sell price to those values ± a configurable margin (default ≈ 5 %).
   This makes DCs automatically the best trade partners in the player network and
   causes vanilla NPC trade-routing to favour them. Periodic re-scan in the sync loop
   with caching.
+  - **Scan** (`md/dn_core.xml`, `DN_Do_Sync`): once per Ware-Sync cycle, builds the
+    set of NPC stations reachable from any DC (per-DC manager jump range), then for
+    each **Network-Trade-configured** ware (perf: only `sell_pct`/`buy_pct`/one-shot
+    > 0) finds the cheapest NPC seller and the most expensive NPC buyer via
+    `find_sell_offer`/`find_buy_offer` (`.price`). Targets: DC sell =
+    `cheapest_seller × (1 − margin)`, DC buy = `most_expensive_buyer × (1 + margin)`,
+    clamped to the ware's min/max price. Stored in `global.$dn_managed_prices`
+    (ware-id-string keyed → bridge-safe) and mirrored to
+    `player.entity.$DN_ManagedPrices` + flag `$dn_manage_prices`.
+  - **Apply** (`ui/dn_sync.lua`, `applyManagedPrices`): per DC (driven by the existing
+    per-DC sync event) calls `SetContainerWarePriceOverride(dc, ware, isbuy, price)`.
+  - **Settings**: toggle `$dn_manage_prices` (default **off**) + `$dn_price_margin`
+    (default 5 %), in the DN options menu, persisted. Re-scan cadence = sync loop.
+  - **Caveat**: for NPC routing to actually favour a DC the ware must be tradeable
+    with others on that DC (i.e. not blocked by *"do not trade with others"*); the
+    managed prices also bias the mod's own Surplus-Trader DC selection (price score).
 
 - [ ] **Trade-score priority for best-sell-price DC** — once mod-managed prices is in
   place, give the DC with the highest sell-price for a given ware a small score boost

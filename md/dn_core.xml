@@ -65,6 +65,15 @@
              'DN-C - ' (blau) für Collector/Distributor (transport),
              'DN-T - ' (gold) für Surplus-Trader (sell). -->
         <set_value name="global.$dn_tag_ships"             exact="1"/>
+        <!-- Mod-verwaltete Festpreise auf DCs (0 = aus, 1 = an): scannt im Sync-Loop
+             die erreichbaren NPC-Stationen und setzt pro NetTrade-Ware den DC-Kauf-/
+             Verkaufspreis auf billigster-Verkaeufer/teuerster-Kaeufer ± Marge, sodass
+             die DC der beste Handelspartner wird. -->
+        <set_value name="global.$dn_manage_prices"         exact="0"/>
+        <!-- Preis-Marge (Anteil): DC verkauft um diesen Anteil guenstiger als der
+             billigste NPC-Verkaeufer und kauft um diesen Anteil teurer als der
+             teuerste NPC-Kaeufer. Default 5%. -->
+        <set_value name="global.$dn_price_margin"          exact="0.05f"/>
         <!-- Auto-Konfig: max Volumen-Anteil pro Ware (Default 15%) -->
         <set_value name="global.$dn_autoconfig_max_pct"    exact="0.15f"/>
         <!-- Auto-Konfig im Sync-Loop aktivieren (0 = aus, 1 = an) -->
@@ -123,6 +132,12 @@
         </do_if>
         <do_if value="player.entity.$dn_saved_tag_ships?">
           <set_value name="global.$dn_tag_ships" exact="player.entity.$dn_saved_tag_ships"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_manage_prices?">
+          <set_value name="global.$dn_manage_prices" exact="player.entity.$dn_saved_manage_prices"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_price_margin?">
+          <set_value name="global.$dn_price_margin" exact="player.entity.$dn_saved_price_margin"/>
         </do_if>
         <do_if value="player.entity.$dn_saved_autoconfig_max_pct?">
           <set_value name="global.$dn_autoconfig_max_pct" exact="player.entity.$dn_saved_autoconfig_max_pct"/>
@@ -475,6 +490,131 @@
            ─────────────────────────────────────────────────────────────── -->
            <set_value name="player.entity.$dn_prio_min_pct" exact="global.$dn_prio_min_pct"/>
            <set_value name="player.entity.$dn_prio_max_pct" exact="global.$dn_prio_max_pct"/>
+
+           <!-- ══════════════════════════════════════════════════════════════
+                FESTPREISE (Mod-managed buy/sell prices)
+                ══════════════════════════════════════════════════════════════
+                Scannt die von einer DC erreichbaren NPC-Stationen und ermittelt
+                pro NetTrade-konfigurierter Ware den billigsten NPC-Verkaeufer und
+                den teuersten NPC-Kaeufer. Daraus DC-Zielpreise (± Marge, auf
+                Ware-Min/Max geklemmt), die Lua pro DC via SetContainerWarePrice-
+                Override setzt. So wird die DC der beste Handelspartner und das
+                Vanilla-NPC-Routing bevorzugt sie.
+
+                PERFORMANCE: nur Waren mit aktiver NetTrade-Konfiguration
+                (buy_pct/sell_pct/Einmal-Mengen > 0) werden geprueft. Laeuft nur
+                im Sync-Loop (alle ~300s) → de-facto gecacht.
+           ══════════════════════════════════════════════════════════════════ -->
+           <set_value name="global.$dn_managed_prices" exact="table[]"/>
+           <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                         and global.$dn_network_trade? and @global.$dn_network_trade.keys.list.count">
+             <set_value name="$pr_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
+
+             <!-- Erreichbare NPC-Stationen (Vereinigung ueber alle DCs) sammeln -->
+             <find_station name="$pr_all_st" space="player.galaxy" multiple="true"/>
+             <set_value name="$pr_npc" exact="[]"/>
+             <do_all exact="$pr_all_st.count" counter="$pr_ai">
+               <set_value name="$pr_st" exact="$pr_all_st.{$pr_ai}"/>
+               <do_if value="not $pr_st.exists or $pr_st.isplayerowned"><continue/></do_if>
+               <set_value name="$pr_reach" exact="false"/>
+               <do_all exact="$dc_list.count" counter="$pr_di">
+                 <set_value name="$pr_dc" exact="$dc_list.{$pr_di}"/>
+                 <do_if value="not $pr_dc.exists"><continue/></do_if>
+                 <set_value name="$pr_mgr" exact="0"/>
+                 <do_if value="@$pr_dc.tradenpc.skill.management">
+                   <set_value name="$pr_mgr" exact="$pr_dc.tradenpc.skill.management"/>
+                 </do_if>
+                 <set_value name="$pr_max" exact="[1, $pr_mgr / 3].max"/>
+                 <set_value name="$pr_d" exact="@$pr_dc.sector.gatedistance.{$pr_st.sector}"/>
+                 <do_if value="not $pr_d?"><set_value name="$pr_d" exact="0"/></do_if>
+                 <do_if value="$pr_d le $pr_max">
+                   <set_value name="$pr_reach" exact="true"/>
+                   <break/>
+                 </do_if>
+               </do_all>
+               <do_if value="$pr_reach"><append_to_list name="$pr_npc" exact="$pr_st"/></do_if>
+             </do_all>
+
+             <set_value name="$pr_keys" exact="global.$dn_network_trade.keys.list"/>
+             <set_value name="$pr_set_count" exact="0"/>
+             <do_all exact="$pr_keys.count" counter="$pr_ki">
+               <set_value name="$pw" exact="$pr_keys.{$pr_ki}"/>
+               <set_value name="$pwc" exact="global.$dn_network_trade.{$pw}"/>
+               <do_if value="not $pwc?"><continue/></do_if>
+
+               <set_value name="$p_sell_pct"  exact="if $pwc.$sell_pct?        then $pwc.$sell_pct        else 0.0f"/>
+               <set_value name="$p_buy_pct"   exact="if $pwc.$buy_pct?         then $pwc.$buy_pct         else 0.0f"/>
+               <set_value name="$p_sell_once" exact="if $pwc.$sell_once_units? then $pwc.$sell_once_units else 0"/>
+               <set_value name="$p_buy_once"  exact="if $pwc.$buy_once_units?  then $pwc.$buy_once_units  else 0"/>
+               <set_value name="$want_sell" exact="$p_sell_pct gt 0 or $p_sell_once gt 0"/>
+               <set_value name="$want_buy"  exact="$p_buy_pct gt 0 or $p_buy_once gt 0"/>
+               <do_if value="not $want_sell and not $want_buy"><continue/></do_if>
+
+               <!-- Billigster NPC-Verkaeufer / teuerster NPC-Kaeufer in Reichweite -->
+               <set_value name="$p_minsell" exact="null"/>
+               <set_value name="$p_maxbuy"  exact="null"/>
+               <do_all exact="$pr_npc.count" counter="$pr_ni">
+                 <set_value name="$pnpc" exact="$pr_npc.{$pr_ni}"/>
+                 <do_if value="not $pnpc.exists"><continue/></do_if>
+                 <do_if value="$want_sell">
+                   <find_sell_offer seller="$pnpc" wares="$pw" result="$p_so"/>
+                   <do_if value="$p_so != null and @$p_so.price">
+                     <do_if value="$p_minsell == null or @$p_so.price lt $p_minsell">
+                       <set_value name="$p_minsell" exact="@$p_so.price"/>
+                     </do_if>
+                   </do_if>
+                 </do_if>
+                 <do_if value="$want_buy">
+                   <find_buy_offer buyer="$pnpc" wares="$pw" result="$p_bo"/>
+                   <do_if value="$p_bo != null and @$p_bo.price">
+                     <do_if value="$p_maxbuy == null or @$p_bo.price gt $p_maxbuy">
+                       <set_value name="$p_maxbuy" exact="@$p_bo.price"/>
+                     </do_if>
+                   </do_if>
+                 </do_if>
+               </do_all>
+
+               <!-- Zielpreise berechnen, auf Ware-Min/Max klemmen -->
+               <set_value name="$p_minp" exact="@$pw.minprice"/>
+               <do_if value="not $p_minp?"><set_value name="$p_minp" exact="0"/></do_if>
+               <set_value name="$p_maxp" exact="@$pw.maxprice"/>
+               <do_if value="not $p_maxp?"><set_value name="$p_maxp" exact="0"/></do_if>
+
+               <set_value name="$set_sell_b" exact="false"/>
+               <set_value name="$set_buy_b"  exact="false"/>
+               <set_value name="$dc_sellp" exact="0"/>
+               <set_value name="$dc_buyp"  exact="0"/>
+
+               <do_if value="$want_sell and $p_minsell != null">
+                 <!-- DC verkauft guenstiger als der billigste NPC-Verkaeufer -->
+                 <set_value name="$dc_sellp" exact="$p_minsell * (1.0f - $pr_margin)"/>
+                 <do_if value="$p_maxp gt 0 and $dc_sellp gt $p_maxp"><set_value name="$dc_sellp" exact="$p_maxp"/></do_if>
+                 <do_if value="$dc_sellp lt $p_minp"><set_value name="$dc_sellp" exact="$p_minp"/></do_if>
+                 <set_value name="$set_sell_b" exact="true"/>
+               </do_if>
+               <do_if value="$want_buy and $p_maxbuy != null">
+                 <!-- DC kauft teurer als der teuerste NPC-Kaeufer -->
+                 <set_value name="$dc_buyp" exact="$p_maxbuy * (1.0f + $pr_margin)"/>
+                 <do_if value="$p_maxp gt 0 and $dc_buyp gt $p_maxp"><set_value name="$dc_buyp" exact="$p_maxp"/></do_if>
+                 <do_if value="$dc_buyp lt $p_minp"><set_value name="$dc_buyp" exact="$p_minp"/></do_if>
+                 <set_value name="$set_buy_b" exact="true"/>
+               </do_if>
+
+               <do_if value="$set_sell_b or $set_buy_b">
+                 <set_value name="$pwid" exact="$pw.id"/>
+                 <set_value name="global.$dn_managed_prices.{$pwid}"
+                            exact="table[$buy=$dc_buyp, $sell=$dc_sellp, $set_buy=$set_buy_b, $set_sell=$set_sell_b]"/>
+                 <set_value name="$pr_set_count" exact="$pr_set_count + 1"/>
+                 <debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/>
+               </do_if>
+             </do_all>
+             <debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + $pr_set_count + ' Waren (' + $pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + $pr_margin + ')'" filter="error"/>
+           </do_if>
+           <!-- Festpreise + Flag fuer Lua bereitstellen -->
+           <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
+           <set_value name="player.entity.$dn_manage_prices"
+                      exact="if global.$dn_manage_prices? then global.$dn_manage_prices else 0"/>
+
            <do_if value="not player.entity.$DN_SyncJobs?">
              <set_value name="player.entity.$DN_SyncJobs" exact="table[]"/>
            </do_if>

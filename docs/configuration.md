@@ -115,6 +115,37 @@ Rules:
 
 ---
 
+## Managed Prices (DC trade prices)
+
+| Setting | Default | Description |
+|---|---|---|
+| **Set managed prices** | Off | When on, the mod sets each DC's per-ware buy/sell price so the DCs become the best trade partners in their region. |
+| **Price margin** | 5 % | How much the DC undercuts the cheapest NPC seller (sell price) and outbids the most expensive NPC buyer (buy price). |
+
+How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
+
+1. Builds the set of NPC stations reachable from any DC (per-DC manager jump range).
+2. **Only for wares configured in the Network Trade tab** (`sell_pct`, `buy_pct`, or a
+   one-shot quantity > 0) — for performance, unconfigured wares are skipped entirely.
+3. For each such ware it finds the **cheapest NPC seller** and the **most expensive
+   NPC buyer** in range, then sets:
+   - DC **sell** price = `cheapest_seller × (1 − margin)` (only if the ware is sell-configured)
+   - DC **buy** price = `most_expensive_buyer × (1 + margin)` (only if the ware is buy-configured)
+   - Both clamped to the ware's allowed min/max price.
+4. Applied to every DC via `SetContainerWarePriceOverride`.
+
+This makes DCs the most attractive counterparties so vanilla NPC trade routing favours
+them, and it biases the mod's own Surplus Traders (which score offers by price) toward
+the DCs.
+
+> **Note:** For NPCs to actually route to a DC, that ware must be tradeable with others
+> on the DC (i.e. not blocked by the *"do not trade with others"* station rule). With
+> that rule active, the managed prices still influence the mod's own traders but not
+> external NPC routing. Turning the feature off stops updating prices but does not
+> automatically clear price overrides already set.
+
+---
+
 ## Status Sub-Menu
 
 The *Status* sub-menu (accessible via the main DN options menu) shows a live

@@ -123,6 +123,14 @@
     <t id="1070">Apply tags to existing ships now</t>
     <t id="1071">(Applies coloured role tags to all existing DN ships; missing tags are added)</t>
 
+    <!-- Settings Labels – Managed prices -->
+    <t id="1072">Managed prices (DC trade prices)</t>
+    <t id="1073">Set managed prices:</t>
+    <t id="1074">Off</t>
+    <t id="1075">On (DCs = best prices)</t>
+    <t id="1076">Price margin:</t>
+    <t id="1077">(Sets each Network-Trade ware's DC buy/sell price to the best reachable NPC price ± margin, so NPCs and your own traders favour the DCs. Configured wares only, runs in the Ware-Sync.)</t>
+
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>
     <t id="1025">(0 = silent, 1 = errors, 2 = info, 3 = verbose)</t>

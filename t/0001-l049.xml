@@ -123,6 +123,14 @@
     <t id="1070">Tags jetzt auf bestehende Schiffe anwenden</t>
     <t id="1071">(Wendet farbige Rollen-Tags auf alle bestehenden DN-Schiffe an; fehlende Tags werden ergänzt)</t>
 
+    <!-- Einstellungen Labels – Festpreise -->
+    <t id="1072">Festpreise (DC-Handelspreise)</t>
+    <t id="1073">Festpreise setzen:</t>
+    <t id="1074">Aus</t>
+    <t id="1075">An (DCs = beste Preise)</t>
+    <t id="1076">Preis-Marge:</t>
+    <t id="1077">(Setzt pro Netzwerk-Handel-Ware den DC-Kauf-/Verkaufspreis auf den besten erreichbaren NPC-Preis ± Marge, damit NPCs und eigene Händler die DCs bevorzugen. Nur konfigurierte Waren, läuft im Ware-Sync.)</t>
+
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>
     <t id="1025">(0 = stumm, 1 = Fehler, 2 = Info, 3 = Alles)</t>

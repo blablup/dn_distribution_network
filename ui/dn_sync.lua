@@ -42,6 +42,20 @@ ffi.cdef [[
     double  GetContainerWareProduction(UniverseID containerid, const char* wareid, bool ignorestate);
 ]]
 
+-- Preis-Override-FFI separat + defensiv: diese Funktionen sind vom Spielkern
+-- bereits deklariert. Eine identische Re-Deklaration ist ok, ein evtl.
+-- Signatur-Mismatch wuerde aber den ganzen cdef-Block oben sprengen — daher
+-- in einen eigenen pcall. Schlaegt es fehl, sind die Funktionen via ffi.C
+-- (Kern-Deklaration) trotzdem erreichbar.
+pcall(function()
+    ffi.cdef [[
+        int64_t GetContainerWarePrice(UniverseID containerid, const char* wareid, bool buyprice);
+        bool    HasContainerWarePriceOverride(UniverseID containerid, const char* wareid, bool buyprice);
+        void    SetContainerWarePriceOverride(UniverseID containerid, const char* wareid, bool buyprice, int64_t price);
+        void    ClearContainerWarePriceOverride(UniverseID containerid, const char* wareid, bool buyprice);
+    ]]
+end)
+
 local function log(msg)
     if type(DebugError) == "function" then
         DebugError("[DN][lua] " .. tostring(msg))
@@ -403,6 +417,51 @@ local function getSourceData(refID64)
     return srcCache.data
 end
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Festpreise auf eine DC anwenden (Mod-managed buy/sell prices).
+-- MD hat pro NetTrade-Ware den Zielpreis vorberechnet und unter
+-- player.entity.$DN_ManagedPrices abgelegt (string-keyed → bridge-sicher).
+-- Hier wird pro DC der Buy-/Sell-Preis-Override gesetzt.
+--   set_buy/set_sell = welche Seite gesetzt werden soll
+--   buy/sell         = Zielpreis (per Einheit)
+-- Wenn das Feature aus ist → nichts tun (vorhandene Overrides bleiben).
+-- ─────────────────────────────────────────────────────────────────────────────
+local function applyManagedPrices(pid, tgtID64)
+    local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
+    if not (flag == 1 or flag == true) then return end
+    local mp = GetNPCBlackboard(pid, "$DN_ManagedPrices")
+    if type(mp) ~= "table" then return end
+
+    local nSet = 0
+    for ware, e in pairs(mp) do
+        if type(e) == "table" then
+            -- Aeusserer Key ist die Ware-ID-String (evtl. mit $-Prefix durch die Bridge)
+            local wareid = tostring(ware):gsub("^%$", "")
+            local setBuy  = e["$set_buy"]  or e.set_buy
+            local setSell = e["$set_sell"] or e.set_sell
+            if setBuy then
+                local p = e["$buy"] or e.buy
+                if type(p) == "number" and p > 0 then
+                    if pcall(function() C.SetContainerWarePriceOverride(tgtID64, wareid, true, math.floor(p)) end) then
+                        nSet = nSet + 1
+                    end
+                end
+            end
+            if setSell then
+                local p = e["$sell"] or e.sell
+                if type(p) == "number" and p > 0 then
+                    if pcall(function() C.SetContainerWarePriceOverride(tgtID64, wareid, false, math.floor(p)) end) then
+                        nSet = nSet + 1
+                    end
+                end
+            end
+        end
+    end
+    if nSet > 0 then
+        log(string.format("  Festpreise: %d Preis-Overrides gesetzt (DC %s)", nSet, tostring(tgtID64)))
+    end
+end
+
 -- Event-Handler
 -- MD-Pattern (analog zum Collector-Loop): Pro Target-DC ein eigenes Event.
 -- Job-Inhalt: { $ref=refDC, $tgt=targetDC, $prio=0|1 }. Keine Listen-Übergabe
@@ -487,6 +546,9 @@ local function onSyncRequest(_, seq)
     local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
+
+    -- Festpreise (Mod-managed prices) auf diese DC anwenden
+    applyManagedPrices(pid, tgtID64)
 end
 
 -- ============================================================
