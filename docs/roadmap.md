@@ -15,6 +15,16 @@ Open items, planned features, and ongoing investigations — in no particular pr
 - [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
   sizes (small DC vs. very large Prio-DC).
 
+- [ ] **`$dn_park` marker set fails for some ships** — `set_value $ship.$dn_park`
+  (park-marker) logs `Failed to set component.{…}.$dn_park to value 1` for certain
+  ships in `DN_Do_Collect` (~line 3637) and `DN_Do_Sell` (~line 2659). Non-fatal
+  (execution continues, the move/dock order and trade order still get created) and
+  ship-specific — the ships exist and other properties read fine, only the direct
+  component `$`-var set is rejected. Likely fix: store the marker on the pilot
+  (`$ship.pilot.$dn_park`, more robust per modding notes) instead of directly on the
+  ship, updating all read sites consistently. Needs in-game testing since the park
+  system is load-bearing.
+
 - [x] **Sell threshold on DCs** — the global Min-Fill is a *default* sell floor,
   but an explicitly configured threshold always takes precedence.
   - **NetTrade-driven sell** (`md/dn_core.xml`, `DN_Do_Sell` legacy loop + Phase 0
