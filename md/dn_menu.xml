@@ -844,7 +844,7 @@
       <actions>
         <set_value name="$ref_dc" exact="@global.$dn_ref_dc"/>
         <set_value name="$has_ref" exact="false"/>
-        <do_if value="$ref_dc? and $ref_dc != null and @$ref_dc.exists">
+        <do_if value="$ref_dc? and $ref_dc.exists">
           <set_value name="$has_ref" exact="true"/>
         </do_if>
         <set_value name="$num_wares_total" exact="0"/>
@@ -1185,7 +1185,7 @@
 
               <set_value name="$strole" exact="@global.$dn_ship_roles.{$stship}"/>
               <set_value name="$stidle" exact="false"/>
-              <do_if value="not @$stship.tradeorders? or @$stship.tradeorders.count == 0">
+              <do_if value="$stship.tradeorders.count == 0">
                 <set_value name="$stidle" exact="true"/>
               </do_if>
 
@@ -1529,9 +1529,12 @@
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
-        <do_else>
+        <do_elseif value="$echo?">
+          <!-- Nur echte (nicht-leere) Echos warnen. Selectable Rows die nur einen
+               Dropdown/Slider hosten haben kein row_echo → null beim Row-Klick,
+               das ist normal und kein Fehler. -->
           <debug_text text="'[DN][WRN][menu] Unbehandelter echo: ' + $echo" filter="error"/>
-        </do_else>
+        </do_elseif>
       </actions>
     </cue>
 

@@ -507,7 +507,7 @@
            ══════════════════════════════════════════════════════════════════ -->
            <set_value name="global.$dn_managed_prices" exact="table[]"/>
            <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
-                         and global.$dn_network_trade? and @global.$dn_network_trade.keys.list.count">
+                         and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
              <set_value name="$pr_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
 
              <!-- Erreichbare NPC-Stationen (Vereinigung ueber alle DCs) sammeln -->
