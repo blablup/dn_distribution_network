@@ -103,26 +103,38 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
-        <!-- ─ Navigation ─ -->
+        <!-- ─ Navigation ─
+             Buttons statt selektierbarer Text-Zeilen: das X4-9.x Gameoptions-
+             Menü wirft beim onClick auf reine Text-Select-Zeilen
+             'attempt to index a nil value' (gameoptions.xpl:14126).
+             Button-Widgets werden über onButtonConfirmed sauber behandelt. -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nav_stations']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 20}]"/>
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3, $text={55701, 20},
+                       $echo='nav_stations',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nav_ships']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 21}]"/>
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3, $text={55701, 21},
+                       $echo='nav_ships',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nav_nettrade']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 24}]"/>
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3, $text={55701, 24},
+                       $echo='nav_nettrade',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nav_status']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 25}]"/>
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colspan=3, $text={55701, 25},
+                       $echo='nav_status',
+                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -1286,6 +1298,17 @@
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_if>
+        <do_elseif value="$echo == 'nav_stations' or $echo == 'nav_ships'
+                       or $echo == 'nav_nettrade' or $echo == 'nav_status'">
+          <!-- Navigation auf eine Unterseite (Button-basiert, siehe DN_Fill_Main) -->
+          <set_value name="global.$dn_menu_page"
+                     exact="if $echo == 'nav_stations' then 'stations'
+                       else if $echo == 'nav_ships'    then 'ships'
+                       else if $echo == 'nav_nettrade' then 'nettrade'
+                       else 'status'"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
         <do_elseif value="$echo == 'action_sync'">
           <signal_cue_instantly cue="md.dn_core.DN_Sync_Force"/>
           <debug_text text="'[DN][INF][menu] Button: Ware-Sync gestartet'" filter="error"/>
@@ -1509,32 +1532,13 @@
       <actions>
         <set_value name="$echo" exact="event.param.$row_echo"/>
 
-        <do_if value="$echo == 'nav_stations'">
-          <set_value name="global.$dn_menu_page" exact="'stations'"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_if>
-        <do_elseif value="$echo == 'nav_ships'">
-          <set_value name="global.$dn_menu_page" exact="'ships'"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'nav_nettrade'">
-          <set_value name="global.$dn_menu_page"      exact="'nettrade'"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'nav_status'">
-          <set_value name="global.$dn_menu_page" exact="'status'"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo?">
-          <!-- Nur echte (nicht-leere) Echos warnen. Selectable Rows die nur einen
-               Dropdown/Slider hosten haben kein row_echo → null beim Row-Klick,
-               das ist normal und kein Fehler. -->
+        <!-- Navigation läuft jetzt über Button-Widgets (DN_Menu_Button_Confirm),
+             nicht mehr über selektierbare Zeilen. Hier verbleiben nur die
+             selektierbaren Zeilen die einen Dropdown/Slider hosten (Schiffe/
+             Stationen): die haben kein row_echo → null, das ist normal. -->
+        <do_if value="$echo?">
           <debug_text text="'[DN][WRN][menu] Unbehandelter echo: ' + $echo" filter="error"/>
-        </do_elseif>
+        </do_if>
       </actions>
     </cue>
 

@@ -2011,15 +2011,19 @@
 
               <!-- Once-Order-Reservierung: Marker + eager Decrement -->
               <do_if value="$nt_action == 'sell_once'">
-                <set_value name="$nt_best_ship.$dn_once_marker"
-                           exact="table[$kind='sell', $ware=$ntw, $amount=$nt_amount]"/>
+                <do_if value="$nt_best_ship.exists">
+                  <set_value name="$nt_best_ship.$dn_once_marker"
+                             exact="table[$kind='sell', $ware=$ntw, $amount=$nt_amount]"/>
+                </do_if>
                 <set_value name="global.$dn_network_trade.{$ntw}.$sell_once_units"
                            exact="[$nt_sell_once - $nt_amount, 0].max"/>
                 <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
               </do_if>
               <do_elseif value="$nt_action == 'buy_once'">
-                <set_value name="$nt_best_ship.$dn_once_marker"
-                           exact="table[$kind='buy', $ware=$ntw, $amount=$nt_amount]"/>
+                <do_if value="$nt_best_ship.exists">
+                  <set_value name="$nt_best_ship.$dn_once_marker"
+                             exact="table[$kind='buy', $ware=$ntw, $amount=$nt_amount]"/>
+                </do_if>
                 <set_value name="global.$dn_network_trade.{$ntw}.$buy_once_units"
                            exact="[$nt_buy_once - $nt_amount, 0].max"/>
                 <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
@@ -2648,7 +2652,9 @@
                         <create_order object="$ship" id="'DockAt'" default="false">
                           <param name="destination" value="$dc"/>
                         </create_order>
-                        <set_value name="$ship.$dn_park" exact="true"/>
+                        <do_if value="$ship.exists">
+                          <set_value name="$ship.$dn_park" exact="true"/>
+                        </do_if>
                         <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.idcode + ' → ' + $dc.name" filter="error"/>
                       </do_if>
                     </do_if>
@@ -2656,7 +2662,9 @@
                       <create_order object="$ship" id="'MoveWait'" default="false">
                         <param name="destination" value="[$dc.sector, $dc.position]"/>
                       </create_order>
-                      <set_value name="$ship.$dn_park" exact="true"/>
+                      <do_if value="$ship.exists">
+                        <set_value name="$ship.$dn_park" exact="true"/>
+                      </do_if>
                       <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.idcode + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/>
                     </do_elseif>
                   </do_if>
@@ -3625,7 +3633,9 @@
                     <create_order object="$pship" id="'DockAt'" default="false">
                       <param name="destination" value="$dc"/>
                     </create_order>
-                    <set_value name="$pship.$dn_park" exact="true"/>
+                    <do_if value="$pship.exists">
+                      <set_value name="$pship.$dn_park" exact="true"/>
+                    </do_if>
                     <debug_text text="'[DN][INF][collect] HEIMSCHICKEN (Dock): ' + $pship.name + ' → ' + $dc.name" filter="error"/>
                   </do_if>
                 </do_if>
@@ -3634,7 +3644,9 @@
                   <create_order object="$pship" id="'MoveWait'" default="false">
                     <param name="destination" value="[$dc.sector, $dc.position]"/>
                   </create_order>
-                  <set_value name="$pship.$dn_park" exact="true"/>
+                  <do_if value="$pship.exists">
+                    <set_value name="$pship.$dn_park" exact="true"/>
+                  </do_if>
                   <debug_text text="'[DN][INF][collect] HEIMSCHICKEN (MoveWait): ' + $pship.name + ' → ' + $dc.name + ' (' + $home_dist + ' Sprünge)'" filter="error"/>
                 </do_elseif>
               </do_all>
