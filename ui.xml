@@ -6,6 +6,7 @@
     <dependency name="sn_mod_support_apis"/>
     <dependency name="ego_detailmonitor"/>
     <dependency name="kuertee_ui_extensions"/>
+    <file name="ui/dn_options_shim.lua"/>
     <file name="ui/dn_sync.lua"/>
     <file name="ui/dn_nettrade_tab.lua"/>
   </environment>
