@@ -32,6 +32,7 @@
         <!-- Immer auf Hauptseite zurücksetzen wenn das Menü neu geladen wird -->
         <set_value name="global.$dn_menu_page"             exact="'main'"/>
         <set_value name="global.$dn_menu_refresh_pending"  exact="false"/>
+        <set_value name="global.$dn_settings_page"         exact="1"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu"
           param="table[
             $id      = 'dn_main_menu',
@@ -71,6 +72,9 @@
         <do_elseif value="$page == 'status'">
           <signal_cue_instantly cue="DN_Fill_Status"/>
         </do_elseif>
+        <do_elseif value="$page == 'settings'">
+          <signal_cue_instantly cue="DN_Fill_Settings"/>
+        </do_elseif>
         <do_else>
           <signal_cue_instantly cue="DN_Fill_Main"/>
         </do_else>
@@ -104,37 +108,34 @@
           param="table[$col=1, $text=' ']"/>
 
         <!-- ─ Navigation ─
-             Buttons statt selektierbarer Text-Zeilen: das X4-9.x Gameoptions-
-             Menü wirft beim onClick auf reine Text-Select-Zeilen
-             'attempt to index a nil value' (gameoptions.xpl:14126).
-             Button-Widgets werden über onButtonConfirmed sauber behandelt. -->
+             Selektierbare Text-Zeilen + onSelectElement (DN_Menu_OnSelect):
+             das ist der vor dem Redesign bewaehrte Mechanismus. Buttons in
+             $selectable=false-Zeilen feuern unter X4 9.x KEIN onButtonConfirmed
+             und waren damit tot (Ursache des nicht funktionierenden Menues). -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3, $text={55701, 20},
-                       $echo='nav_stations',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='nav_stations']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 20}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3, $text={55701, 21},
-                       $echo='nav_ships',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='nav_ships']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 21}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3, $text={55701, 24},
-                       $echo='nav_nettrade',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='nav_nettrade']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 24}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3, $text={55701, 25},
-                       $echo='nav_status',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='nav_status']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 25}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nav_settings']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 22}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -150,41 +151,60 @@
                        $titleColor='Color.row_title']"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
+          param="table[$selectable=true, $echo='action_sync']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
                        $text={55701, 1200},
-                       $echo='action_sync',
-                       $mouseOverText={55701, 1203},
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+                       $mouseOverText={55701, 1203}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
+          param="table[$selectable=true, $echo='action_collect']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
                        $text={55701, 1201},
-                       $echo='action_collect',
-                       $mouseOverText={55701, 1204},
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+                       $mouseOverText={55701, 1204}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
+          param="table[$selectable=true, $echo='action_dump']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
                        $text={55701, 1202},
-                       $echo='action_dump',
-                       $mouseOverText={55701, 1205},
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+                       $mouseOverText={55701, 1205}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
-        <!-- ══════════════════════════════════════════════════════
-             EINSTELLUNGEN (inline integriert)
-        ══════════════════════════════════════════════════════════ -->
+      </actions>
+    </cue>
 
+    <!-- ══════════ EINSTELLUNGEN (eigene Unterseite) ══════════
+         Aus DN_Fill_Main ausgelagert: die Hauptseite wurde durch das
+         vollstaendige Inline-Einbetten aller Einstellungen zu hoch fuer
+         das (nicht scrollbare) Gameoptions-Frame und liess sich daher
+         nicht mehr oeffnen. Eigene Unterseite haelt beide Seiten kurz.
+    ══════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Fill_Settings" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <!-- Seitenweise Anzeige: das Gameoptions-Frame ist nicht scrollbar und
+             fasst ~1215px (≈20 Zeilen). Alle Einstellungen zusammen sind zu hoch,
+             deshalb 4 thematische Unterseiten via $dn_settings_page (1..4). -->
+        <set_value name="$spage" exact="if global.$dn_settings_page? then global.$dn_settings_page else 1"/>
+
+        <!-- Zurück-Button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text='Einstellungen – Seite ' + $spage + '/4']"/>
+
+        <do_if value="$spage == 1">
         <!-- ─ Abschnitt: Intervalle ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -266,6 +286,9 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
+        </do_if>
+
+        <do_if value="$spage == 2">
         <!-- ─ Abschnitt: Prioritäts-Basiswerte ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -369,6 +392,9 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
+        </do_if>
+
+        <do_if value="$spage == 3">
         <!-- ─ Abschnitt: Bedarfssteuerung ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -494,19 +520,20 @@
 
         <!-- Aktion: Tags jetzt auf bestehende Schiffe anwenden -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
+          param="table[$selectable=true, $echo='action_retag']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
                        $text={55701, 1070},
-                       $echo='action_retag',
-                       $mouseOverText={55701, 1071},
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+                       $mouseOverText={55701, 1071}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
+        </do_if>
+
+        <do_if value="$spage == 4">
         <!-- ─ Abschnitt: Festpreise (DC-Handelspreise) ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -571,6 +598,26 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $colSpan=3, $text={55701, 1025}]"/>
+        </do_if>
+
+        <!-- ─ Seiten-Navigation (Vor/Zurück) ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <do_if value="$spage gt 1">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true, $echo='settings_prev']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text='&lt; Vorherige Seite']"/>
+        </do_if>
+        <do_if value="$spage lt 4">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true, $echo='settings_next']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $colSpan=3, $text='Nächste Seite &gt;']"/>
+        </do_if>
       </actions>
     </cue>
 
@@ -580,12 +627,9 @@
       <actions>
         <!-- Zurück-Button -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
-                       $text={55701, 3},
-                       $echo='back',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
 
         <!-- Spalten-Header -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -729,12 +773,9 @@
       <actions>
         <!-- Zurück-Button -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
-                       $text={55701, 3},
-                       $echo='back',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
 
         <!-- Spalten-Header -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -910,12 +951,9 @@
 
         <!-- Zurück-Button -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
-                       $text={55701, 3},
-                       $echo='back',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
 
         <!-- Filter Checkbox -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1136,12 +1174,9 @@
 
         <!-- Zurück-Button -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $colspan=3,
-                       $text={55701, 3},
-                       $echo='back',
-                       $onButtonConfirmed=DN_Menu_Button_Confirm]"/>
+          param="table[$selectable=true, $echo='back']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 3}]"/>
 
         <do_if value="not global.$dn_dc_list? or global.$dn_dc_list.count == 0">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1287,11 +1322,16 @@
       </actions>
     </cue>
 
-    <!-- ══════════ BUTTON-AKTIONEN CALLBACK ══════════ -->
-    <cue name="DN_Menu_Button_Confirm" instantiate="true">
+    <!-- ══════════ AUSWAHL-/AKTIONS-DISPATCHER ══════════
+         Navigation und Aktionen laufen über selektierbare Zeilen
+         ($selectable=true + $echo) und onSelectElement. Button-Widgets in
+         nicht-selektierbaren Zeilen feuern onButtonConfirmed im Gameoptions-
+         Menü NICHT (X4 9.x: 'Button defined in an unselectable row') – daher
+         der bewährte zeilen-basierte Ansatz wie vor dem Redesign. -->
+    <cue name="DN_Menu_OnSelect" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <set_value name="$echo" exact="event.param.$echo"/>
+        <set_value name="$echo" exact="event.param.$row_echo"/>
         <do_if value="$echo == 'back'">
           <!-- Zurück zur Hauptseite navigieren -->
           <set_value name="global.$dn_menu_page"            exact="'main'"/>
@@ -1299,13 +1339,28 @@
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_if>
         <do_elseif value="$echo == 'nav_stations' or $echo == 'nav_ships'
-                       or $echo == 'nav_nettrade' or $echo == 'nav_status'">
-          <!-- Navigation auf eine Unterseite (Button-basiert, siehe DN_Fill_Main) -->
+                       or $echo == 'nav_nettrade' or $echo == 'nav_status'
+                       or $echo == 'nav_settings'">
+          <!-- Navigation auf eine Unterseite (selektierbare Zeilen, siehe DN_Fill_Main) -->
           <set_value name="global.$dn_menu_page"
                      exact="if $echo == 'nav_stations' then 'stations'
                        else if $echo == 'nav_ships'    then 'ships'
                        else if $echo == 'nav_nettrade' then 'nettrade'
+                       else if $echo == 'nav_settings' then 'settings'
                        else 'status'"/>
+          <!-- Einstellungen-Unterseite immer auf Seite 1 starten -->
+          <do_if value="$echo == 'nav_settings'">
+            <set_value name="global.$dn_settings_page" exact="1"/>
+          </do_if>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'settings_prev' or $echo == 'settings_next'">
+          <!-- Seiten-Navigation innerhalb der Einstellungen (1..3) -->
+          <set_value name="$cur" exact="if global.$dn_settings_page? then global.$dn_settings_page else 1"/>
+          <set_value name="$nxt" exact="if $echo == 'settings_next' then $cur + 1 else $cur - 1"/>
+          <set_value name="global.$dn_settings_page" exact="[[$nxt, 1].max, 4].min"/>
+          <set_value name="global.$dn_menu_page"            exact="'settings'"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
@@ -1325,9 +1380,11 @@
           <signal_cue_instantly cue="md.dn_core.DN_Retag_Ships_Force"/>
           <debug_text text="'[DN][INF][menu] Button: Retag ships'" filter="error"/>
         </do_elseif>
-        <do_else>
-          <debug_text text="'[DN][ERR][menu] Unbekannter Button-Echo: ' + $echo" filter="error"/>
-        </do_else>
+        <do_elseif value="$echo?">
+          <!-- Selektierbare Zeilen die nur einen Dropdown/Slider hosten haben
+               kein $echo → null beim Zeilen-Klick; das ist normal. -->
+          <debug_text text="'[DN][WRN][menu] Unbehandelter Echo: ' + $echo" filter="error"/>
+        </do_elseif>
       </actions>
     </cue>
 
@@ -1523,22 +1580,6 @@
         <set_value name="global.$dn_demand_use_buildstorage"             exact="$new_val"/>
         <set_value name="player.entity.$dn_saved_demand_use_buildstorage" exact="$new_val"/>
         <debug_text text="'[DN][INF][menu] Demand buildstorage: ' + (if $new_val gt 0 then 'ON' else 'OFF')" filter="error"/>
-      </actions>
-    </cue>
-
-    <!-- ══════════ AUSWAHL-HANDLER ══════════ -->
-    <cue name="DN_Menu_OnSelect" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <set_value name="$echo" exact="event.param.$row_echo"/>
-
-        <!-- Navigation läuft jetzt über Button-Widgets (DN_Menu_Button_Confirm),
-             nicht mehr über selektierbare Zeilen. Hier verbleiben nur die
-             selektierbaren Zeilen die einen Dropdown/Slider hosten (Schiffe/
-             Stationen): die haben kein row_echo → null, das ist normal. -->
-        <do_if value="$echo?">
-          <debug_text text="'[DN][WRN][menu] Unbehandelter echo: ' + $echo" filter="error"/>
-        </do_if>
       </actions>
     </cue>
 
