@@ -76,10 +76,19 @@ Open items, planned features, and ongoing investigations — in no particular pr
     with others on that DC (i.e. not blocked by *"do not trade with others"*); the
     managed prices also bias the mod's own Surplus-Trader DC selection (price score).
 
-- [ ] **Trade-score priority for best-sell-price DC** — once mod-managed prices is in
+- [x] **Trade-score priority for best-sell-price DC** — once mod-managed prices is in
   place, give the DC with the highest sell-price for a given ware a small score boost
   in the Collector phase. Priority must stay below factory-demand boost — closer to
   a tie-breaker than a hard preference.
+  - Implemented: the Ware-Sync managed-prices scan now records, per sell-ware, the DC
+    nearest the most expensive reachable NPC buyer (`global.$dn_best_sell_dc.{ware}`,
+    reusing the existing NPC scan so no extra `find_*_offer` cost). In `DN_Do_Collect`
+    the destination-DC scoring adds a small flat boost (`global.$dn_price_boost_magnitude`,
+    default 8) to that DC, gated on `$dn_manage_prices == 1`. Magnitude is < demand boost
+    (max 50) and < `prio_stage_delta` (20) so it never crosses a priority stage — pure
+    tie-breaker. Configurable via a new slider in the Festpreise settings section
+    (texts 1078/1079); saved as `$dn_saved_price_boost_magnitude`. Validation logs:
+    `[prices] Beste Verkaufs-DC fuer …` and `[collect] Preis-Boost: …`.
 
 - [ ] **Auto-detect manager skill changes** — re-log the new jump radius when the
   Management skill of a DC's manager increases, so the player notices star-up events

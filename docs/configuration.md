@@ -121,6 +121,7 @@ Rules:
 |---|---|---|
 | **Set managed prices** | Off | When on, the mod sets each DC's per-ware buy/sell price so the DCs become the best trade partners in their region. |
 | **Price margin** | 5 % | How much the DC undercuts the cheapest NPC seller (sell price) and outbids the most expensive NPC buyer (buy price). |
+| **Sell-Boost (DC)** | 8 | Collector tie-breaker. While building the price list the scan also records, per sell-ware, the DC nearest the most expensive reachable NPC buyer (`$dn_best_sell_dc`). In the Collector phase that DC gets this flat extra priority so surplus drifts toward where the ware sells best. Kept below the demand boost (max 50) and below the stage delta (20) — it never overrides fill/demand priorities, only breaks ties. Set to 0 to disable. Only active when *Set managed prices* is on. |
 
 How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 

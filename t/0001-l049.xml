@@ -130,6 +130,8 @@
     <t id="1075">An (DCs = beste Preise)</t>
     <t id="1076">Preis-Marge:</t>
     <t id="1077">(Setzt pro Netzwerk-Handel-Ware den DC-Kauf-/Verkaufspreis auf den besten erreichbaren NPC-Preis ± Marge, damit NPCs und eigene Händler die DCs bevorzugen. Nur konfigurierte Waren, läuft im Ware-Sync.)</t>
+    <t id="1078">Verkaufs-Boost (DC):</t>
+    <t id="1079">(Kleiner Collector-Tiebreaker: lenkt Überschuss zur DC, die dem teuersten erreichbaren NPC-Käufer am nächsten ist. Bleibt unter dem Bedarfs-Boost. Benötigt aktive Festpreise.)</t>
 
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>

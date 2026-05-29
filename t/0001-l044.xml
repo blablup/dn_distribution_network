@@ -130,6 +130,8 @@
     <t id="1075">On (DCs = best prices)</t>
     <t id="1076">Price margin:</t>
     <t id="1077">(Sets each Network-Trade ware's DC buy/sell price to the best reachable NPC price ± margin, so NPCs and your own traders favour the DCs. Configured wares only, runs in the Ware-Sync.)</t>
+    <t id="1078">Sell-Boost (DC):</t>
+    <t id="1079">(Small Collector tie-breaker: steers surplus toward the DC nearest the most expensive reachable NPC buyer. Kept below the demand boost. Requires managed prices on.)</t>
 
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>

@@ -790,6 +790,21 @@
           param="table[$col=1, $colSpan=3, $text={55701, 1077}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1078}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=20, $start=global.$dn_price_boost_magnitude,
+                       $step=1, $echo='slider_price_boost',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1079}]"/>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
@@ -1402,6 +1417,11 @@
           <set_value name="global.$dn_price_margin"              exact="$val / 100.0f"/>
           <set_value name="player.entity.$dn_saved_price_margin" exact="$val / 100.0f"/>
           <debug_text text="'[DN][INF][menu] Preis-Marge: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_price_boost'">
+          <set_value name="global.$dn_price_boost_magnitude"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_price_boost_magnitude" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Preis-Boost (DC): ' + $val" filter="error"/>
         </do_elseif>
         <do_elseif value="$echo == 'slider_prio_base_bs'">
           <set_value name="global.$dn_prio_base_buildstorage"              exact="$val"/>

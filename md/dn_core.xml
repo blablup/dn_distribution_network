@@ -74,6 +74,12 @@
              billigste NPC-Verkaeufer und kauft um diesen Anteil teurer als der
              teuerste NPC-Kaeufer. Default 5%. -->
         <set_value name="global.$dn_price_margin"          exact="0.05f"/>
+        <!-- Preis-Tiebreaker im Collector: Wenn Festpreise aktiv sind, bekommt die
+             beste Verkaufs-DC einer Ware (am naechsten zum teuersten NPC-Kaeufer)
+             einen kleinen Score-Boost, damit Ueberschuss dorthin fliesst, wo er am
+             profitabelsten verkauft wird. BEWUSST kleiner als der Demand-Boost (50)
+             und kleiner als prio_stage_delta (20) -> reiner Tiebreaker. Default 8. -->
+        <set_value name="global.$dn_price_boost_magnitude" exact="8"/>
         <!-- Auto-Konfig: max Volumen-Anteil pro Ware (Default 15%) -->
         <set_value name="global.$dn_autoconfig_max_pct"    exact="0.15f"/>
         <!-- Auto-Konfig im Sync-Loop aktivieren (0 = aus, 1 = an) -->
@@ -138,6 +144,9 @@
         </do_if>
         <do_if value="player.entity.$dn_saved_price_margin?">
           <set_value name="global.$dn_price_margin" exact="player.entity.$dn_saved_price_margin"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_price_boost_magnitude?">
+          <set_value name="global.$dn_price_boost_magnitude" exact="player.entity.$dn_saved_price_boost_magnitude"/>
         </do_if>
         <do_if value="player.entity.$dn_saved_autoconfig_max_pct?">
           <set_value name="global.$dn_autoconfig_max_pct" exact="player.entity.$dn_saved_autoconfig_max_pct"/>
@@ -506,6 +515,8 @@
                 im Sync-Loop (alle ~300s) → de-facto gecacht.
            ══════════════════════════════════════════════════════════════════ -->
            <set_value name="global.$dn_managed_prices" exact="table[]"/>
+           <!-- Pro Ware: DC am naechsten zum teuersten NPC-Kaeufer (Collector-Tiebreaker) -->
+           <set_value name="global.$dn_best_sell_dc" exact="table[]"/>
            <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
                          and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
              <set_value name="$pr_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
@@ -553,6 +564,7 @@
                <!-- Billigster NPC-Verkaeufer / teuerster NPC-Kaeufer in Reichweite -->
                <set_value name="$p_minsell" exact="null"/>
                <set_value name="$p_maxbuy"  exact="null"/>
+               <set_value name="$p_maxbuy_npc" exact="null"/>
                <do_all exact="$pr_npc.count" counter="$pr_ni">
                  <set_value name="$pnpc" exact="$pr_npc.{$pr_ni}"/>
                  <do_if value="not $pnpc.exists"><continue/></do_if>
@@ -564,11 +576,14 @@
                      </do_if>
                    </do_if>
                  </do_if>
-                 <do_if value="$want_buy">
+                 <!-- NPC-Kaeufer auch fuer want_sell ermitteln: bestimmt die beste
+                      Verkaufs-DC (am naechsten zum teuersten Kaeufer). -->
+                 <do_if value="$want_buy or $want_sell">
                    <find_buy_offer buyer="$pnpc" wares="$pw" result="$p_bo"/>
                    <do_if value="$p_bo != null and @$p_bo.price">
                      <do_if value="$p_maxbuy == null or @$p_bo.price gt $p_maxbuy">
                        <set_value name="$p_maxbuy" exact="@$p_bo.price"/>
+                       <set_value name="$p_maxbuy_npc" exact="$pnpc"/>
                      </do_if>
                    </do_if>
                  </do_if>
@@ -606,6 +621,31 @@
                             exact="table[$buy=$dc_buyp, $sell=$dc_sellp, $set_buy=$set_buy_b, $set_sell=$set_sell_b]"/>
                  <set_value name="$pr_set_count" exact="$pr_set_count + 1"/>
                  <debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/>
+               </do_if>
+
+               <!-- ── Beste Verkaufs-DC dieser Ware bestimmen ──────────────────
+                    Fuer Verkaufs-Waren: die DC mit der geringsten Gate-Distanz zum
+                    teuersten erreichbaren NPC-Kaeufer ist am besten positioniert, um
+                    die Ware profitabel abzusetzen. Der Collector gibt dieser DC einen
+                    kleinen Score-Boost (Tiebreaker), damit Ueberschuss dorthin fliesst. -->
+               <do_if value="$want_sell and $p_maxbuy_npc != null">
+                 <set_value name="$bsd_best"  exact="null"/>
+                 <set_value name="$bsd_bestd" exact="null"/>
+                 <do_all exact="$dc_list.count" counter="$bsd_i">
+                   <set_value name="$bsd_dc" exact="$dc_list.{$bsd_i}"/>
+                   <do_if value="not $bsd_dc.exists"><continue/></do_if>
+                   <set_value name="$bsd_d" exact="@$bsd_dc.sector.gatedistance.{$p_maxbuy_npc.sector}"/>
+                   <do_if value="not $bsd_d?"><set_value name="$bsd_d" exact="0"/></do_if>
+                   <do_if value="$bsd_best == null or $bsd_d lt $bsd_bestd">
+                     <set_value name="$bsd_best"  exact="$bsd_dc"/>
+                     <set_value name="$bsd_bestd" exact="$bsd_d"/>
+                   </do_if>
+                 </do_all>
+                 <do_if value="$bsd_best != null">
+                   <set_value name="$pwid" exact="$pw.id"/>
+                   <set_value name="global.$dn_best_sell_dc.{$pwid}" exact="$bsd_best"/>
+                   <debug_text text="'[DN][INF][prices] Beste Verkaufs-DC fuer ' + $pw.id + ': ' + $bsd_best.name + ' (Dist ' + $bsd_bestd + ' zu NPC-Kaeufer ' + $p_maxbuy_npc.name + ' @ ' + $p_maxbuy + ')'" filter="error"/>
+                 </do_if>
                </do_if>
              </do_all>
              <debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + $pr_set_count + ' Waren (' + $pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + $pr_margin + ')'" filter="error"/>
@@ -3281,6 +3321,22 @@
                             <set_value name="$dc_boost" exact="$dst_dc_demand * global.$dn_demand_boost_magnitude"/>
                             <set_value name="$prio" exact="$prio + $dc_boost"/>
                             <debug_text text="'[DN][INF][collect]     DC-Boost: ' + $dst.name + ' fuer ' + $w.id + ' base=' + $prio_base + ' +boost=' + $dc_boost + ' (demand=' + $dst_dc_demand + ' x mag=' + global.$dn_demand_boost_magnitude + ') -> prio=' + $prio" filter="error"/>
+                          </do_if>
+
+                          <!-- PREIS-TIEBREAKER: Bei aktiven Festpreisen bekommt die beste
+                               Verkaufs-DC dieser Ware (am naechsten zum teuersten NPC-Kaeufer)
+                               einen KLEINEN Boost. Bewusst < Demand-Boost und < stage_delta,
+                               damit es ausschliesslich als Tiebreaker wirkt und keine
+                               Bedarfs-/Fuellstand-Prioritaeten ueberschreibt. -->
+                          <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                                        and global.$dn_best_sell_dc?">
+                            <set_value name="$wid_b" exact="$w.id"/>
+                            <do_if value="global.$dn_best_sell_dc.{$wid_b}?
+                                          and global.$dn_best_sell_dc.{$wid_b} == $dst">
+                              <set_value name="$price_boost" exact="if global.$dn_price_boost_magnitude? then global.$dn_price_boost_magnitude else 8"/>
+                              <set_value name="$prio" exact="$prio + $price_boost"/>
+                              <debug_text text="'[DN][INF][collect]     Preis-Boost: ' + $dst.name + ' ist beste Verkaufs-DC fuer ' + $w.id + ' +' + $price_boost + ' -> prio=' + $prio" filter="error"/>
+                            </do_if>
                           </do_if>
                         </do_else>
                       </do_else>
