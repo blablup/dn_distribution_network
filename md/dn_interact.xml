@@ -225,10 +225,10 @@
               <set_value name="$cnt_hint" exact="
                 if $dc_ship_count gt 1 then ' (' + $dc_ship_count + {55701, 120} + ')' else ''"/>
 
-              <!-- Single ship: section='main' (normales Rechtsklick-Menü) -->
-              <!-- Multi ship:  section='selected_orders' (Befehle für N Schiffe Menü) -->
-              <set_value name="$sec_ships"
-                exact="if $dc_ship_count gt 1 then 'selected_orders' else 'dn_actions'"/>
+              <!-- Einzel- UND Multi-Select: section='dn_actions' → Aktionen erscheinen
+                   konsistent unter "Benutzerdefinierte Aktionen → Distribution Network ►",
+                   genau wie bei Einzelschiff und Multi-Select von Stationen. -->
+              <set_value name="$sec_ships" exact="'dn_actions'"/>
 
               <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
                 param="table[
