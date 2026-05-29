@@ -127,18 +127,18 @@
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=true, $echo='action_sync']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1200}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colSpan=2, $echo='action_sync', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1200}]]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=true, $echo='action_collect']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1201}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colSpan=2, $echo='action_collect', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1201}]]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=true, $echo='action_dump']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1202}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colSpan=2, $echo='action_dump', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1202}]]"/>
       </actions>
     </cue>
 
@@ -379,6 +379,16 @@
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
             param="table[$col=1, $colSpan=3, $text={55701, 1120}]"/>
         </do_if>
+
+        <!-- Aktion: Tags jetzt auf bestehende Schiffe anwenden -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='action_retag']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colSpan=2, $echo='action_retag', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1070}]]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -734,8 +744,8 @@
         <!-- Aktion: Tags jetzt auf bestehende Schiffe anwenden (nur fehlende) -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=true, $echo='action_retag']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1070}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $colSpan=2, $echo='action_retag', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1070}]]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -897,25 +907,26 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
           param="table[$col=1, $echo='back', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 3}]]"/>
 
-        <do_if value="$cur_page gt 1">
-          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-            param="table[$selectable=true, $echo='nt_prev_page']"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-            param="table[$col=1, $colSpan=3, $text={55701, 1302}]"/>
-        </do_if>
-        <do_if value="$cur_page lt $total_pages">
-          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-            param="table[$selectable=true, $echo='nt_next_page']"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-            param="table[$col=1, $colSpan=3, $text={55701, 1303}]"/>
-        </do_if>
-
-        <!-- Filter Toggle -->
+        <!-- Pagination: Vorige/Nächste Seite nebeneinander, immer sichtbar.
+             Vorige ist auf Seite 1 inaktiv, Nächste auf der letzten Seite. -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nt_toggle_filter', $borderBelow=true]"/>
+          param="table[$selectable=true, $echo='nt_pagination']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $echo='nt_prev_page', $onClick=DN_Menu_OnClick,
+                       $text=table[$text={55701, 1302}],
+                       $active=(if $cur_page gt 1 then true else false)]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=2, $echo='nt_next_page', $onClick=DN_Menu_OnClick,
+                       $text=table[$text={55701, 1303}],
+                       $active=(if $cur_page lt $total_pages then true else false)]"/>
+
+        <!-- Filter als Checkbox -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='nt_filter', $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_CheckBox"
+          param="table[$col=1, $echo='nt_filter', $onClick=DN_NT_Filter_Set, $checked=$only_cfg]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3,
-                       $text=(if $only_cfg then {55701, 1305} else {55701, 1304})]"/>
+          param="table[$col=2, $colSpan=2, $text={55701, 1304}]"/>
 
         <do_if value="not $has_ref">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1095,6 +1106,18 @@
         <set_value name="global.$dn_network_trade.{$w}.$buy_once_units" exact="$val"/>
         <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
         <debug_text text="'[DN][INF][nettrade] buy_once ' + $w.id + ' = ' + $val" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- Checkbox: "Nur konfigurierte Waren anzeigen" – togglet den Filter,
+         springt auf Seite 1 zurück und baut das Menü neu auf. -->
+    <cue name="DN_NT_Filter_Set" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$dn_nettrade_only_configured" exact="event.param.$checked == 1"/>
+        <set_value name="global.$dn_nettrade_page" exact="1"/>
+        <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
       </actions>
     </cue>
 
@@ -1487,51 +1510,18 @@
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
-        <do_elseif value="$echo == 'nt_prev_page'">
-          <do_if value="global.$dn_nettrade_page? and global.$dn_nettrade_page gt 1">
-            <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page - 1"/>
-          </do_if>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'nt_next_page'">
-          <do_if value="not global.$dn_nettrade_page?">
-            <set_value name="global.$dn_nettrade_page" exact="1"/>
-          </do_if>
-          <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page + 1"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'nt_toggle_filter'">
-          <do_if value="not global.$dn_nettrade_only_configured?">
-            <set_value name="global.$dn_nettrade_only_configured" exact="false"/>
-          </do_if>
-          <set_value name="global.$dn_nettrade_only_configured"
-                     exact="not global.$dn_nettrade_only_configured"/>
-          <set_value name="global.$dn_nettrade_page" exact="1"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
         <do_elseif value="$echo == 'back'">
           <set_value name="global.$dn_menu_page" exact="'main'"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
-        <do_elseif value="$echo == 'action_sync'">
-          <signal_cue_instantly cue="md.dn_core.DN_Sync_Force"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'action_collect'">
-          <signal_cue_instantly cue="md.dn_core.DN_Collector_Force"/>
-          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'action_dump'">
-          <signal_cue_instantly cue="md.dn_core.DN_Debug_Dump"/>
-        </do_elseif>
-        <do_elseif value="$echo == 'action_retag'">
-          <signal_cue_instantly cue="md.dn_core.DN_Retag_Ships_Force"/>
+        <!-- Diese Zeilen enthalten jetzt Buttons/Checkbox; ihre Aktion wird per
+             onClick (DN_Menu_OnClick / DN_NT_Filter_Set) ausgelöst. Reine
+             Zeilen-Selektion soll daher nichts tun (kein Doppel-Auslösen). -->
+        <do_elseif value="$echo == 'action_sync' or $echo == 'action_collect'
+                       or $echo == 'action_dump' or $echo == 'action_retag'
+                       or $echo == 'nt_pagination' or $echo == 'nt_filter'">
+          <set_value name="$noop" exact="0"/>
         </do_elseif>
         <do_else>
           <debug_text text="'[DN][ERR][menu] Unknown action: ' + $echo" filter="error"/>
@@ -1551,6 +1541,37 @@
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_if>
+        <do_elseif value="$echo == 'action_sync'">
+          <signal_cue_instantly cue="md.dn_core.DN_Sync_Force"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_collect'">
+          <signal_cue_instantly cue="md.dn_core.DN_Collector_Force"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_dump'">
+          <signal_cue_instantly cue="md.dn_core.DN_Debug_Dump"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'action_retag'">
+          <signal_cue_instantly cue="md.dn_core.DN_Retag_Ships_Force"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'nt_prev_page'">
+          <do_if value="global.$dn_nettrade_page? and global.$dn_nettrade_page gt 1">
+            <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page - 1"/>
+            <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+          </do_if>
+        </do_elseif>
+        <do_elseif value="$echo == 'nt_next_page'">
+          <do_if value="not global.$dn_nettrade_page?">
+            <set_value name="global.$dn_nettrade_page" exact="1"/>
+          </do_if>
+          <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page + 1"/>
+          <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+        </do_elseif>
         <do_else>
           <debug_text text="'[DN][ERR][menu] Unknown click: ' + $echo" filter="error"/>
         </do_else>

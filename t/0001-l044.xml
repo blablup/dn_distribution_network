@@ -71,7 +71,7 @@
     <!-- Settings Labels – Priority thresholds -->
     <t id="1022">Min Fill:</t>
     <t id="1023">Max Fill (Priority):</t>
-    <t id="1026">DC↔DC min delta:</t>
+    <t id="1026">DC-DC min delta:</t>
     <t id="1027">(Transfer between DCs only when fill difference exceeds this)</t>
 
     <!-- Settings Labels – Priority base values -->

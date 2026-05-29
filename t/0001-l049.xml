@@ -71,7 +71,7 @@
     <!-- Einstellungen Labels – Prioritäts-Schwellwerte -->
     <t id="1022">Min-Füllung:</t>
     <t id="1023">Max-Füllung (Prio):</t>
-    <t id="1026">DC↔DC Mindest-Delta:</t>
+    <t id="1026">DC-DC Mindest-Delta:</t>
     <t id="1027">(Zwischen DCs erst transportieren wenn Füllstand-Differenz größer ist)</t>
 
     <!-- Einstellungen Labels – Prioritäts-Basiswerte -->
