@@ -939,9 +939,11 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=true, $echo='nt_filter', $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_CheckBox"
-          param="table[$col=1, $echo='nt_filter', $onClick=DN_NT_Filter_Set, $checked=$only_cfg]"/>
+          param="table[$col=1, $colSpan=1, $echo='nt_filter', $onClick=DN_NT_Filter_Set,
+                       $checked=$only_cfg, $x=20,
+                       $width='Helper.standardButtonHeight', $height='Helper.standardButtonHeight']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=2, $colSpan=2, $text={55701, 1304}]"/>
+          param="table[$col=2, $colSpan=2, $halign='left', $text={55701, 1304}]"/>
 
         <do_if value="not $has_ref">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
