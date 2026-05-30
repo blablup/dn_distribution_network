@@ -2,7 +2,7 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 108  (1.0.8 - Redesign Globalmenü: X4-native Design, Einstellungen in Hauptseite)
+  Version : 109  (1.0.9 - Save-Kompatibilität: Mod ist jetzt aus Spielständen entfernbar)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -77,16 +77,31 @@
       * Netzwerk-Handel: scrollbare Liste (keine Pagination), Filter als Checkbox
       * Netzwerk-Status: Füllung als nicht-editierbarer Slider
 
+  Stand 1.0.9 (v109):
+    - SAVE-KOMPATIBILITÄT: content.xml save="true" → save="false".
+      Das save="true"-Attribut markierte den Mod als ZWINGEND erforderlich zum
+      Laden jedes damit erstellten Spielstands; ohne den Mod war der Save nicht
+      einmal auswählbar ("kann nicht geladen werden, da der Mod fehlt"). Mit
+      save="false" ist der Mod jederzeit entfernbar — der Save lädt dann ohne
+      die DN-Features weiter.
+      * Keine Mechanik-Änderung: DN_Init baut den gesamten Laufzeit-State beim
+        Laden ohnehin aus dem Blackboard neu auf (DC-Liste, Rollen, Settings).
+        Das save-Attribut steuert nur die Lade-Pflicht, NICHT ob Daten
+        gespeichert werden — Blackboard/Marker bleiben Teil des Universe-States.
+      * MIGRATION: Bereits unter save="true" erstellte Spielstände bleiben
+        gesperrt. Lösung: einmal mit dieser Version (save="false") laden und neu
+        speichern — der neue Save ist anschließend auch ohne den Mod ladbar.
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="108"
-  date="2026-05-26"
+  version="109"
+  date="2026-05-30"
   author="Rumo von Zamonien"
-  save="true"
+  save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:noNamespaceSchemaLocation="content.xsd">
 
