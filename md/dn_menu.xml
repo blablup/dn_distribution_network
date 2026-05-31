@@ -1207,7 +1207,7 @@
 
               <set_value name="$strole" exact="@global.$dn_ship_roles.{$stship}"/>
               <set_value name="$stidle" exact="false"/>
-              <do_if value="not @$stship.tradeorders? or @$stship.tradeorders.count == 0">
+              <do_if value="not $stship.tradeorders? or $stship.tradeorders.count == 0">
                 <set_value name="$stidle" exact="true"/>
               </do_if>
 
