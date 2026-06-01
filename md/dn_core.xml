@@ -2895,6 +2895,21 @@
 
             <debug_text text="'[DN][INF][collect]   Frei: ' + $free_ships.count + ' | Mit Cargo: ' + $loaded_ships.count" filter="error"/>
 
+            <!-- ═══ DIAGNOSE (temporär): Frachtraum-Typen der freien Sammler + Energiezellen-Bestand ═══
+                 Klärt, ob Container-Waren (z.B. energycells) skippen weil kein freier Sammler
+                 einen Container-Laderaum hat. Bei "kein Schiff mit passendem Frachtraum" abgleichbar. -->
+            <set_value name="$diag_cont_count" exact="0"/>
+            <do_all exact="$free_ships.count" counter="$diagi">
+              <set_value name="$diag_ship" exact="$free_ships.{$diagi}"/>
+              <set_value name="$diag_solid"  exact="if @$diag_ship.cargo.capacity.solid?  then $diag_ship.cargo.capacity.solid  else 0"/>
+              <set_value name="$diag_liquid" exact="if @$diag_ship.cargo.capacity.liquid? then $diag_ship.cargo.capacity.liquid else 0"/>
+              <set_value name="$diag_cont"   exact="if @$diag_ship.cargo.capacity.container? then $diag_ship.cargo.capacity.container else 0"/>
+              <do_if value="$diag_cont gt 0"><set_value name="$diag_cont_count" exact="$diag_cont_count + 1"/></do_if>
+              <debug_text text="'[DN][INF][collect]   DIAG frei: ' + $diag_ship.idcode + ' | Frachtraum container=' + $diag_cont + ' solid=' + $diag_solid + ' liquid=' + $diag_liquid" filter="error"/>
+            </do_all>
+            <set_value name="$diag_ec" exact="if @$dc.cargo.energycells.count? then $dc.cargo.energycells.count else 0"/>
+            <debug_text text="'[DN][INF][collect]   DIAG ' + $dc.name + ': freie Container-Schiffe=' + $diag_cont_count + '/' + $free_ships.count + ' | energycells-Bestand=' + $diag_ec" filter="error"/>
+
             <!-- ═══ PHASE B: Schiffe MIT Resten zuerst entladen ═══
                  Baut eine sortierte Kandidatenliste und iteriert durch sie,
                  damit bei fehlendem Kaufangebot automatisch ein Fallback-Ziel
