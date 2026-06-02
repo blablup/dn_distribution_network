@@ -3699,6 +3699,145 @@
 
             <do_if value="$trades.count == 0"><continue/></do_if>
 
+            <!-- ═══ PHASE C2: Begrenzte Auswahl pro Frachttyp (Top-K) ═══════════
+                 Pro DC gibt es nur wenige freie Schiffe (~4–16); wir brauchen
+                 hoechstens so viele Primaer-Trades wie Schiffe (Multi-Ware-
+                 Buendelung kommt in Phase E obendrauf). Statt bis zu ~1700
+                 Kandidaten voll zu sortieren (Bubble-Sort O(n²) ≈ 3 Mio.
+                 Vergleiche → Frame-Spike), behalten wir je Frachttyp nur die K
+                 hoechstbewerteten und verwerfen den Rest.
+                   K_typ = Schiffe_dieses_Typs × 5 + 10  (grosszuegiger Puffer,
+                   damit sich die GEWAEHLTEN Trades praktisch nicht von der vollen
+                   Sortierung unterscheiden; faengt spaeter in Phase E scheiternde
+                   Trades ab: Pre-Check NULL, kein passendes Schiff, Menge 0).
+                   Typ ohne Schiff → K=0 (Trade ohnehin unerfuellbar; Phase E kann
+                   nur container/solid/liquid laden).
+                 Linearer Pass mit Min-Verdraengung: O(n × K), K klein, gemeinsamer
+                 Pfad O(1). Der Bubble-Sort unten laeuft danach nur noch auf der
+                 kleinen Restliste (≤ ~150) → trivial. Phase E bleibt unveraendert. -->
+            <set_value name="$nc_ship" exact="0"/>
+            <set_value name="$ns_ship" exact="0"/>
+            <set_value name="$nl_ship" exact="0"/>
+            <do_all exact="$free_ships.count" counter="$kti">
+              <set_value name="$kts" exact="$free_ships.{$kti}"/>
+              <do_if value="@$kts.cargo.capacity.container and $kts.cargo.capacity.container gt 0"><set_value name="$nc_ship" exact="$nc_ship + 1"/></do_if>
+              <do_if value="@$kts.cargo.capacity.solid and $kts.cargo.capacity.solid gt 0"><set_value name="$ns_ship" exact="$ns_ship + 1"/></do_if>
+              <do_if value="@$kts.cargo.capacity.liquid and $kts.cargo.capacity.liquid gt 0"><set_value name="$nl_ship" exact="$nl_ship + 1"/></do_if>
+            </do_all>
+            <set_value name="$kc" exact="if $nc_ship gt 0 then $nc_ship * 5 + 10 else 0"/>
+            <set_value name="$ks" exact="if $ns_ship gt 0 then $ns_ship * 5 + 10 else 0"/>
+            <set_value name="$kl" exact="if $nl_ship gt 0 then $nl_ship * 5 + 10 else 0"/>
+
+            <!-- Nur begrenzen, wenn sich der Aufwand lohnt (sonst Originalliste behalten) -->
+            <do_if value="$trades.count gt ($kc + $ks + $kl)">
+              <set_value name="$sel_c" exact="[]"/>
+              <set_value name="$min_c" exact="0"/>
+              <set_value name="$minix_c" exact="0"/>
+              <set_value name="$sel_s" exact="[]"/>
+              <set_value name="$min_s" exact="0"/>
+              <set_value name="$minix_s" exact="0"/>
+              <set_value name="$sel_l" exact="[]"/>
+              <set_value name="$min_l" exact="0"/>
+              <set_value name="$minix_l" exact="0"/>
+
+              <do_all exact="$trades.count" counter="$tsel">
+                <set_value name="$cand" exact="$trades.{$tsel}"/>
+                <set_value name="$cty" exact="$cand.$transport"/>
+
+                <!-- ── Container ── -->
+                <do_if value="$cty == waretransport.container and $kc gt 0">
+                  <do_if value="$sel_c.count lt $kc">
+                    <append_to_list name="$sel_c" exact="$cand"/>
+                    <do_if value="$sel_c.count == $kc">
+                      <set_value name="$min_c" exact="$sel_c.{1}.$score"/>
+                      <set_value name="$minix_c" exact="1"/>
+                      <do_all exact="$sel_c.count" counter="$mci">
+                        <do_if value="$sel_c.{$mci}.$score lt $min_c">
+                          <set_value name="$min_c" exact="$sel_c.{$mci}.$score"/>
+                          <set_value name="$minix_c" exact="$mci"/>
+                        </do_if>
+                      </do_all>
+                    </do_if>
+                  </do_if>
+                  <do_elseif value="$cand.$score gt $min_c">
+                    <set_value name="$sel_c.{$minix_c}" exact="$cand"/>
+                    <set_value name="$min_c" exact="$sel_c.{1}.$score"/>
+                    <set_value name="$minix_c" exact="1"/>
+                    <do_all exact="$sel_c.count" counter="$mcir">
+                      <do_if value="$sel_c.{$mcir}.$score lt $min_c">
+                        <set_value name="$min_c" exact="$sel_c.{$mcir}.$score"/>
+                        <set_value name="$minix_c" exact="$mcir"/>
+                      </do_if>
+                    </do_all>
+                  </do_elseif>
+                </do_if>
+
+                <!-- ── Solid ── -->
+                <do_elseif value="$cty == waretransport.solid and $ks gt 0">
+                  <do_if value="$sel_s.count lt $ks">
+                    <append_to_list name="$sel_s" exact="$cand"/>
+                    <do_if value="$sel_s.count == $ks">
+                      <set_value name="$min_s" exact="$sel_s.{1}.$score"/>
+                      <set_value name="$minix_s" exact="1"/>
+                      <do_all exact="$sel_s.count" counter="$msi">
+                        <do_if value="$sel_s.{$msi}.$score lt $min_s">
+                          <set_value name="$min_s" exact="$sel_s.{$msi}.$score"/>
+                          <set_value name="$minix_s" exact="$msi"/>
+                        </do_if>
+                      </do_all>
+                    </do_if>
+                  </do_if>
+                  <do_elseif value="$cand.$score gt $min_s">
+                    <set_value name="$sel_s.{$minix_s}" exact="$cand"/>
+                    <set_value name="$min_s" exact="$sel_s.{1}.$score"/>
+                    <set_value name="$minix_s" exact="1"/>
+                    <do_all exact="$sel_s.count" counter="$msir">
+                      <do_if value="$sel_s.{$msir}.$score lt $min_s">
+                        <set_value name="$min_s" exact="$sel_s.{$msir}.$score"/>
+                        <set_value name="$minix_s" exact="$msir"/>
+                      </do_if>
+                    </do_all>
+                  </do_elseif>
+                </do_elseif>
+
+                <!-- ── Liquid ── -->
+                <do_elseif value="$cty == waretransport.liquid and $kl gt 0">
+                  <do_if value="$sel_l.count lt $kl">
+                    <append_to_list name="$sel_l" exact="$cand"/>
+                    <do_if value="$sel_l.count == $kl">
+                      <set_value name="$min_l" exact="$sel_l.{1}.$score"/>
+                      <set_value name="$minix_l" exact="1"/>
+                      <do_all exact="$sel_l.count" counter="$mli">
+                        <do_if value="$sel_l.{$mli}.$score lt $min_l">
+                          <set_value name="$min_l" exact="$sel_l.{$mli}.$score"/>
+                          <set_value name="$minix_l" exact="$mli"/>
+                        </do_if>
+                      </do_all>
+                    </do_if>
+                  </do_if>
+                  <do_elseif value="$cand.$score gt $min_l">
+                    <set_value name="$sel_l.{$minix_l}" exact="$cand"/>
+                    <set_value name="$min_l" exact="$sel_l.{1}.$score"/>
+                    <set_value name="$minix_l" exact="1"/>
+                    <do_all exact="$sel_l.count" counter="$mlir">
+                      <do_if value="$sel_l.{$mlir}.$score lt $min_l">
+                        <set_value name="$min_l" exact="$sel_l.{$mlir}.$score"/>
+                        <set_value name="$minix_l" exact="$mlir"/>
+                      </do_if>
+                    </do_all>
+                  </do_elseif>
+                </do_elseif>
+              </do_all>
+
+              <!-- Buckets zu $trades zusammenfuehren (Reihenfolge egal, Sort folgt) -->
+              <set_value name="$trades" exact="[]"/>
+              <do_all exact="$sel_c.count" counter="$mgc"><append_to_list name="$trades" exact="$sel_c.{$mgc}"/></do_all>
+              <do_all exact="$sel_s.count" counter="$mgs"><append_to_list name="$trades" exact="$sel_s.{$mgs}"/></do_all>
+              <do_all exact="$sel_l.count" counter="$mgl"><append_to_list name="$trades" exact="$sel_l.{$mgl}"/></do_all>
+
+              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]   Top-K Auswahl: ' + $trades.count + ' (C=' + $sel_c.count + '/' + $kc + ' S=' + $sel_s.count + '/' + $ks + ' L=' + $sel_l.count + '/' + $kl + ' | Schiffe c/s/l=' + $nc_ship + '/' + $ns_ship + '/' + $nl_ship + ')'" filter="error"/></do_if>
+            </do_if>
+
             <!-- ═══ PHASE D: Trades nach Score sortieren (Bubble-Sort, descending) ═══ -->
             <set_value name="$n" exact="$trades.count"/>
             <do_all exact="$n" counter="$bi">
