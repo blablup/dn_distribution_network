@@ -317,7 +317,21 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                 -- ──────────────────────────────────────────────────────
 
                 -- ─ Kauf ─
-                if src.buy.ownRule then
+                if mgBuy[ware] then
+                    -- ── NetTrade-verwaltete Buy-Ware ──
+                    -- Wie bei mgSell: die NetTrade-Config (buy_pct) ist die Quelle der
+                    -- Wahrheit. Die Ware MUSS kaufbar sein, damit ein Kaufangebot
+                    -- existiert, das der 60s-NPC-Regel-Loop oeffnen/schliessen kann.
+                    -- Buy-Limit = storageLimit (gesamtes Lager kann gefuellt werden).
+                    -- KEINE feste TradeRule hier — das macht der Loop dynamisch.
+                    C.SetContainerWareIsBuyable(tgtID64, ware, true)
+                    if tgt.storageLimit > 0 then
+                        C.SetContainerBuyLimitOverride(tgtID64, ware, tgt.storageLimit)
+                        nBuy = nBuy + 1
+                    else
+                        C.ClearContainerBuyLimitOverride(tgtID64, ware)
+                    end
+                elseif src.buy.ownRule then
                     -- User hat manuelle Regel auf Ref-DC → 1:1 kopieren
                     C.SetContainerWareIsBuyable(tgtID64, ware, src.buy.allowed)
                     if src.buy.allowed and src.buy.override then
@@ -328,13 +342,10 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     else
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
-                    -- NetTrade-verwaltete Buy-Ware: Regel NICHT fest setzen — der
-                    -- NPC-Regel-Loop oeffnet/schliesst sie dynamisch. Sonst wuerde
-                    -- der 300s-Sync die 60s-Loop-Entscheidung ueberschreiben.
-                    if not mgBuy[ware] then
-                        C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
-                        nRule = nRule + 1
-                    end
+                    -- mgBuy-Waren sind bereits oben behandelt → hier nur Nicht-
+                    -- verwaltete: Player-Regel 1:1 uebernehmen.
+                    C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
+                    nRule = nRule + 1
                 else
                     -- Mod handhabt: Buy-Offer aktiv für interne Verteilung
                     C.SetContainerWareIsBuyable(tgtID64, ware, true)
@@ -351,23 +362,24 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                 end
 
                 -- ─ Verkauf ─
-                if src.sell.ownRule then
+                if mgSell[ware] then
+                    -- ── NetTrade-verwaltete Sell-Ware ──
+                    -- Die NetTrade-Config (sell_pct) ist die Quelle der Wahrheit,
+                    -- NICHT der IsSellable-Status der Ref-DC. Die Ware MUSS verkaufbar
+                    -- sein, damit ueberhaupt ein Verkaufsangebot existiert, das der
+                    -- 60s-NPC-Regel-Loop oeffnen/schliessen kann. (Behebt: Eis war auf
+                    -- der Ref-DC IsSellable=false → kein Sell-Offer trotz sell_pct.)
+                    -- Sell-Limit = 0: eigene Frachter liefern ab Einheit 1 (kein
+                    -- Min-Fuellung-Floor → behebt Fabrik-Aushungern). NPC-Zugriff
+                    -- regelt der NPC-Regel-Loop dynamisch; daher KEINE feste TradeRule.
+                    C.SetContainerWareIsSellable(tgtID64, ware, true)
+                    C.SetContainerSellLimitOverride(tgtID64, ware, 0)
+                    nSell = nSell + 1
+                    log(string.format("  sell-managed %s: sellable=true Limit=0 (Loop regelt NPC-Zugriff)", tostring(ware)))
+                elseif src.sell.ownRule then
                     -- User-Regel: 1:1 kopieren (z.B. "Verkauf an alle")
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
-                    if mgSell[ware] then
-                        -- ── NetTrade-verwaltete Sell-Ware ──
-                        -- Sell-Limit = 0: eigene Frachter liefern ab Einheit 1 (kein
-                        -- Min-Fuellung-Floor mehr → behebt Fabrik-Aushungern). NPC-Zugriff
-                        -- regelt der NPC-Regel-Loop dynamisch (Schwelle + Buffer), daher
-                        -- hier auch KEINE feste TradeRule setzen.
-                        if src.sell.allowed then
-                            C.SetContainerSellLimitOverride(tgtID64, ware, 0)
-                            nSell = nSell + 1
-                        else
-                            C.ClearContainerSellLimitOverride(tgtID64, ware)
-                        end
-                        log(string.format("  sell-managed %s: Limit=0 (Loop regelt NPC-Zugriff)", tostring(ware)))
-                    elseif src.sell.allowed then
+                    if src.sell.allowed then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
                         local newLimit
                         if src.sell.override then
@@ -398,11 +410,9 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     else
                         C.ClearContainerSellLimitOverride(tgtID64, ware)
                     end
-                    -- NetTrade-verwaltete Sell-Ware: Regel NICHT fest setzen — der
-                    -- NPC-Regel-Loop oeffnet/schliesst sie dynamisch (s.o.).
-                    if not mgSell[ware] then
-                        C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
-                    end
+                    -- mgSell-Waren sind bereits oben behandelt → hier nur Nicht-
+                    -- verwaltete: Player-Regel 1:1 uebernehmen.
+                    C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
                 else
                     -- Mod handhabt: KEIN Sell-Offer (Ware bleibt im Netzwerk)
                     -- Frachter holen die Ware via internal trade direkt aus dem Lager
