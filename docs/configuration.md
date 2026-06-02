@@ -12,8 +12,24 @@ All settings are available under *Settings → Extension Options → Distributio
 |---|---|---|---|
 | **Sync interval** | 300 s | 30–3600 s | How often the Ware-Sync loop runs and copies Ref-DC settings to all DCs and templates. |
 | **Collector / Sell interval** | 90 s | 10–600 s | How often the Collector loop (internal trade) and Sell loop (NPC trade) run and assign orders to idle ships. Both loops share this interval. |
+| **NetTrade NPC rule loop** | 60 s | 30–600 s | How often the dedicated trade-rule loop runs. It does nothing but flip each Network-Trade ware's per-ware trade rule between *No restrictions* (NPCs may trade) and *Do not trade with others* (own freighters only), per DC, based on current stock vs. the configured threshold. |
 
-Manual triggers for both loops are available via *Settings → Extension Options → Distribution Network → Run ware sync now* and *Run freighter loop now*.
+Manual triggers for the sync/freighter loops are available via *Settings → Extension Options → Distribution Network → Run ware sync now* and *Run freighter loop now*.
+
+### NetTrade NPC access buffer (S / M / L)
+
+NPC trade is not opened/closed exactly at the configured threshold but at **threshold ± a buffer**, so that your own freighters always get first pick and a single NPC trade cannot immediately undercut the threshold. The buffer is a fixed cargo volume, chosen to roughly match the **average cargo of one transporter** of the corresponding ship class:
+
+| Buffer | Volume | Matches |
+|---|---|---|
+| **S** | 2 000 m³ | average S transporter load |
+| **M** (default) | 10 000 m³ | average M transporter load |
+| **L** | 30 000 m³ | average L transporter load |
+
+- **Selling to NPCs** opens only once a DC holds `sell-threshold + buffer` of a ware (in units, derived from the buffer m³ ÷ ware volume); it closes again below the threshold. The buffer protects a low-capacity DC from being bought empty by a single NPC trade.
+- **Buying from NPCs** has **no buffer**: NPC buying is gated off immediately once the buy target is reached. (A single inbound freighter may briefly overshoot, but the rule closes as soon as the threshold is crossed.)
+- **Planned transfers already registered** (X4 ware reservations) are included in the calculation: outgoing reservations lower the effective stock for the sell decision, incoming reservations raise it for the buy decision.
+- The buffer applies to the **sell side only**, and to the **percentage thresholds** (sell-from / buy-until fill). **One-time buy/sell orders are *not* handled by this loop** — they are fulfilled exclusively by your own Surplus Traders and do **not** open NPC trade access.
 
 ---
 

@@ -133,6 +133,14 @@
     <t id="1078">Sell-Boost (DC):</t>
     <t id="1079">(Small Collector tie-breaker: steers surplus toward the DC nearest the most expensive reachable NPC buyer. Kept below the demand boost. Requires managed prices on.)</t>
 
+    <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule) -->
+    <t id="1081">NetTrade NPC rule loop:</t>
+    <t id="1082">NPC access buffer:</t>
+    <t id="1083">Small (~2000 m³)</t>
+    <t id="1084">Medium (~10000 m³)</t>
+    <t id="1085">Large (~30000 m³)</t>
+    <t id="1086">(How far above/below the configured threshold NPC trade opens/closes. ~average cargo of one S/M/L transporter, so your own freighters get first pick. Reservations of planned transfers are included.)</t>
+
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>
     <t id="1025">(0 = silent, 1 = errors, 2 = info, 3 = verbose)</t>

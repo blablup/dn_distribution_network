@@ -458,6 +458,38 @@
                        $step=30, $suffix='s', $echo='slider_collect',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
+        <!-- NetTrade NPC-Regel-Loop: eigener Takt fuer die bestandsgesteuerte
+             Handelsregel-Umschaltung -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1081}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=30, $max=600, $start=global.$dn_traderule_interval_s,
+                       $step=30, $suffix='s', $echo='slider_traderule_int',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <!-- NPC-Zugriffs-Puffer (S/M/L = ~Frachtmenge einer Transporter-Klasse) -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1082}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1083}],
+                         table[$text={55701, 1084}],
+                         table[$text={55701, 1085}]
+                       ],
+                       $startOption=(if global.$dn_traderule_buffer_size == 'S' then 1 else if global.$dn_traderule_buffer_size == 'L' then 3 else 2),
+                       $echo='dropdown_traderule_buffer',
+                       $onDropDownConfirmed=DN_TradeRule_Buffer_Confirm]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1086}]"/>
+
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
@@ -1400,6 +1432,11 @@
           <set_value name="player.entity.$dn_saved_collect_interval" exact="$val"/>
           <debug_text text="'[DN][INF][menu] Collect interval: ' + $val + 's'" filter="error"/>
         </do_elseif>
+        <do_elseif value="$echo == 'slider_traderule_int'">
+          <set_value name="global.$dn_traderule_interval_s"           exact="$val"/>
+          <set_value name="player.entity.$dn_saved_traderule_interval" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] TradeRule interval: ' + $val + 's'" filter="error"/>
+        </do_elseif>
         <do_elseif value="$echo == 'slider_prio_min'">
           <set_value name="global.$dn_prio_min_pct"          exact="$val / 100.0f"/>
           <set_value name="player.entity.$dn_saved_prio_min" exact="$val / 100.0f"/>
@@ -1470,6 +1507,17 @@
           <set_value name="player.entity.$dn_saved_full_buffer_sec" exact="$val"/>
           <debug_text text="'[DN][INF][menu] Full buffer: ' + $val + 's'" filter="error"/>
         </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="DN_TradeRule_Buffer_Confirm" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$idx" exact="event.param.$option_index"/>
+        <set_value name="$size" exact="if $idx == 1 then 'S' else if $idx == 3 then 'L' else 'M'"/>
+        <set_value name="global.$dn_traderule_buffer_size"           exact="$size"/>
+        <set_value name="player.entity.$dn_saved_traderule_buffer" exact="$size"/>
+        <debug_text text="'[DN][INF][menu] TradeRule buffer: ' + $size" filter="error"/>
       </actions>
     </cue>
 

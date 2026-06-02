@@ -56,6 +56,15 @@ pcall(function()
     ]]
 end)
 
+-- Reservierungen geplanter Transfers (X4-Game-Mechanik) – separat + defensiv,
+-- da diese Funktion evtl. schon vom Kern deklariert ist. buy=false → ausgehende
+-- (Verkaufs-)Reservierungen, buy=true → eingehende (Kauf-)Reservierungen.
+pcall(function()
+    ffi.cdef [[
+        uint32_t GetWareReservationsForWare(UniverseID containerid, const char* wareid, bool buy);
+    ]]
+end)
+
 local function log(msg)
     if type(DebugError) == "function" then
         DebugError("[DN][lua] " .. tostring(msg))
@@ -246,7 +255,9 @@ local function loadSingleWare(tgtID64, ware, tgtData)
 end
 
 -- Sync eine Ziel-Station
-local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
+local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy)
+    mgSell = mgSell or {}
+    mgBuy  = mgBuy  or {}
     local capPct = isPrioDC and prioMaxPct or prioMinPct
     log("syncDC: " .. tostring(tgtID64) .. (isPrioDC and " [PRIO]" or "") .. " capPct=" .. string.format("%.0f%%", capPct * 100))
 
@@ -317,8 +328,13 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                     else
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
-                    C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
-                    nRule = nRule + 1
+                    -- NetTrade-verwaltete Buy-Ware: Regel NICHT fest setzen — der
+                    -- NPC-Regel-Loop oeffnet/schliesst sie dynamisch. Sonst wuerde
+                    -- der 300s-Sync die 60s-Loop-Entscheidung ueberschreiben.
+                    if not mgBuy[ware] then
+                        C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
+                        nRule = nRule + 1
+                    end
                 else
                     -- Mod handhabt: Buy-Offer aktiv für interne Verteilung
                     C.SetContainerWareIsBuyable(tgtID64, ware, true)
@@ -338,7 +354,20 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                 if src.sell.ownRule then
                     -- User-Regel: 1:1 kopieren (z.B. "Verkauf an alle")
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
-                    if src.sell.allowed then
+                    if mgSell[ware] then
+                        -- ── NetTrade-verwaltete Sell-Ware ──
+                        -- Sell-Limit = 0: eigene Frachter liefern ab Einheit 1 (kein
+                        -- Min-Fuellung-Floor mehr → behebt Fabrik-Aushungern). NPC-Zugriff
+                        -- regelt der NPC-Regel-Loop dynamisch (Schwelle + Buffer), daher
+                        -- hier auch KEINE feste TradeRule setzen.
+                        if src.sell.allowed then
+                            C.SetContainerSellLimitOverride(tgtID64, ware, 0)
+                            nSell = nSell + 1
+                        else
+                            C.ClearContainerSellLimitOverride(tgtID64, ware)
+                        end
+                        log(string.format("  sell-managed %s: Limit=0 (Loop regelt NPC-Zugriff)", tostring(ware)))
+                    elseif src.sell.allowed then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
                         local newLimit
                         if src.sell.override then
@@ -369,7 +398,11 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
                     else
                         C.ClearContainerSellLimitOverride(tgtID64, ware)
                     end
-                    C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
+                    -- NetTrade-verwaltete Sell-Ware: Regel NICHT fest setzen — der
+                    -- NPC-Regel-Loop oeffnet/schliesst sie dynamisch (s.o.).
+                    if not mgSell[ware] then
+                        C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
+                    end
                 else
                     -- Mod handhabt: KEIN Sell-Offer (Ware bleibt im Netzwerk)
                     -- Frachter holen die Ware via internal trade direkt aus dem Lager
@@ -462,6 +495,40 @@ local function applyManagedPrices(pid, tgtID64)
     end
 end
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- NetTrade NPC-Regel-Loop (Stufe 2b) – Schalt-Zustand pro DC/Ware.
+-- Die OFFEN/ZU-Regel-IDs werden NICHT mehr von der Ref-DC erfasst (dort ist i.d.R.
+-- nichts "offen", daher kam frueher faelschlich ueberall id=1 = ZU heraus). Statt-
+-- dessen (Vanilla-Semantik aus menu_map.lua verifiziert):
+--   OFFEN = "Keine Beschraenkung" = Dropdown-ID -1, value=true (NPCs erlaubt).
+--   ZU    = Stations-Default-Regel des Ziel-DC (i.d.R. "Tausch nicht mit anderen"),
+--           live via GetContainerTradeRuleID(dc, type, "") ermittelt, value=true.
+--           Eigene Schiffe handeln darunter weiter, NPCs sind geblockt.
+--   trSellApplied / trBuyApplied  "dcID|ware" -> bool (zuletzt geschalteter Zustand)
+-- ─────────────────────────────────────────────────────────────────────────────
+local trSellApplied   = {}
+local trBuyApplied    = {}
+
+-- Aus den (vom Regel-Loop befuellten) Blackboard-Maps die Menge der vom Loop
+-- verwalteten Waren ableiten (sell_pct/buy_pct > 0). Diese Waren managt der Loop
+-- bzgl. NPC-Zugriff; Sync darf ihre Regel daher NICHT mehr fest ueberschreiben.
+local function trManagedWareSets(pid)
+    local mgSell, mgBuy = {}, {}
+    local sm = GetNPCBlackboard(pid, "$DN_TR_SellPct")
+    local bm = GetNPCBlackboard(pid, "$DN_TR_BuyPct")
+    if type(sm) == "table" then
+        for w, v in pairs(sm) do
+            if (tonumber(v) or 0) > 0 then mgSell[tostring(w):gsub("^%$", "")] = true end
+        end
+    end
+    if type(bm) == "table" then
+        for w, v in pairs(bm) do
+            if (tonumber(v) or 0) > 0 then mgBuy[tostring(w):gsub("^%$", "")] = true end
+        end
+    end
+    return mgSell, mgBuy
+end
+
 -- Event-Handler
 -- MD-Pattern (analog zum Collector-Loop): Pro Target-DC ein eigenes Event.
 -- Job-Inhalt: { $ref=refDC, $tgt=targetDC, $prio=0|1 }. Keine Listen-Übergabe
@@ -538,12 +605,16 @@ local function onSyncRequest(_, seq)
         return
     end
 
+    -- Die vom NPC-Regel-Loop verwalteten Waren bestimmen — damit Sync deren
+    -- Per-Ware-TradeRule NICHT fest setzt (der Loop ist alleiniger Besitzer).
+    local mgSell, mgBuy = trManagedWareSets(pid)
+
     local isPrioDC = (prioFlag == 1) or (prioFlag == true)
     log(string.format("Job #%s: %s -> %s%s (%d Quell-Waren)",
         tostring(seq), tostring(refID64), tostring(tgtID64),
         isPrioDC and " [PRIO]" or "", #srcData.wares))
 
-    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct)
+    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 
@@ -873,9 +944,14 @@ end
 --     tte_sec     = cargo_count / cons_per_h * 3600
 --     fill_equiv  = clamp(tte_sec / buffer_sec, 0, 1)
 --
---   Ausgabe (Blackboard player.entity.$DN_DemandResults[seq]):
---     $factory  Echo der Factory-Ref
---     $wares    table[ware = fill_equiv]  (nur Waren mit echtem Bedarf)
+--   Ausgabe (Blackboard, 4 PARALLELE SKALAR-Listen, 1 Zeile = 1 Bedarf):
+--     $DN_DR_seq[i]   seq als String (MD re-assoziiert Fabrik via $DN_DemandFac['f'+seq])
+--     $DN_DR_facid[i] Fabrik-ID64 als String (nur Diagnose/Logging)
+--     $DN_DR_ware[i]  Ware-ID als String
+--     $DN_DR_fe[i]    fill_equiv (Zahl, < 1.0)
+--   HINWEIS: KEINE Component-Ref und KEINE verschachtelte Tabelle zurueckgeben
+--   — Component-Refs ueberleben Lua->MD nicht, und String-Keys einer in einer
+--   Liste verschachtelten Tabelle sind MD-seitig nicht lesbar. Nur Skalare.
 -- ============================================================
 local function onCalcDemand(_, seq)
     local pid = getPlayerId()
@@ -984,18 +1060,246 @@ local function onCalcDemand(_, seq)
         end
     end
 
-    local allResults = GetNPCBlackboard(pid, "$DN_DemandResults")
-    if type(allResults) ~= "table" then allResults = {} end
-    allResults[seq] = { ["$factory"] = factory, ["$wares"] = outWares }
-    SetNPCBlackboard(pid, "$DN_DemandResults", allResults)
+    -- ============================================================
+    -- AUSGABE als 4 PARALLELE SKALAR-LISTEN (1..n), NICHT als Liste
+    -- von Tabellen.
+    --
+    -- GRUND (hart erkauft): Eine Lua-Tabelle, die in einer LISTE
+    -- verschachtelt ist, exponiert ihre String-Keys NICHT an MD.
+    -- D.h. MD konnte `$DN_DemandResults.{i}.$seq` nie lesen
+    -- (`$dres.$seq?` war fuer alle Eintraege false -> alle 17
+    -- Ergebnisse wurden verworfen). Skalare (Strings/Zahlen) in einer
+    -- Liste ueberstehen den Lua->MD-Round-Trip dagegen verlaesslich
+    -- (die .count-Konvertierung war ja bereits korrekt).
+    --
+    -- Jede ZEILE i ist genau EIN (Fabrik, Ware)-Bedarf:
+    --   $DN_DR_seq[i]   seq als String  (MD: Fabrik via $DN_DemandFac['f'+seq])
+    --   $DN_DR_facid[i] Fabrik-ID64 als String (nur Diagnose)
+    --   $DN_DR_ware[i]  Ware-ID als String
+    --   $DN_DR_fe[i]    fill_equiv (Zahl, < 1.0)
+    -- MD gruppiert die Zeilen seq-weise zu $dn_factory_demand[factory][ware]=fe.
+    -- ============================================================
+    local L_seq  = GetNPCBlackboard(pid, "$DN_DR_seq")
+    local L_fac  = GetNPCBlackboard(pid, "$DN_DR_facid")
+    local L_ware = GetNPCBlackboard(pid, "$DN_DR_ware")
+    local L_fe   = GetNPCBlackboard(pid, "$DN_DR_fe")
+    if type(L_seq)  ~= "table" then L_seq  = {} end
+    if type(L_fac)  ~= "table" then L_fac  = {} end
+    if type(L_ware) ~= "table" then L_ware = {} end
+    if type(L_fe)   ~= "table" then L_fe   = {} end
+
+    -- seq als STRING im Format 'f'+ganzzahl: muss EXAKT dem MD-seitigen
+    -- ('f' + $dseq) in $dn_demand_seq_list entsprechen (Propagate matcht per
+    -- String-Vergleich). math.floor entfernt jede Float-Mehrdeutigkeit
+    -- (2476 vs 2476.0), sodass "f2476" == "f2476".
+    local seqNum = tonumber(seq)
+    local seqStr
+    if seqNum then
+        seqStr = "f" .. tostring(math.floor(seqNum))
+    else
+        seqStr = "f" .. tostring(seq)
+    end
+    local facStr = tostring(stID64)
+    local base = #L_seq
+    local k = 0
+    for ware, fe in pairs(outWares) do
+        k = k + 1
+        L_seq[base + k]  = seqStr
+        L_fac[base + k]  = facStr
+        L_ware[base + k] = ware
+        L_fe[base + k]   = fe
+    end
+    SetNPCBlackboard(pid, "$DN_DR_seq",   L_seq)
+    SetNPCBlackboard(pid, "$DN_DR_facid", L_fac)
+    SetNPCBlackboard(pid, "$DN_DR_ware",  L_ware)
+    SetNPCBlackboard(pid, "$DN_DR_fe",    L_fe)
 
     log(string.format(
-        "[demand] Job #%s Fabrik=%s buffer=%ds -> %d Bedarf, %d voll, %d ohne Verbrauch, %d FFI-Fehler",
-        tostring(seq), tostring(stID64), bufferSec, nMatched, nFull, nNoCons, nFFIfail))
+        "[demand] Job #%s Fabrik=%s buffer=%ds -> %d Bedarf, %d voll, %d ohne Verbrauch, %d FFI-Fehler (%d Zeilen, gesamt %d)",
+        tostring(seq), tostring(stID64), bufferSec, nMatched, nFull, nNoCons, nFFIfail, k, base + k))
+end
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- NetTrade NPC-Regel-Loop (Option 1) – Handler
+-- ─────────────────────────────────────────────────────────────────────────────
+-- MD (DN_Do_TradeRules) schickt pro DC ein DN.TradeRules-Event (Job mit atomarem
+-- DC-Ref). Geteilte Config liegt im Blackboard:
+--   $DN_TR_SellPct.{ware} / $DN_TR_BuyPct.{ware} / $DN_TR_NetFill.{ware}
+--                                  = PARALLELE SKALAR-Maps (ware → Zahl). Verschachtelte
+--                                    Tabellen ueberleben die Bridge NICHT, Skalare schon.
+--   $DN_TR_BufferM3                = Buffer in m³ (S/M/L → 2000/10000/30000)
+--   $DN_TR_MinFill                 = globale Min-Füllung (0..1)
+--
+-- Pro (DC, Ware) wird die SOLL-Entscheidung berechnet:
+--   SELL offen: net_fill ≥ sell_pct  UND  (stock − ausgehende Reservierungen)
+--               ≥ sell_pct·Lagerziel + Buffer_units
+--   BUY  offen: net_fill < buy_pct   UND  (stock + eingehende Reservierungen)
+--               < buy_pct·Lagerziel            (KEIN Buffer)
+-- Einmal-Orders sind NICHT Teil dieses Loops (nur eigene Surplus-Trader, Phase 0).
+--
+-- STUFE 2b: berechnet die SOLL-Entscheidung UND schaltet die Per-Ware-TradeRule
+-- (SetContainerTradeRule) — OFFEN via "Keine Beschraenkung" (ID -1, value=true),
+-- ZU via Stations-Default-Regel des DC (value=true). Nur bei Zustandswechsel.
+-- ─────────────────────────────────────────────────────────────────────────────
+local function onTradeRules(_, seq)
+    local pid = getPlayerId()
+    if pid == 0 then log("[tr] Player-ID = 0"); return end
+
+    local jobs = GetNPCBlackboard(pid, "$DN_TR_Jobs")
+    if type(jobs) ~= "table" then log("[tr] $DN_TR_Jobs fehlt"); return end
+
+    local job = nil
+    if seq ~= nil then
+        job = jobs[seq] or jobs[tostring(seq)]
+        if not job and type(seq) == "number" then job = jobs["$" .. seq] end
+        if not job and type(seq) == "string" then local n = tonumber(seq); if n then job = jobs[n] end end
+    end
+    if type(job) ~= "table" then log("[tr] Job seq=" .. tostring(seq) .. " nicht gefunden"); return end
+
+    -- Nur diesen Job-Slot aufräumen (andere Jobs unberührt lassen)
+    jobs[seq] = nil
+    if type(seq) == "number" then jobs["$" .. seq] = nil; jobs[tostring(seq)] = nil end
+    SetNPCBlackboard(pid, "$DN_TR_Jobs", jobs)
+
+    local tgtDC = job["$tgt"] or job.tgt
+    local tgtID64 = toID64(tgtDC)
+    if tgtID64 == 0 then log("[tr] Job seq=" .. tostring(seq) .. " ungueltige DC-ID"); return end
+
+    local sellMap = GetNPCBlackboard(pid, "$DN_TR_SellPct")
+    if type(sellMap) ~= "table" then log("[tr] $DN_TR_SellPct fehlt"); return end
+    local buyMap  = GetNPCBlackboard(pid, "$DN_TR_BuyPct")
+    local fillMap = GetNPCBlackboard(pid, "$DN_TR_NetFill")
+    if type(buyMap)  ~= "table" then buyMap  = {} end
+    if type(fillMap) ~= "table" then fillMap = {} end
+    local bufferM3 = tonumber(GetNPCBlackboard(pid, "$DN_TR_BufferM3")) or 10000
+
+    -- Parallel-Map-Lookup: Key kommt mal mit, mal ohne '$'-Prefix an (§29).
+    local function mapGet(m, ware, wareid)
+        return m[ware] or m["$" .. wareid] or m[wareid]
+    end
+
+    -- Cargo-Bestand der DC einmal lesen (wie loadSingleWare)
+    local cargo = nil
+    pcall(function()
+        cargo = GetComponentData(ConvertStringToLuaID(tostring(tgtID64)), "cargo")
+    end)
+    if type(cargo) ~= "table" then cargo = {} end
+
+    -- ── Regel-IDs fuer OFFEN/ZU (Vanilla-Semantik, aus menu_map.lua verifiziert) ──
+    -- OFFEN  = "Keine Beschraenkung" (Aucune restriction) = Dropdown-ID -1, value=true.
+    --          NPCs (alle Fraktionen) duerfen handeln.
+    -- ZU     = Stations-Default-Regel des Ziel-DC (i.d.R. "Tausch nicht mit anderen"),
+    --          EXPLIZIT per value=true gesetzt — eigene Schiffe handeln weiter, NPCs zu.
+    -- GetContainerTradeRuleID(dc, type, "") liefert die STATIONS-Ebene (unabhaengig
+    -- von Per-Ware-Overrides). 0 == "keine Beschraenkung" (waere offen) → auf 1
+    -- ("Tausch nicht mit anderen") ausweichen, damit ZU wirklich schliesst.
+    local OPEN_RULE = -1
+    local function closeRule(ruletype)
+        local rid = 0
+        pcall(function() rid = tonumber(C.GetContainerTradeRuleID(tgtID64, ruletype, "")) or 0 end)
+        if rid == nil or rid == 0 then rid = 1 end
+        return rid
+    end
+    local closedSellId = closeRule("sell")
+    local closedBuyId  = closeRule("buy")
+
+    local nWould = 0
+    local nFlip  = 0
+    for ware, sp in pairs(sellMap) do
+        local wareid  = tostring(ware):gsub("^%$", "")
+        local sellPct = tonumber(sp) or 0
+        local buyPct  = tonumber(mapGet(buyMap,  ware, wareid)) or 0
+        local netFill = tonumber(mapGet(fillMap, ware, wareid)) or 0
+        if sellPct > 0 or buyPct > 0 then
+            local volume = 1
+            if GetWareData then
+                local _, _, v = GetWareData(wareid, "name", "transport", "volume")
+                if v and v > 0 then volume = v end
+            end
+            local bufferUnits = math.floor(bufferM3 / volume)
+
+            local stock = tonumber(cargo[wareid]) or 0
+            -- Lagerziel (storage allocation) der DC. GetContainerStockLimit liefert
+            -- fuer DCs 0 — das bewaehrte GetWareProductionLimit (so auch in syncDC)
+            -- gibt das echte Ware-Lagerziel. Ohne korrektes Ziel waere sowohl der
+            -- Sell-Floor (sell_pct*ziel) als auch die GANZE Buy-Gate (buy_pct*ziel) tot.
+            local target = 0
+            if type(GetWareProductionLimit) == "function" then
+                pcall(function() target = GetWareProductionLimit(tgtID64, wareid) or 0 end)
+            end
+            if target == 0 then
+                pcall(function() target = C.GetContainerStockLimit(tgtID64, wareid) or 0 end)
+            end
+
+            -- Reservierungen geplanter Transfers. HINWEIS: GetWareReservationsForWare
+            -- ignoriert den buy-Bool und liefert IMMER die Gesamt-Reservierung (in-game
+            -- verifiziert: out==in in allen Zeilen). Wir lesen daher EINEN Wert und
+            -- nutzen ihn konservativ: vom Sell-Bestand abziehen, zum Buy-Bestand addieren.
+            local res = 0
+            pcall(function() res = tonumber(C.GetWareReservationsForWare(tgtID64, wareid, false)) or 0 end)
+
+            -- SELL: Netzwerk muss verkaufen wollen UND lokaler Bestand (abzgl.
+            -- Reservierungen) muss Schwelle + Buffer erreichen.
+            local sellOpen = false
+            if sellPct > 0 and netFill >= sellPct then
+                local sellThreshUnits = sellPct * target
+                if (stock - res) >= (sellThreshUnits + bufferUnits) then sellOpen = true end
+            end
+            -- BUY: Netzwerk unter Schwelle UND lokaler Bestand (zzgl.
+            -- Reservierungen) noch unter Ziel. KEIN Buffer.
+            local buyOpen = false
+            if buyPct > 0 and netFill < buyPct then
+                if (stock + res) < (buyPct * target) then buyOpen = true end
+            end
+
+            nWould = nWould + 1
+            log(string.format(
+                "[tr] DC %s %s: stock=%d tgt=%d res=%d netfill=%.2f sell_pct=%.2f buy_pct=%.2f buf=%dE -> SELL_NPC=%s BUY_NPC=%s",
+                tostring(tgtID64), tostring(wareid), stock, target, res,
+                netFill, sellPct, buyPct, bufferUnits,
+                sellOpen and "OFFEN" or "zu", buyOpen and "OFFEN" or "zu"))
+
+            -- ── Regel schalten (Stufe 2b) ──
+            -- OFFEN  = OPEN_RULE (-1, "Keine Beschraenkung"), value=true → NPCs erlaubt.
+            -- ZU     = closedSellId/closedBuyId (Stations-Default des DC), value=true —
+            --          eigene Schiffe handeln weiter, NPCs geblockt. Nur bei Zustands-
+            --          wechsel schalten (Modul-Cache), um FFI-Spam zu vermeiden.
+            local key = tostring(tgtID64) .. "|" .. wareid
+            if sellPct > 0 then
+                local desired = sellOpen and true or false
+                if trSellApplied[key] ~= desired then
+                    local rid = desired and OPEN_RULE or closedSellId
+                    if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "sell", wareid, true) end) then
+                        trSellApplied[key] = desired
+                        nFlip = nFlip + 1
+                        log(string.format("[tr] FLIP DC %s %s sell -> %s (ruleID=%s)",
+                            tostring(tgtID64), tostring(wareid),
+                            desired and "OFFEN" or "ZU", tostring(rid)))
+                    end
+                end
+            end
+            if buyPct > 0 then
+                local desired = buyOpen and true or false
+                if trBuyApplied[key] ~= desired then
+                    local rid = desired and OPEN_RULE or closedBuyId
+                    if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "buy", wareid, true) end) then
+                        trBuyApplied[key] = desired
+                        nFlip = nFlip + 1
+                        log(string.format("[tr] FLIP DC %s %s buy -> %s (ruleID=%s)",
+                            tostring(tgtID64), tostring(wareid),
+                            desired and "OFFEN" or "ZU", tostring(rid)))
+                    end
+                end
+            end
+        end
+    end
+    log(string.format("[tr] DC %s: %d Ware(n) ausgewertet, %d Regel-Schaltung(en).",
+        tostring(tgtID64), nWould, nFlip))
 end
 
 RegisterEvent("DN.Sync", onSyncRequest)
 RegisterEvent("DN.SetTradePolicy", onSetTradePolicy)
 RegisterEvent("DN.AutoConfigure",  onAutoConfigure)
 RegisterEvent("DN.CalcDemand",     onCalcDemand)
+RegisterEvent("DN.TradeRules",     onTradeRules)
 log("dn_sync.lua geladen.")

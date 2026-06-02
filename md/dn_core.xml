@@ -32,11 +32,21 @@
         <event_game_loaded/>
       </conditions>
       <actions>
+        <!-- Log-Level (0=stumm 1=ERR 2=INF 3=DBG). Default 2, falls noch nicht gesetzt. -->
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <debug_text text="'[DN] DN_Init gestartet.'" filter="error"/>
 
         <!-- Standard-Konfiguration (Defaults, werden ggf. aus Savegame überschrieben) -->
         <set_value name="global.$dn_sync_interval_s"       exact="300"/>
         <set_value name="global.$dn_collect_interval_s"    exact="90"/>
+        <!-- Eigener Loop NUR für die bestandsgesteuerte NPC-Handelsregel
+             ("Keine Beschränkung" <-> "Tausch nicht mit anderen") pro NetTrade-Ware.
+             Default 60s, separat vom Sync/Collect-Loop konfigurierbar. -->
+        <set_value name="global.$dn_traderule_interval_s"  exact="60"/>
+        <!-- Puffer ueber/unter dem Schwellwert, ab dem NPC-Handel geoeffnet/geschlossen wird.
+             Entspricht ~Durchschnitts-Frachtmenge einer Transporter-Schiffsklasse:
+             'S' = 2000 m^3, 'M' = 10000 m^3, 'L' = 30000 m^3. -->
+        <set_value name="global.$dn_traderule_buffer_size" exact="'M'"/>
         <set_value name="global.$dn_highthreshold_default" exact="0.85f"/>
         <set_value name="global.$dn_prio_buildstorage"     exact="1"/>
         <set_value name="global.$dn_prio_wharf"            exact="2"/>
@@ -109,6 +119,12 @@
         <do_if value="player.entity.$dn_saved_collect_interval?">
           <set_value name="global.$dn_collect_interval_s" exact="player.entity.$dn_saved_collect_interval"/>
         </do_if>
+        <do_if value="player.entity.$dn_saved_traderule_interval?">
+          <set_value name="global.$dn_traderule_interval_s" exact="player.entity.$dn_saved_traderule_interval"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_traderule_buffer?">
+          <set_value name="global.$dn_traderule_buffer_size" exact="player.entity.$dn_saved_traderule_buffer"/>
+        </do_if>
         <do_if value="player.entity.$dn_saved_prio_min?">
           <set_value name="global.$dn_prio_min_pct" exact="player.entity.$dn_saved_prio_min"/>
         </do_if>
@@ -178,7 +194,29 @@
         <set_value name="global.$dn_dc_demand"             exact="table[]"/>
         <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
         <set_value name="player.entity.$DN_DemandJobs"     exact="table[]"/>
-        <set_value name="player.entity.$DN_DemandResults"  exact="table[]"/>
+        <!-- Results = 4 PARALLELE SKALAR-Listen (1..n), von Lua befuellt.
+             1 Zeile = 1 (Fabrik,Ware)-Bedarf. Skalare statt verschachtelter
+             Tabellen, da MD String-Keys verschachtelter Listen-Tabellen nicht liest. -->
+        <set_value name="player.entity.$DN_DR_seq"   exact="[]"/>
+        <set_value name="player.entity.$DN_DR_facid" exact="[]"/>
+        <set_value name="player.entity.$DN_DR_ware"  exact="[]"/>
+        <set_value name="player.entity.$DN_DR_fe"    exact="[]"/>
+        <!-- seq->factory-Lookup (REIN MD, global.$). Zwei PARALLELE LISTEN:
+               $dn_demand_fac_list : LISTE der Fabrik-Component-Refs
+               $dn_demand_seq_list : LISTE der String-seqs ('f'+seq), gleiche Position
+             WICHTIG: MD kann String-Keys NICHT per Konkatenation SETZEN
+             ("Failed to set table[].fNNNN ...") und Component-Refs nicht als
+             Tabellen-WERT. append_to_list funktioniert dagegen fuer Components
+             (vgl. $dn_dc_list) UND fuer Strings. Daher: zwei parallele Listen,
+             Zuordnung per Linear-Scan + String-Vergleich (do_if) in Propagate.
+             (player.entity.$ scheidet ohnehin aus: Lua-Blackboard-Marshalling.) -->
+        <set_value name="global.$dn_demand_fac_list" exact="[]"/>
+        <set_value name="global.$dn_demand_seq_list" exact="[]"/>
+        <!-- Single-Flight-Guard fuer die Demand-Phase: verhindert, dass
+             mehrere parallele/rasche DN_Do_Sync-Instanzen die seq->factory-Map
+             gegenseitig leeren (sonst sind Fabriken "unauffindbar"). Wird am
+             Ende von DN_Do_Propagate bzw. im 0-Jobs-Zweig wieder freigegeben. -->
+        <set_value name="global.$dn_demand_inflight"       exact="false"/>
 
         <!-- ═══ Netzwerk-Handel (Phase 1) ═══
              Pro-Ware-Konfiguration für netzwerk-weiten Verkauf/Einkauf an
@@ -295,12 +333,12 @@
           </do_if>
         </do_all>
 
-        <debug_text
+        <do_if value="$dnl ge 2"><debug_text
           text="'[DN][INF][core] Geladen. DCs: ' + global.$dn_dc_list.count
                  + '  Ref-DC: ' + $ref_name
                  + '  Prio-DCs: ' + $prio_count
                  + '  Schiffsrollen: ' + $role_count"
-          filter="error"/>
+          filter="error"/></do_if>
 
         <!-- Manager-Skill Baseline pro DC ausgeben (für XP-Verlaufstracking) -->
         <set_value name="global.$dn_mgr_skill_init" exact="table[]"/>
@@ -311,10 +349,10 @@
             <set_value name="$msk" exact="$mdc.tradenpc.skill.management"/>
           </do_if>
           <set_value name="global.$dn_mgr_skill_init.{$mdc}" exact="$msk"/>
-          <debug_text
+          <do_if value="$dnl ge 3"><debug_text
             text="'[DN][INF][core]   Manager-Skill (Start): ' + $mdc.name
                   + ' → Management = ' + $msk + '/15'"
-            filter="error"/>
+            filter="error"/></do_if>
         </do_all>
 
         <!-- Loops aktivieren (checktime startet automatisch) -->
@@ -322,6 +360,7 @@
         <reset_cue cue="DN_Sync_Loop"/>
         <reset_cue cue="DN_Collector_Loop"/>
         <reset_cue cue="DN_Sell_Loop"/>
+        <reset_cue cue="DN_TradeRule_Loop"/>
 
         <!-- Erste Sync-, Collect- und Sell-Runde nach dem Laden anstoßen.
              Sync wird VERZÖGERT (Delay-Cue) ausgelöst, weil die initiale
@@ -334,6 +373,7 @@
         </do_if>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <signal_cue_instantly cue="DN_Do_Sell"/>
+        <signal_cue_instantly cue="DN_Do_TradeRules"/>
 
         <!-- Trigger-Cues neu starten damit ihr checktime-Zähler resettet -->
         <reset_cue cue="DN_Init"/>
@@ -347,7 +387,8 @@
       <conditions><event_cue_signalled/></conditions>
       <delay min="8s" max="8s"/>
       <actions>
-        <debug_text text="'[DN][INF][init] Verzögerter Initial-Sync (8s nach Load)'" filter="error"/>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][init] Verzögerter Initial-Sync (8s nach Load)'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_Sync"/>
       </actions>
     </cue>
@@ -356,6 +397,7 @@
     <cue name="DN_Monitor_Loop">
       <delay min="60s" max="60s"/>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$old_list"   exact="global.$dn_dc_list"/>
         <set_value name="$clean_list" exact="[]"/>
         <set_value name="$removed"    exact="0"/>
@@ -368,13 +410,13 @@
             <set_value name="$removed" exact="$removed + 1"/>
             <do_if value="global.$dn_ref_dc == $dc">
               <set_value name="global.$dn_ref_dc" exact="null"/>
-              <debug_text text="'[DN][ERR][monitor] Ref-DC zerstoert!'" filter="error"/>
+              <do_if value="$dnl ge 1"><debug_text text="'[DN][ERR][monitor] Ref-DC zerstoert!'" filter="error"/></do_if>
             </do_if>
           </do_else>
         </do_all>
         <do_if value="$removed gt 0">
           <set_value name="global.$dn_dc_list" exact="$clean_list"/>
-          <debug_text text="'[DN][INF][monitor] ' + $removed + ' DC(s) entfernt.'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] ' + $removed + ' DC(s) entfernt.'" filter="error"/></do_if>
         </do_if>
 
         <!-- Template-Refs und -Zuweisungen auf zerstörte Stationen prüfen -->
@@ -412,8 +454,8 @@
         </do_if>
 
         <do_if value="$tref_removed gt 0 or $tpair_removed gt 0">
-          <debug_text text="'[DN][INF][monitor] Templates aufgeräumt: ' + $tref_removed + ' Ref(s), '
-                            + $tpair_removed + ' Zuweisung(en).'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] Templates aufgeräumt: ' + $tref_removed + ' Ref(s), '
+                            + $tpair_removed + ' Zuweisung(en).'" filter="error"/></do_if>
           <signal_cue_instantly cue="DN_Save_State"/>
         </do_if>
 
@@ -444,7 +486,8 @@
     <cue name="DN_Sync_Force" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN][INF][sync] Sofort-Sync ausgeloest.'" filter="error"/>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sofort-Sync ausgeloest.'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_Sync"/>
       </actions>
     </cue>
@@ -466,14 +509,15 @@
     <cue name="DN_Do_Sync" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$ref_dc"  exact="global.$dn_ref_dc"/>
         <set_value name="$dc_list" exact="global.$dn_dc_list"/>
 
         <do_if value="not $ref_dc?">
-          <debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/></do_if>
         </do_if>
         <do_elseif value="$dc_list.count lt 1">
-          <debug_text text="'[DN][INF][sync] Keine DCs registriert – kein Sync.'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Keine DCs registriert – kein Sync.'" filter="error"/></do_if>
         </do_elseif>
         <do_else>
           <set_value name="$ref_nm" exact="'?'"/>
@@ -483,11 +527,11 @@
 
           <!-- Wenn Auto-Konfig im Loop aktiviert: vor dem Sync auf der Ref-DC ausführen -->
           <do_if value="global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0">
-            <debug_text text="'[DN][INF][sync] Auto-Konfig-im-Loop aktiv → Ref-DC neu konfigurieren'" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Auto-Konfig-im-Loop aktiv → Ref-DC neu konfigurieren'" filter="error"/></do_if>
             <signal_cue_instantly cue="DN_Auto_Configure" param="$ref_dc"/>
           </do_if>
 
-          <debug_text text="'[DN][INF][sync] Starte Lua-Sync von: ' + $ref_nm" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Starte Lua-Sync von: ' + $ref_nm" filter="error"/></do_if>
            <!-- ───────────────────────────────────────────────────────────────
                 Sync via Collector-Pattern: MD iteriert die DC-Liste selbst
                 (wie DN_Do_Collect erfolgreich tut) und sendet pro Ziel-DC ein
@@ -620,7 +664,7 @@
                  <set_value name="global.$dn_managed_prices.{$pwid}"
                             exact="table[$buy=$dc_buyp, $sell=$dc_sellp, $set_buy=$set_buy_b, $set_sell=$set_sell_b]"/>
                  <set_value name="$pr_set_count" exact="$pr_set_count + 1"/>
-                 <debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/>
+                 <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/></do_if>
                </do_if>
 
                <!-- ── Beste Verkaufs-DC dieser Ware bestimmen ──────────────────
@@ -644,11 +688,11 @@
                  <do_if value="$bsd_best != null">
                    <set_value name="$pwid" exact="$pw.id"/>
                    <set_value name="global.$dn_best_sell_dc.{$pwid}" exact="$bsd_best"/>
-                   <debug_text text="'[DN][INF][prices] Beste Verkaufs-DC fuer ' + $pw.id + ': ' + $bsd_best.name + ' (Dist ' + $bsd_bestd + ' zu NPC-Kaeufer ' + $p_maxbuy_npc.name + ' @ ' + $p_maxbuy + ')'" filter="error"/>
+                   <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] Beste Verkaufs-DC fuer ' + $pw.id + ': ' + $bsd_best.name + ' (Dist ' + $bsd_bestd + ' zu NPC-Kaeufer ' + $p_maxbuy_npc.name + ' @ ' + $p_maxbuy + ')'" filter="error"/></do_if>
                  </do_if>
                </do_if>
              </do_all>
-             <debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + $pr_set_count + ' Waren (' + $pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + $pr_margin + ')'" filter="error"/>
+             <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + $pr_set_count + ' Waren (' + $pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + $pr_margin + ')'" filter="error"/></do_if>
            </do_if>
            <!-- Festpreise + Flag fuer Lua bereitstellen -->
            <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
@@ -679,7 +723,7 @@
              <raise_lua_event name="'DN.Sync'" param="$myseq"/>
              <set_value name="$jobs_sent" exact="$jobs_sent + 1"/>
            </do_all>
-           <debug_text text="'[DN][INF][sync] DC-Sync: ' + $jobs_sent + ' Einzel-Events gesendet (von ' + $dc_list.count + ' DCs).'" filter="error"/>
+           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] DC-Sync: ' + $jobs_sent + ' Einzel-Events gesendet (von ' + $dc_list.count + ' DCs).'" filter="error"/></do_if>
          </do_else>
 
         <!-- ── TEMPLATE-SYNC ──────────────────────────────────────────────
@@ -705,7 +749,7 @@
             </do_all>
 
             <do_if value="$tjobs_sent gt 0">
-              <debug_text text="'[DN][INF][sync] Template-Sync: ' + $tref.name + ' → ' + $tjobs_sent + ' Einzel-Events gesendet.'" filter="error"/>
+              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Template-Sync: ' + $tref.name + ' → ' + $tjobs_sent + ' Einzel-Events gesendet.'" filter="error"/></do_if>
             </do_if>
           </do_all>
         </do_if>
@@ -724,10 +768,26 @@
              Propagation in die DC-Demand-Map.
         ══════════════════════════════════════════════════════════════════ -->
         <do_if value="global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0
-                      and global.$dn_dc_list? and global.$dn_dc_list.count gt 0">
+                      and global.$dn_dc_list? and global.$dn_dc_list.count gt 0
+                      and (not global.$dn_demand_inflight? or global.$dn_demand_inflight == false)">
 
-          <!-- Alte Lua-Ergebnisse löschen → sauberer Cycle, keine Stale-Refs -->
-          <set_value name="player.entity.$DN_DemandResults" exact="table[]"/>
+          <!-- Single-Flight: dieser Demand-Cycle läuft jetzt. Weitere
+               Sync-Aufrufe ueberspringen die Demand-Phase, bis DN_Do_Propagate
+               (oder der 0-Jobs-Zweig unten) das Flag wieder freigibt. So kann
+               kein paralleler Sync die seq->factory-Map mittendrin leeren. -->
+          <set_value name="global.$dn_demand_inflight" exact="true"/>
+
+          <!-- Alte Lua-Ergebnisse löschen → sauberer Cycle, keine Stale-Refs.
+               4 PARALLELE SKALAR-Listen (1..n) — Lua haengt pro (Fabrik,Ware)-
+               Bedarf eine Zeile an. (Verschachtelte Tabellen in einer Liste
+               sind MD-seitig nicht per String-Key lesbar -> flache Skalare.) -->
+          <set_value name="player.entity.$DN_DR_seq"   exact="[]"/>
+          <set_value name="player.entity.$DN_DR_facid" exact="[]"/>
+          <set_value name="player.entity.$DN_DR_ware"  exact="[]"/>
+          <set_value name="player.entity.$DN_DR_fe"    exact="[]"/>
+          <!-- seq->factory-Lookup ebenfalls fuer diesen Cycle frisch (parallele Listen). -->
+          <set_value name="global.$dn_demand_fac_list" exact="[]"/>
+          <set_value name="global.$dn_demand_seq_list" exact="[]"/>
           <do_if value="not player.entity.$DN_DemandJobs?">
             <set_value name="player.entity.$DN_DemandJobs" exact="table[]"/>
           </do_if>
@@ -807,7 +867,7 @@
             </do_all>
             <do_if value="not $f_in_reach">
               <set_value name="$dem_skip_reach" exact="$dem_skip_reach + 1"/>
-              <debug_text text="'[DN][INF][demand]   skip (out of reach): ' + $f.name + ' min_dist=' + $f_min_dist + ' jumps (naechste DC: ' + $f_min_dc_nm + ')'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][demand]   skip (out of reach): ' + $f.name + ' min_dist=' + $f_min_dist + ' jumps (naechste DC: ' + $f_min_dc_nm + ')'" filter="error"/></do_if>
               <continue/>
             </do_if>
 
@@ -826,12 +886,19 @@
             <set_value name="player.entity.$DN_DemandJobs.{$dseq}"
                        exact="table[$factory=$f, $wares=$f_wares,
                                     $buffer_sec=global.$dn_full_buffer_sec]"/>
+            <!-- Fabrik-Ref MD-seitig festhalten; Lua gibt nur die seq zurueck
+                 (Component-Refs ueberleben Lua->MD nicht). Zwei PARALLELE Listen:
+                 Fabrik-Component + String-seq an gleicher Position. MD kann
+                 String-Keys NICHT per Konkatenation setzen, aber append_to_list
+                 funktioniert fuer beide Typen. Zuordnung in Propagate per Scan. -->
+            <append_to_list name="global.$dn_demand_fac_list" exact="$f"/>
+            <append_to_list name="global.$dn_demand_seq_list" exact="'f' + $dseq"/>
             <raise_lua_event name="'DN.CalcDemand'" param="$dseq"/>
             <set_value name="$dem_jobs_sent" exact="$dem_jobs_sent + 1"/>
-            <debug_text text="'[DN][INF][demand]   queue Fabrik: ' + $f.name + ' (sector=' + (if $f.sector? then $f.sector.name else '?') + ', ' + $has_resources + ' Inputs, naechste DC: ' + $f_min_dc_nm + ' @ ' + $f_min_dist + ' jumps, seq=' + $dseq + ')'" filter="error"/>
+            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][demand]   queue Fabrik: ' + $f.name + ' (sector=' + (if $f.sector? then $f.sector.name else '?') + ', ' + $has_resources + ' Inputs, naechste DC: ' + $f_min_dc_nm + ' @ ' + $f_min_dist + ' jumps, seq=' + $dseq + ')'" filter="error"/></do_if>
           </do_all>
 
-          <debug_text text="'[DN][INF][demand] gesendet: ' + $dem_jobs_sent + ' Jobs  | skip: ' + $dem_skip_dc + ' DCs, ' + $dem_skip_noinp + ' ohne Inputs, ' + $dem_skip_reach + ' ausser Reichweite  (gesamt: ' + $dem_player_st.count + ')'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] gesendet: ' + $dem_jobs_sent + ' Jobs  | skip: ' + $dem_skip_dc + ' DCs, ' + $dem_skip_noinp + ' ohne Inputs, ' + $dem_skip_reach + ' ausser Reichweite  (gesamt: ' + $dem_player_st.count + ')'" filter="error"/></do_if>
 
           <!-- Verzögerter Propagate-Trigger: Lua braucht Zeit die Events zu verarbeiten -->
           <do_if value="$dem_jobs_sent gt 0">
@@ -841,6 +908,8 @@
             <!-- Keine Fabriken mit Bedarf → Map sofort leeren, damit alte Boosts nicht wirken -->
             <set_value name="global.$dn_dc_demand"             exact="table[]"/>
             <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
+            <!-- Kein Propagate → Flag hier freigeben, sonst bleibt es haengen. -->
+            <set_value name="global.$dn_demand_inflight"       exact="false"/>
           </do_else>
         </do_if>
        </actions>
@@ -880,28 +949,79 @@
     <cue name="DN_Do_Propagate" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <!-- Factory-Demand-Map aus Lua-Ergebnissen aufbauen -->
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <!-- Factory-Demand-Map aus Lua-Ergebnissen aufbauen.
+             Lua liefert 4 PARALLELE SKALAR-Listen (1 Zeile = 1 (Fabrik,Ware)-
+             Bedarf): $DN_DR_seq / $DN_DR_facid / $DN_DR_ware / $DN_DR_fe.
+             Wir gruppieren die Zeilen seq-weise zu
+             $dn_factory_demand[factory][ware] = fill_equiv. -->
         <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
-        <set_value name="$prop_factories" exact="0"/>
+        <!-- Parallele Component-LISTE der Fabriken-mit-Bedarf. NOETIG fuer die
+             Iteration unten: $dn_factory_demand ist Component-keyed, aber
+             keys.list einer Component-keyed Table liefert STRINGS, keine Refs
+             (§22c). Die Table bleibt Component-keyed (Collect liest sie per
+             .{$station}-Lookup), iteriert wird aber ueber diese Ref-Liste. -->
+        <set_value name="$prop_fac_refs" exact="[]"/>
         <set_value name="$prop_wares_total" exact="0"/>
-        <do_if value="player.entity.$DN_DemandResults?">
-          <set_value name="$dr_keys" exact="player.entity.$DN_DemandResults.keys.list"/>
-          <do_all exact="$dr_keys.count" counter="$dri">
-            <set_value name="$dkey" exact="$dr_keys.{$dri}"/>
-            <set_value name="$dres" exact="player.entity.$DN_DemandResults.{$dkey}"/>
-            <do_if value="not $dres? or not $dres.$factory?"><continue/></do_if>
-            <set_value name="$df" exact="$dres.$factory"/>
-            <do_if value="not $df.exists"><continue/></do_if>
-            <do_if value="not $dres.$wares?"><continue/></do_if>
-            <set_value name="$dwk" exact="$dres.$wares.keys.list"/>
-            <do_if value="$dwk.count == 0"><continue/></do_if>
-
-            <set_value name="player.entity.$dn_factory_demand.{$df}" exact="$dres.$wares"/>
-            <set_value name="$prop_factories" exact="$prop_factories + 1"/>
-            <set_value name="$prop_wares_total" exact="$prop_wares_total + $dwk.count"/>
-            <debug_text text="'[DN][INF][demand]   factory_demand: ' + $df.name + ' -> ' + $dwk.count + ' Ware(n) mit Bedarf'" filter="error"/>
+        <set_value name="$dr_count" exact="0"/>
+        <do_if value="player.entity.$DN_DR_seq?">
+          <set_value name="$dr_count" exact="player.entity.$DN_DR_seq.count"/>
+        </do_if>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] Propagate: ' + $dr_count + ' Lua-Bedarfszeile(n) empfangen'" filter="error"/></do_if>
+        <!-- Skip-Diagnose-Zaehler: zeigt, an welcher Stelle Zeilen verworfen werden.
+             nokey = seq-Key nicht in der Map (parallele Sync hat sie geleert);
+             dead  = Map-Eintrag vorhanden, aber Fabrik-Ref existiert nicht mehr. -->
+        <set_value name="$sk_noseq" exact="0"/>
+        <set_value name="$sk_nokey" exact="0"/>
+        <set_value name="$sk_dead"  exact="0"/>
+        <set_value name="$dfac_keys" exact="0"/>
+        <do_if value="global.$dn_demand_seq_list?">
+          <set_value name="$dfac_keys" exact="global.$dn_demand_seq_list.count"/>
+        </do_if>
+        <do_if value="$dr_count gt 0">
+          <do_all exact="$dr_count" counter="$dri">
+            <do_if value="not player.entity.$DN_DR_seq.{$dri}?"><set_value name="$sk_noseq" exact="$sk_noseq + 1"/><continue/></do_if>
+            <set_value name="$d_seq"  exact="player.entity.$DN_DR_seq.{$dri}"/>
+            <set_value name="$d_ware" exact="player.entity.$DN_DR_ware.{$dri}"/>
+            <set_value name="$d_fe"   exact="player.entity.$DN_DR_fe.{$dri}"/>
+            <!-- Fabrik via Linear-Scan ueber die parallele seq-Liste (String-
+                 Vergleich). Lua liefert $d_seq als String 'f'+seq, MD haengt in
+                 $dn_demand_seq_list denselben String an gleicher Position wie die
+                 Fabrik in $dn_demand_fac_list. Kein String-keyed Tabellen-Set
+                 noetig (das scheitert MD-seitig). -->
+            <set_value name="$d_idx" exact="0"/>
+            <do_all exact="global.$dn_demand_seq_list.count" counter="$dsi">
+              <do_if value="$d_idx == 0 and global.$dn_demand_seq_list.{$dsi} == $d_seq">
+                <set_value name="$d_idx" exact="$dsi"/>
+              </do_if>
+            </do_all>
+            <do_if value="$d_idx == 0">
+              <set_value name="$sk_nokey" exact="$sk_nokey + 1"/>
+              <do_if value="$dnl ge 3 and $sk_nokey le 3"><debug_text text="'[DN][INF][demand]   DIAG nokey: d_seq=' + $d_seq + ' (seq-Liste=' + $dfac_keys + ', fac-Liste=' + global.$dn_demand_fac_list.count + ')'" filter="error"/></do_if>
+              <continue/>
+            </do_if>
+            <set_value name="$df" exact="global.$dn_demand_fac_list.{$d_idx}"/>
+            <do_if value="not $df.exists"><set_value name="$sk_dead" exact="$sk_dead + 1"/><continue/></do_if>
+            <!-- Ware-Bedarf in die Fabrik-Untertabelle eintragen -->
+            <do_if value="not player.entity.$dn_factory_demand.{$df}?">
+              <set_value name="player.entity.$dn_factory_demand.{$df}" exact="table[]"/>
+              <!-- Erstkontakt dieser Fabrik → einmalig in die Ref-Liste (dedupe). -->
+              <append_to_list name="$prop_fac_refs" exact="$df"/>
+            </do_if>
+            <!-- $d_ware ist ein STRING aus Lua ("ore"). MD kann eine Tabelle
+                 NICHT unter einem dynamischen String-Key SETZEN
+                 ("Failed to set table[].ore ..."), wohl aber unter einem
+                 Ware-REFERENCE-Key (§22b: ware.{$id} loest String->Ware-Ref auf;
+                 §22c: ware-ref-Key und String-Key treffen denselben Slot, daher
+                 liest Collect per $w-Ware-Ref korrekt). -->
+            <set_value name="$d_ware_ref" exact="ware.{$d_ware}"/>
+            <do_if value="not $d_ware_ref?"><continue/></do_if>
+            <set_value name="player.entity.$dn_factory_demand.{$df}.{$d_ware_ref}" exact="$d_fe"/>
+            <set_value name="$prop_wares_total" exact="$prop_wares_total + 1"/>
           </do_all>
         </do_if>
+        <set_value name="$prop_factories" exact="$prop_fac_refs.count"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] Propagate-Skip: ohne seq=' + $sk_noseq + ', Key-fehlt=' + $sk_nokey + ', Ref-tot=' + $sk_dead + ' (Map-Keys=' + $dfac_keys + ')'"  filter="error"/></do_if>
 
         <!-- DC-Demand-Map zurücksetzen -->
         <set_value name="global.$dn_dc_demand" exact="table[]"/>
@@ -917,9 +1037,10 @@
             <append_to_list name="$decay_pow" exact="$dp_cur"/>
           </do_all>
 
-          <set_value name="$fd_keys" exact="player.entity.$dn_factory_demand.keys.list"/>
-          <do_all exact="$fd_keys.count" counter="$pfi">
-            <set_value name="$pf" exact="$fd_keys.{$pfi}"/>
+          <!-- Iteration ueber die Component-Ref-LISTE (NICHT keys.list, das
+               liefert Strings bei Component-keyed Tables — §22c). -->
+          <do_all exact="$prop_fac_refs.count" counter="$pfi">
+            <set_value name="$pf" exact="$prop_fac_refs.{$pfi}"/>
             <do_if value="not $pf.exists"><continue/></do_if>
             <set_value name="$pfwm" exact="player.entity.$dn_factory_demand.{$pf}"/>
             <do_if value="not $pfwm?"><continue/></do_if>
@@ -950,6 +1071,10 @@
               </do_if>
 
               <!-- Wares dieser Fabrik propagieren: max-urgency je (dc,ware) -->
+              <!-- keys.list einer WARE-ref-keyed Tabelle liefert hier WARE-REFS
+                   (nicht Strings — anders als bei Station-Component-Keys, §22c).
+                   $pw ist also bereits ein Ware-Ref und direkt als Key nutzbar;
+                   ein zusaetzliches ware.{$pw} wuerde doppelt aufloesen und scheitern. -->
               <set_value name="$pwk" exact="$pfwm.keys.list"/>
               <do_all exact="$pwk.count" counter="$pwj">
                 <set_value name="$pw" exact="$pwk.{$pwj}"/>
@@ -962,7 +1087,7 @@
                 </do_if>
                 <do_if value="$purg gt $existing">
                   <set_value name="global.$dn_dc_demand.{$pdc}.{$pw}" exact="$purg"/>
-                  <debug_text text="'[DN][INF][demand]   set ' + $pdc.name + '.' + $pw + ' = ' + $purg + ' (from ' + $pf.name + ' urg=' + (1.0f - $pfu) + ' x decay^' + $pd + '=' + $pdecay + ')'" filter="error"/>
+                  <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][demand]   set ' + $pdc.name + '.' + $pw + ' = ' + $purg + ' (from ' + $pf.name + ' urg=' + (1.0f - $pfu) + ' x decay^' + $pd + '=' + $pdecay + ')'" filter="error"/></do_if>
                 </do_if>
               </do_all>
             </do_all>
@@ -988,10 +1113,14 @@
               </do_if>
             </do_all>
           </do_if>
-          <debug_text text="'[DN][INF][demand]   DC ' + $sumdc.name + ': ' + $sum_ware_cnt + ' Bedarf-Ware(n), Peak ' + $sum_peak_w + '=' + $sum_peak" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand]   DC ' + $sumdc.name + ': ' + $sum_ware_cnt + ' Bedarf-Ware(n), Peak ' + $sum_peak_w + '=' + $sum_peak" filter="error"/></do_if>
         </do_all>
 
-        <debug_text text="'[DN][INF][demand] Propagate fertig: ' + $prop_factories + ' Fabriken, ' + $prop_wares_total + ' Ware-Bedarfe -> DC-Demand-Map'" filter="error"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] Propagate fertig: ' + $prop_factories + ' Fabriken, ' + $prop_wares_total + ' Ware-Bedarfe -> DC-Demand-Map'" filter="error"/></do_if>
+
+        <!-- Demand-Cycle abgeschlossen → Single-Flight-Flag freigeben, damit der
+             naechste Sync wieder eine frische Demand-Phase fahren darf. -->
+        <set_value name="global.$dn_demand_inflight" exact="false"/>
       </actions>
     </cue>
 
@@ -1001,9 +1130,10 @@
         <event_ui_triggered screen="'DN'" control="'SyncComplete'"/>
       </conditions>
       <actions>
-        <debug_text
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text
           text="'[DN][INF][sync] Lua-Sync fertig: ' + event.param"
-          filter="error"/>
+          filter="error"/></do_if>
         <!-- Request-Daten aufräumen -->
         <remove_value name="player.entity.$DN_SyncRequest"/>
       </actions>
@@ -1027,6 +1157,7 @@
         <event_ui_triggered screen="'DN'" control="'NetTradeUpdate'"/>
       </conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="player.entity.$DN_NT_UpdateRequest?">
           <set_value name="$req" exact="player.entity.$DN_NT_UpdateRequest"/>
           <remove_value name="player.entity.$DN_NT_UpdateRequest"/>
@@ -1063,24 +1194,24 @@
               </do_elseif>
               <do_else>
                 <set_value name="$applied" exact="false"/>
-                <debug_text text="'[DN][WRN][nt] Unbekannte Update-Kind: ' + $kind" filter="error"/>
+                <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][nt] Unbekannte Update-Kind: ' + $kind" filter="error"/></do_if>
               </do_else>
 
               <do_if value="$applied">
                 <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
-                <debug_text text="'[DN][INF][nt] Lua-Update angewendet: ' + $ware_id + '.' + $kind + ' = ' + $val" filter="error"/>
+                <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nt] Lua-Update angewendet: ' + $ware_id + '.' + $kind + ' = ' + $val" filter="error"/></do_if>
               </do_if>
             </do_if>
             <do_else>
-              <debug_text text="'[DN][WRN][nt] Ware nicht aufloesbar: ' + $ware_id" filter="error"/>
+              <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][nt] Ware nicht aufloesbar: ' + $ware_id" filter="error"/></do_if>
             </do_else>
           </do_if>
           <do_else>
-            <debug_text text="'[DN][WRN][nt] Update-Request unvollstaendig'" filter="error"/>
+            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][nt] Update-Request unvollstaendig'" filter="error"/></do_if>
           </do_else>
         </do_if>
         <do_else>
-          <debug_text text="'[DN][WRN][nt] UI-Event aber keine Request-Daten'" filter="error"/>
+          <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][nt] UI-Event aber keine Request-Daten'" filter="error"/></do_if>
         </do_else>
       </actions>
     </cue>
@@ -1092,6 +1223,7 @@
     <cue name="DN_Add_DC" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <do_if value="$station.isclass.station and $station.isplayerowned">
           <do_if value="$station.manager?">
@@ -1121,9 +1253,9 @@
                warten muss. Außerdem deckt der Sync via SetContainerNPCTrade nochmal die
                Trade-Policy ab, falls der direkte SetTradePolicy-Call gescheitert ist. -->
           <signal_cue_instantly cue="DN_Sync_Force"/>
-          <debug_text
+          <do_if value="$dnl ge 2"><debug_text
             text="'[DN][INF][core] DC hinzugefuegt: ' + $station.name + '  Gesamt: ' + global.$dn_dc_list.count"
-            filter="error"/>
+            filter="error"/></do_if>
         </do_if>
       </actions>
     </cue>
@@ -1131,6 +1263,7 @@
     <cue name="DN_Remove_DC" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <do_if value="$station.manager?">
           <set_value name="$station.manager.$dn_is_dc"          exact="null"/>
@@ -1139,7 +1272,7 @@
         </do_if>
         <do_if value="global.$dn_ref_dc == $station">
           <set_value name="global.$dn_ref_dc" exact="null"/>
-          <debug_text text="'[DN][ERR][core] Ref-DC entfernt!'" filter="error"/>
+          <do_if value="$dnl ge 1"><debug_text text="'[DN][ERR][core] Ref-DC entfernt!'" filter="error"/></do_if>
         </do_if>
         <set_value name="$new_list" exact="[]"/>
         <do_all exact="global.$dn_dc_list.count" counter="$i">
@@ -1148,9 +1281,9 @@
           </do_if>
         </do_all>
         <set_value name="global.$dn_dc_list" exact="$new_list"/>
-        <debug_text
+        <do_if value="$dnl ge 2"><debug_text
           text="'[DN][INF][core] DC entfernt: ' + $station.name + '  Verbleibend: ' + global.$dn_dc_list.count"
-          filter="error"/>
+          filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Save_State"/>
       </actions>
     </cue>
@@ -1158,6 +1291,7 @@
     <cue name="DN_Set_Ref_DC" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc.exists">
           <do_if value="global.$dn_ref_dc.manager?">
@@ -1169,7 +1303,7 @@
         <do_if value="$station.manager?">
           <set_value name="$station.manager.$dn_is_ref" exact="true"/>
         </do_if>
-        <debug_text text="'[DN][INF][core] Ref-DC: ' + $station.name" filter="error"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Ref-DC: ' + $station.name" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Sync_Force"/>
         <signal_cue_instantly cue="DN_Save_State"/>
       </actions>
@@ -1178,6 +1312,7 @@
     <cue name="DN_Toggle_High_Threshold" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <!-- Prüfe Live-State im Manager UND in player.entity -->
         <set_value name="$is_prio_now" exact="false"/>
@@ -1207,7 +1342,7 @@
             </do_all>
             <set_value name="player.entity.$dn_saved_prio_dcs" exact="$new_prio_list"/>
           </do_if>
-          <debug_text text="'[DN][INF][core] Prio-DC/Werft OFF: ' + $station.name" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Prio-DC/Werft OFF: ' + $station.name" filter="error"/></do_if>
         </do_if>
         <do_else>
           <!-- Prio-Status aktivieren: in Manager-Blackboard UND player.entity-Liste -->
@@ -1220,7 +1355,7 @@
             <set_value name="player.entity.$dn_saved_prio_dcs" exact="[]"/>
           </do_if>
           <append_to_list name="player.entity.$dn_saved_prio_dcs" exact="$station"/>
-          <debug_text text="'[DN][INF][core] Prio-DC/Werft ON: ' + $station.name" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Prio-DC/Werft ON: ' + $station.name" filter="error"/></do_if>
         </do_else>
         <signal_cue_instantly cue="DN_Save_State"/>
       </actions>
@@ -1229,6 +1364,7 @@
     <cue name="DN_Set_Ship_Role" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$ship" exact="event.param.$ship"/>
         <set_value name="$role" exact="event.param.$role"/>
         <do_if value="$ship.isclass.ship">
@@ -1240,9 +1376,9 @@
           <do_if value="$ship.pilot?">
             <set_value name="$ship.pilot.$dn_role" exact="$role"/>
           </do_if>
-          <debug_text
+          <do_if value="$dnl ge 2"><debug_text
             text="'[DN][INF][core] Schiff-Rolle: ' + $ship.idcode + ' -> ' + $role"
-            filter="error"/>
+            filter="error"/></do_if>
 
           <!-- ── Farbiges Rollen-Tag im Schiffsnamen ──
                DN-C (blau)  = Collector/Distributor (transport)
@@ -1272,9 +1408,9 @@
             <cancel_all_orders object="$ship"/>
             <do_if value="$ship.$dn_busy?"><remove_value name="$ship.$dn_busy"/></do_if>
             <create_order object="$ship" id="'dn_collect'" default="true"/>
-            <debug_text
+            <do_if value="$dnl ge 2"><debug_text
               text="'[DN][INF][core] Park-Order gesetzt für: ' + $ship.idcode + ' (Rolle: ' + $role + ')'"
-              filter="error"/>
+              filter="error"/></do_if>
           </do_if>
           <!-- Bei 'remove': aktuelle dn_collect Order entfernen -->
           <do_if value="$role == 'remove'">
@@ -1289,6 +1425,7 @@
     <cue name="DN_Remove_Ship_Role" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$ship" exact="event.param"/>
         <do_if value="$ship.isclass.ship and global.$dn_ship_roles?">
           <set_value name="global.$dn_ship_roles.{$ship}" exact="null"/>
@@ -1311,7 +1448,7 @@
           <do_if value="$ship.knownname != $dn_basename">
             <set_object_name object="$ship" name="$dn_basename"/>
           </do_if>
-          <debug_text text="'[DN][INF][core] Schiff-Rolle entfernt: ' + $ship.idcode" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Schiff-Rolle entfernt: ' + $ship.idcode" filter="error"/></do_if>
         </do_if>
       </actions>
     </cue>
@@ -1327,6 +1464,7 @@
     <cue name="DN_Retag_Ships_Force" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$rt_total"   exact="0"/>
         <set_value name="$rt_changed" exact="0"/>
         <find_ship name="$rt_ships" space="player.galaxy" multiple="true"/>
@@ -1360,7 +1498,7 @@
             <set_value name="$rt_changed" exact="$rt_changed + 1"/>
           </do_if>
         </do_all>
-        <debug_text text="'[DN][INF][core] Re-Tag: ' + $rt_changed + ' von ' + $rt_total + ' DN-Schiffen umbenannt (Rest hatte Tag bereits)'" filter="error"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Re-Tag: ' + $rt_changed + ' von ' + $rt_total + ' DN-Schiffen umbenannt (Rest hatte Tag bereits)'" filter="error"/></do_if>
       </actions>
     </cue>
 
@@ -1378,6 +1516,7 @@
     <cue name="DN_Mark_Template_Ref" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <do_if value="$station? and $station.exists and $station.isplayerowned and $station.isclass.station">
           <!-- Nicht-DC-Stationen können Template-Refs werden -->
@@ -1388,7 +1527,7 @@
             </do_if>
           </do_all>
           <do_if value="$is_dc">
-            <debug_text text="'[DN][WRN][core] ' + $station.name + ' ist bereits DC, Template-Ref übersprungen.'" filter="error"/>
+            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][core] ' + $station.name + ' ist bereits DC, Template-Ref übersprungen.'" filter="error"/></do_if>
           </do_if>
           <do_else>
             <!-- Duplikate vermeiden -->
@@ -1400,7 +1539,7 @@
             </do_all>
             <do_if value="not $already">
               <append_to_list name="global.$dn_template_refs" exact="$station"/>
-              <debug_text text="'[DN][INF][core] Template-Ref hinzugefügt: ' + $station.name" filter="error"/>
+              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Ref hinzugefügt: ' + $station.name" filter="error"/></do_if>
               <signal_cue_instantly cue="DN_Save_State"/>
             </do_if>
           </do_else>
@@ -1411,6 +1550,7 @@
     <cue name="DN_Unmark_Template_Ref" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <!-- Aus Template-Ref-Liste entfernen -->
         <set_value name="$new_refs" exact="[]"/>
@@ -1429,7 +1569,7 @@
             <do_if value="global.$dn_template_assignments.{$pair.$m}?">
               <remove_value name="global.$dn_template_assignments.{$pair.$m}"/>
             </do_if>
-            <debug_text text="'[DN][INF][core]   Zuweisung entfernt (Ref weg): ' + $pair.$m.name" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core]   Zuweisung entfernt (Ref weg): ' + $pair.$m.name" filter="error"/></do_if>
           </do_if>
           <do_else>
             <append_to_list name="$new_pairs" exact="$pair"/>
@@ -1437,7 +1577,7 @@
         </do_all>
         <set_value name="global.$dn_template_pair_list" exact="$new_pairs"/>
 
-        <debug_text text="'[DN][INF][core] Template-Ref entfernt: ' + $station.name + '  Verbleibend: ' + global.$dn_template_refs.count" filter="error"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Ref entfernt: ' + $station.name + '  Verbleibend: ' + global.$dn_template_refs.count" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Save_State"/>
       </actions>
     </cue>
@@ -1445,6 +1585,7 @@
     <cue name="DN_Assign_To_Template" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <!-- event.param = table[$station=<Member>, $ref=<Template-Ref>] -->
         <set_value name="$member" exact="event.param.$station"/>
         <set_value name="$ref"    exact="event.param.$ref"/>
@@ -1458,7 +1599,7 @@
             </do_if>
           </do_all>
           <do_if value="$is_dc">
-            <debug_text text="'[DN][WRN][core] ' + $member.name + ' ist DC, kann nicht Template-Mitglied werden.'" filter="error"/>
+            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][core] ' + $member.name + ' ist DC, kann nicht Template-Mitglied werden.'" filter="error"/></do_if>
           </do_if>
           <do_else>
             <!-- Falls Member schon einer anderen Ref zugewiesen ist: alte Pair-Eintragung entfernen -->
@@ -1471,7 +1612,7 @@
             <append_to_list name="$cleaned_pairs" exact="table[$m=$member, $r=$ref]"/>
             <set_value name="global.$dn_template_pair_list" exact="$cleaned_pairs"/>
             <set_value name="global.$dn_template_assignments.{$member}" exact="$ref"/>
-            <debug_text text="'[DN][INF][core] Template-Zuweisung: ' + $member.name + ' → ' + $ref.name" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Zuweisung: ' + $member.name + ' → ' + $ref.name" filter="error"/></do_if>
             <signal_cue_instantly cue="DN_Save_State"/>
           </do_else>
         </do_if>
@@ -1481,6 +1622,7 @@
     <cue name="DN_Unassign_From_Template" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$member" exact="event.param"/>
         <do_if value="global.$dn_template_assignments.{$member}?">
           <remove_value name="global.$dn_template_assignments.{$member}"/>
@@ -1492,7 +1634,7 @@
             </do_if>
           </do_all>
           <set_value name="global.$dn_template_pair_list" exact="$ua_pairs"/>
-          <debug_text text="'[DN][INF][core] Template-Zuweisung entfernt: ' + $member.name" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Zuweisung entfernt: ' + $member.name" filter="error"/></do_if>
           <signal_cue_instantly cue="DN_Save_State"/>
         </do_if>
       </actions>
@@ -1501,28 +1643,29 @@
     <cue name="DN_Debug_Dump" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN]=== DEBUG DUMP ==='" filter="error"/>
-        <debug_text text="'[DN] DCs: ' + global.$dn_dc_list.count" filter="error"/>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 1"><debug_text text="'[DN]=== DEBUG DUMP ==='" filter="error"/></do_if>
+        <do_if value="$dnl ge 1"><debug_text text="'[DN] DCs: ' + global.$dn_dc_list.count" filter="error"/></do_if>
         <set_value name="$dump_ref" exact="'NICHT GESETZT'"/>
         <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc.exists">
           <set_value name="$dump_ref" exact="global.$dn_ref_dc.name"/>
         </do_if>
-        <debug_text text="'[DN] Ref-DC: ' + $dump_ref" filter="error"/>
+        <do_if value="$dnl ge 1"><debug_text text="'[DN] Ref-DC: ' + $dump_ref" filter="error"/></do_if>
         <do_all exact="global.$dn_dc_list.count" counter="$i">
           <set_value name="$dc" exact="global.$dn_dc_list.{$i}"/>
           <set_value name="$dmgr" exact="0"/>
           <do_if value="@$dc.tradenpc.skill.management">
             <set_value name="$dmgr" exact="$dc.tradenpc.skill.management"/>
           </do_if>
-          <debug_text
+          <do_if value="$dnl ge 1"><debug_text
             text="'[DN]   DC[' + $i + '] ' + $dc.name
                   + (if $dc == global.$dn_ref_dc then ' [REF]' else '')
                   + '  Manager-Skill: ' + $dmgr + '/15'"
-            filter="error"/>
+            filter="error"/></do_if>
         </do_all>
         <!-- Template-Übersicht -->
-        <debug_text text="'[DN] Template-Refs: ' + global.$dn_template_refs.count
-                          + ', Zuweisungen: ' + global.$dn_template_pair_list.count" filter="error"/>
+        <do_if value="$dnl ge 1"><debug_text text="'[DN] Template-Refs: ' + global.$dn_template_refs.count
+                          + ', Zuweisungen: ' + global.$dn_template_pair_list.count" filter="error"/></do_if>
         <do_all exact="global.$dn_template_refs.count" counter="$dtri">
           <set_value name="$dtref" exact="global.$dn_template_refs.{$dtri}"/>
           <set_value name="$dmem_count" exact="0"/>
@@ -1531,10 +1674,10 @@
               <set_value name="$dmem_count" exact="$dmem_count + 1"/>
             </do_if>
           </do_all>
-          <debug_text text="'[DN]   Template[' + $dtri + '] ' + $dtref.name
-                            + ' → ' + $dmem_count + ' Mitglied(er)'" filter="error"/>
+          <do_if value="$dnl ge 1"><debug_text text="'[DN]   Template[' + $dtri + '] ' + $dtref.name
+                            + ' → ' + $dmem_count + ' Mitglied(er)'" filter="error"/></do_if>
         </do_all>
-        <debug_text text="'[DN]================='" filter="error"/>
+        <do_if value="$dnl ge 1"><debug_text text="'[DN]================='" filter="error"/></do_if>
       </actions>
     </cue>
 
@@ -1588,7 +1731,8 @@
     <cue name="DN_Collector_Force" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN][INF][collect] Frachter-Loop manuell ausgeloest.'" filter="error"/>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] Frachter-Loop manuell ausgeloest.'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_Collect"/>
       </actions>
     </cue>
@@ -1632,17 +1776,138 @@
     <cue name="DN_Sell_Force" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN][INF][sell] Sell-Loop manuell ausgeloest.'" filter="error"/>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] Sell-Loop manuell ausgeloest.'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_Sell"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════════════════════════════════════════════════════
+         NETTRADE NPC-REGEL-LOOP (Option 1) – eigener Loop (Default 60s)
+         ══════════════════════════════════════════════════════════
+         Schaltet pro Network-Trade-Ware und DC die Per-Ware-Handelsregel
+         zwischen "Keine Beschränkung" (NPCs dürfen handeln) und "Tausch
+         nicht mit anderen" (nur eigene Frachter). Entscheidung in Lua,
+         anhand lokalem Bestand vs. Schwellwert (+ Buffer nur beim Verkauf).
+
+         Einmal-Orders sind NICHT Teil dieses Loops (nur eigene Surplus-
+         Trader, Phase 0 in DN_Do_Sell).
+
+         Architektur (wie Sync): MD berechnet pro Ware die Netzwerk-Totals
+         und legt eine Config-Tabelle (ware-id-string → Schwellwerte) im
+         Blackboard ab; pro DC ein DN.TradeRules-Event mit atomarem DC-Ref.
+         Lua liest lokalen Bestand + geplante Reservierungen (FFI) und
+         entscheidet (Stufe 2a: nur Log; Stufe 2b: Regel-Schaltung).
+    ══════════════════════════════════════════════════════════════ -->
+    <cue name="DN_TradeRule_Loop">
+      <delay min="global.$dn_traderule_interval_s * 1s" max="global.$dn_traderule_interval_s * 1s"/>
+      <actions>
+        <signal_cue_instantly cue="DN_Do_TradeRules"/>
+        <reset_cue cue="DN_TradeRule_Loop"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_TradeRule_Force" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][traderule] Loop manuell ausgeloest.'" filter="error"/></do_if>
+        <signal_cue_instantly cue="DN_Do_TradeRules"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_Do_TradeRules" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <set_value name="$dc_list" exact="global.$dn_dc_list"/>
+
+        <do_if value="not global.$dn_network_trade? or not $dc_list? or $dc_list.count lt 1">
+          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][traderule] Skip: keine DCs oder keine NetTrade-Config.'" filter="error"/></do_if>
+        </do_if>
+        <do_else>
+          <!-- Buffer m³ aus S/M/L -->
+          <set_value name="$tr_bufsz" exact="if global.$dn_traderule_buffer_size? then global.$dn_traderule_buffer_size else 'M'"/>
+          <set_value name="$tr_buf_m3" exact="if $tr_bufsz == 'S' then 2000 else if $tr_bufsz == 'L' then 30000 else 10000"/>
+          <set_value name="$tr_min_fill" exact="if global.$dn_prio_min_pct? then global.$dn_prio_min_pct else 0.20f"/>
+
+          <!-- Config pro Schwellwert-Ware als PARALLELE SKALAR-Maps (ware-ref → Zahl).
+               WICHTIG: Eine Map ware→TABELLE (verschachtelt) ueberlebt die MD→Lua-Bridge
+               NICHT (die Sub-Tabellen kommen leer an). Skalare Werte in einer Map
+               ueberstehen den Round-Trip dagegen verlaesslich — exakt wie $f_wares im
+               Demand-Loop. Daher 3 getrennte Maps statt einer Tabelle-von-Tabellen. -->
+          <set_value name="player.entity.$DN_TR_SellPct" exact="table[]"/>
+          <set_value name="player.entity.$DN_TR_BuyPct"  exact="table[]"/>
+          <set_value name="player.entity.$DN_TR_NetFill" exact="table[]"/>
+          <set_value name="$tr_cfg_count" exact="0"/>
+          <set_value name="$tr_keys" exact="global.$dn_network_trade.keys.list"/>
+          <do_all exact="$tr_keys.count" counter="$tri">
+            <set_value name="$trw" exact="$tr_keys.{$tri}"/>
+            <set_value name="$trc" exact="global.$dn_network_trade.{$trw}"/>
+            <do_if value="not $trc?"><continue/></do_if>
+            <set_value name="$tr_sell_pct" exact="if $trc.$sell_pct? then $trc.$sell_pct else 0.0f"/>
+            <set_value name="$tr_buy_pct"  exact="if $trc.$buy_pct?  then $trc.$buy_pct  else 0.0f"/>
+            <!-- Nur Schwellwert-Waren; Einmal-Orders bleiben außen vor -->
+            <do_if value="$tr_sell_pct le 0 and $tr_buy_pct le 0"><continue/></do_if>
+
+            <!-- Netzwerk-Totals (Aggregat über alle DCs) -->
+            <set_value name="$tr_net_c" exact="0"/>
+            <set_value name="$tr_net_t" exact="0"/>
+            <do_all exact="$dc_list.count" counter="$trdi">
+              <set_value name="$trd" exact="$dc_list.{$trdi}"/>
+              <do_if value="not $trd.exists"><continue/></do_if>
+              <set_value name="$trdc" exact="@$trd.cargo.{$trw}.count"/>
+              <do_if value="not $trdc?"><set_value name="$trdc" exact="0"/></do_if>
+              <set_value name="$trdt" exact="@$trd.cargo.{$trw}.target"/>
+              <do_if value="not $trdt?"><set_value name="$trdt" exact="0"/></do_if>
+              <set_value name="$tr_net_c" exact="$tr_net_c + $trdc"/>
+              <set_value name="$tr_net_t" exact="$tr_net_t + $trdt"/>
+            </do_all>
+            <set_value name="$tr_net_fill" exact="if $tr_net_t gt 0 then $tr_net_c * 1.0f / $tr_net_t else 0.0f"/>
+
+            <set_value name="player.entity.$DN_TR_SellPct.{$trw}" exact="$tr_sell_pct"/>
+            <set_value name="player.entity.$DN_TR_BuyPct.{$trw}"  exact="$tr_buy_pct"/>
+            <set_value name="player.entity.$DN_TR_NetFill.{$trw}" exact="$tr_net_fill"/>
+            <set_value name="$tr_cfg_count" exact="$tr_cfg_count + 1"/>
+          </do_all>
+
+          <do_if value="$tr_cfg_count lt 1">
+            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][traderule] Keine Schwellwert-Waren konfiguriert → nichts zu tun.'" filter="error"/></do_if>
+          </do_if>
+          <do_else>
+            <set_value name="player.entity.$DN_TR_BufferM3" exact="$tr_buf_m3"/>
+            <set_value name="player.entity.$DN_TR_MinFill"  exact="$tr_min_fill"/>
+
+            <do_if value="not player.entity.$DN_TR_Jobs?">
+              <set_value name="player.entity.$DN_TR_Jobs" exact="table[]"/>
+            </do_if>
+            <do_if value="not global.$dn_tr_seq?">
+              <set_value name="global.$dn_tr_seq" exact="0"/>
+            </do_if>
+
+            <set_value name="$tr_jobs_sent" exact="0"/>
+            <do_all exact="$dc_list.count" counter="$trdi2">
+              <set_value name="$tr_tgt" exact="$dc_list.{$trdi2}"/>
+              <do_if value="not $tr_tgt.exists"><continue/></do_if>
+              <set_value name="global.$dn_tr_seq" exact="global.$dn_tr_seq + 1"/>
+              <set_value name="$tr_seq" exact="global.$dn_tr_seq"/>
+              <set_value name="player.entity.$DN_TR_Jobs.{$tr_seq}" exact="table[$tgt=$tr_tgt]"/>
+              <raise_lua_event name="'DN.TradeRules'" param="$tr_seq"/>
+              <set_value name="$tr_jobs_sent" exact="$tr_jobs_sent + 1"/>
+            </do_all>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][traderule] Loop: ' + $tr_cfg_count + ' Ware(n), ' + $tr_jobs_sent + ' DC-Events (Buffer ' + $tr_bufsz + '=' + $tr_buf_m3 + 'm3).'" filter="error"/></do_if>
+          </do_else>
+        </do_else>
       </actions>
     </cue>
 
     <cue name="DN_Do_Sell" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN][INF][sell] Loop Start. DCs:' + global.$dn_dc_list.count
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] Loop Start. DCs:' + global.$dn_dc_list.count
                           + ' RolesTable:' + (if global.$dn_ship_roles? then 'ja' else 'nein')"
-                    filter="error"/>
+                    filter="error"/></do_if>
 
         <!-- ════════════════════════════════════════════════════════════════
              ONCE-ORDER COMPLETION CHECK
@@ -1679,7 +1944,7 @@
               </do_elseif>
             </do_if>
             <set_value name="$once_rolled_back" exact="$once_rolled_back + 1"/>
-            <debug_text text="'[DN][INF][nettrade]   ROLLBACK (Schiff zerstoert): ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade]   ROLLBACK (Schiff zerstoert): ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/></do_if>
             <continue/>
           </do_if>
 
@@ -1702,16 +1967,16 @@
               </do_elseif>
             </do_if>
             <set_value name="$once_rolled_back" exact="$once_rolled_back + 1"/>
-            <debug_text text="'[DN][INF][nettrade]   ROLLBACK (Trade unvollstaendig, cargo=' + $occ + '): ' + $ocs.idcode + ' ' + $ock + ' ' + $ocw.id" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade]   ROLLBACK (Trade unvollstaendig, cargo=' + $occ + '): ' + $ocs.idcode + ' ' + $ock + ' ' + $ocw.id" filter="error"/></do_if>
           </do_if>
           <do_else>
             <set_value name="$once_completed" exact="$once_completed + 1"/>
-            <debug_text text="'[DN][INF][nettrade]   COMPLETE: ' + $ocs.idcode + ' ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade]   COMPLETE: ' + $ocs.idcode + ' ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/></do_if>
           </do_else>
           <remove_value name="$ocs.$dn_once_marker"/>
         </do_all>
         <do_if value="$once_rolled_back gt 0 or $once_completed gt 0">
-          <debug_text text="'[DN][INF][nettrade] Once-Check: ' + $once_completed + ' fertig, ' + $once_rolled_back + ' rollback'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade] Once-Check: ' + $once_completed + ' fertig, ' + $once_rolled_back + ' rollback'" filter="error"/></do_if>
           <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
         </do_if>
 
@@ -1847,7 +2112,7 @@
                 <set_value name="$nt_act_amount" exact="[($nt_buy_pct * $nt_net_cap - $nt_net_count), 0].max"/>
               </do_elseif>
 
-              <debug_text text="'[DN][INF][nettrade] Ware ' + $ntw.id + ': net=' + $nt_net_count + '/' + $nt_net_cap + ' (' + $nt_fill + '), sell_pct=' + $nt_sell_pct + ' buy_pct=' + $nt_buy_pct + ' once_s=' + $nt_sell_once + ' once_b=' + $nt_buy_once + ' -> action=' + $nt_action + ' amount=' + $nt_act_amount" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][nettrade] Ware ' + $ntw.id + ': net=' + $nt_net_count + '/' + $nt_net_cap + ' (' + $nt_fill + '), sell_pct=' + $nt_sell_pct + ' buy_pct=' + $nt_buy_pct + ' once_s=' + $nt_sell_once + ' once_b=' + $nt_buy_once + ' -> action=' + $nt_action + ' amount=' + $nt_act_amount" filter="error"/></do_if>
 
               <do_if value="$nt_action == 'none' or $nt_act_amount le 0"><continue/></do_if>
 
@@ -1906,7 +2171,7 @@
                     <set_value name="$ntb_floor" exact="[global.$dn_prio_min_pct, $nt_sell_pct].min"/>
                     <set_value name="$ntb_dc_fill" exact="$ntb_dc_cnt * 1.0f / $ntb_dc_tgt_s"/>
                     <do_if value="$ntb_dc_fill lt $ntb_floor">
-                      <debug_text text="'[DN][INF][nettrade]   SKIP DC ' + $ntbdc.name + ' fuer ' + $ntw.id + ': lokale Fuellung ' + $ntb_dc_fill + ' unter Floor ' + $ntb_floor + ' (min Min-Fuellung ' + global.$dn_prio_min_pct + ' / sell_pct ' + $nt_sell_pct + ')'" filter="error"/>
+                      <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][nettrade]   SKIP DC ' + $ntbdc.name + ' fuer ' + $ntw.id + ': lokale Fuellung ' + $ntb_dc_fill + ' unter Floor ' + $ntb_floor + ' (min Min-Fuellung ' + global.$dn_prio_min_pct + ' / sell_pct ' + $nt_sell_pct + ')'" filter="error"/></do_if>
                       <continue/>
                     </do_if>
                   </do_if>
@@ -1975,7 +2240,7 @@
               </do_all>
 
               <do_if value="$nt_best_dc == null">
-                <debug_text text="'[DN][INF][nettrade]   kein passendes Angebot fuer ' + $ntw.id + ' gefunden (' + $nt_action + ')'" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][nettrade]   kein passendes Angebot fuer ' + $ntw.id + ' gefunden (' + $nt_action + ')'" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -2020,7 +2285,7 @@
 
               <set_value name="$nt_amount" exact="[$nt_act_amount, $nt_dc_avail, $nt_npc_avail, $nt_ship_cap].min"/>
               <do_if value="$nt_amount le 0">
-                <debug_text text="'[DN][INF][nettrade]   skip ' + $ntw.id + ': amount=0 (act=' + $nt_act_amount + ' dc_av=' + $nt_dc_avail + ' npc_av=' + $nt_npc_avail + ' shipcap=' + $nt_ship_cap + ')'" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][nettrade]   skip ' + $ntw.id + ': amount=0 (act=' + $nt_act_amount + ' dc_av=' + $nt_dc_avail + ' npc_av=' + $nt_npc_avail + ' shipcap=' + $nt_ship_cap + ')'" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -2069,7 +2334,7 @@
                 <set_value name="player.entity.$dn_saved_network_trade" exact="global.$dn_network_trade"/>
               </do_elseif>
 
-              <debug_text text="'[DN][INF][nettrade] SCHEDULED ' + $nt_action + ' ' + $ntw.id + ' ×' + $nt_amount + ' | Ship: ' + $nt_best_ship.idcode + ' | DC: ' + $nt_best_dc.name + ' | NPC: ' + $nt_best_npc.name + ' @ ' + $nt_best_price + 'cr'" filter="error"/>
+              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade] SCHEDULED ' + $nt_action + ' ' + $ntw.id + ' ×' + $nt_amount + ' | Ship: ' + $nt_best_ship.idcode + ' | DC: ' + $nt_best_dc.name + ' | NPC: ' + $nt_best_npc.name + ' @ ' + $nt_best_price + 'cr'" filter="error"/></do_if>
             </do_all>
           </do_if>
 
@@ -2085,7 +2350,7 @@
             </do_if>
 
             <do_if value="$sell_ships.count == 0">
-              <debug_text text="'[DN][INF][sell] DC ' + $dc.name + ': keine idle Sell-Schiffe → skip'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell] DC ' + $dc.name + ': keine idle Sell-Schiffe → skip'" filter="error"/></do_if>
               <continue/>
             </do_if>
 
@@ -2118,10 +2383,10 @@
               </do_if>
             </do_all>
 
-            <debug_text text="'[DN][INF][sell] DC ' + $dc.name + ': '
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] DC ' + $dc.name + ': '
                               + $sell_ships.count + ' Sell-Schiffe, '
                               + $npc_in_range.count + ' NPCs in ' + $max_jumps + ' Sprüngen'"
-                        filter="error"/>
+                        filter="error"/></do_if>
 
             <!-- ── Pro idle Sell-Schiff ── -->
             <do_all exact="$sell_ships.count" counter="$sssi">
@@ -2162,7 +2427,7 @@
                     <set_value name="$nt_sell_pct" exact="global.$dn_network_trade.{$sware}.$sell_pct"/>
                   </do_if>
                   <do_if value="$nt_sell_pct le 0.0f">
-                    <debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ': nicht in NetTrade konfiguriert (sell_pct=0)'" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ': nicht in NetTrade konfiguriert (sell_pct=0)'" filter="error"/></do_if>
                     <continue/>
                   </do_if>
 
@@ -2181,7 +2446,7 @@
                   </do_all>
                   <set_value name="$nt_net_fill" exact="if $nt_net_t gt 0 then $nt_net_c * 1.0f / $nt_net_t else 0.0f"/>
                   <do_if value="$nt_net_fill lt $nt_sell_pct">
-                    <debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ': Aggregat ' + $nt_net_fill + ' unter Schwellwert ' + $nt_sell_pct + ' (' + $nt_net_c + '/' + $nt_net_t + ')'" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ': Aggregat ' + $nt_net_fill + ' unter Schwellwert ' + $nt_sell_pct + ' (' + $nt_net_c + '/' + $nt_net_t + ')'" filter="error"/></do_if>
                     <continue/>
                   </do_if>
 
@@ -2201,7 +2466,7 @@
                   <do_if value="not $loc_sell_t?"><set_value name="$loc_sell_t" exact="0"/></do_if>
                   <set_value name="$loc_sell_fill" exact="if $loc_sell_t gt 0 then $loc_sell_c * 1.0f / $loc_sell_t else 0.0f"/>
                   <do_if value="$loc_sell_t le 0 or $loc_sell_fill lt $loc_floor">
-                    <debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ' @ ' + $dc.name + ': lokale Fuellung ' + $loc_sell_fill + ' unter Floor ' + $loc_floor + ' (minMin-Fuellung/sell_pct)'" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ' @ ' + $dc.name + ': lokale Fuellung ' + $loc_sell_fill + ' unter Floor ' + $loc_floor + ' (minMin-Fuellung/sell_pct)'" filter="error"/></do_if>
                     <continue/>
                   </do_if>
 
@@ -2354,16 +2619,16 @@
                                       amount="$s_pairs.{$ss1}.$units" immediate="false" internal="false"/>
                 </do_all>
 
-                <debug_text text="'[DN][INF][sell] SELL: ' + $ship.idcode + ' | '
+                <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] SELL: ' + $ship.idcode + ' | '
                                   + $sopp.$src.name + ' → ' + $sopp.$dst.name
                                   + ' | ' + $sopp.$ware.id + ' ×' + $sfinal
-                                  + ' (Score:' + $sopp.$score + ')'" filter="error"/>
+                                  + ' (Score:' + $sopp.$score + ')'" filter="error"/></do_if>
                 <do_if value="$s_pairs.count gt 0">
                   <set_value name="$s_log" exact="''"/>
                   <do_all exact="$s_pairs.count" counter="$slg">
                     <set_value name="$s_log" exact="$s_log + ' +' + $s_pairs.{$slg}.$ware.id + '×' + $s_pairs.{$slg}.$units"/>
                   </do_all>
-                  <debug_text text="'[DN][INF][sell] MULTI-WARE SELL: ' + $ship.idcode + ' ' + $s_pairs.count + ' zusätzlich:' + $s_log" filter="error"/>
+                  <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] MULTI-WARE SELL: ' + $ship.idcode + ' ' + $s_pairs.count + ' zusätzlich:' + $s_log" filter="error"/></do_if>
                 </do_if>
 
                 <set_value name="$sell_done" exact="true"/>
@@ -2437,7 +2702,7 @@
                     <set_value name="$nt_buy_pct" exact="global.$dn_network_trade.{$spware}.$buy_pct"/>
                   </do_if>
                   <do_if value="$nt_buy_pct le 0.0f">
-                    <debug_text text="'[DN][INF][sell]   SKIP buy ' + $spware.id + ' -> DC ' + $spl_st.name + ': nicht in NetTrade konfiguriert (buy_pct=0)'" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP buy ' + $spware.id + ' -> DC ' + $spl_st.name + ': nicht in NetTrade konfiguriert (buy_pct=0)'" filter="error"/></do_if>
                     <continue/>
                   </do_if>
                   <!-- Aggregierter Netzwerk-Fuellstand fuer diese Ware -->
@@ -2455,7 +2720,7 @@
                   </do_all>
                   <set_value name="$ntb_net_fill" exact="if $ntb_net_t gt 0 then $ntb_net_c * 1.0f / $ntb_net_t else 0.0f"/>
                   <do_if value="$ntb_net_fill ge $nt_buy_pct">
-                    <debug_text text="'[DN][INF][sell]   SKIP buy ' + $spware.id + ' -> DC ' + $spl_st.name + ': Aggregat ' + $ntb_net_fill + ' >= buy_pct ' + $nt_buy_pct" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP buy ' + $spware.id + ' -> DC ' + $spl_st.name + ': Aggregat ' + $ntb_net_fill + ' >= buy_pct ' + $nt_buy_pct" filter="error"/></do_if>
                     <continue/>
                   </do_if>
 
@@ -2600,16 +2865,16 @@
                                       amount="$b_pairs.{$bs1}.$units" immediate="false" internal="false"/>
                 </do_all>
 
-                <debug_text text="'[DN][INF][sell] BUY: ' + $ship.idcode + ' | '
+                <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] BUY: ' + $ship.idcode + ' | '
                                   + $bopp.$src.name + ' → ' + $bopp.$dst.name
                                   + ' | ' + $bopp.$ware.id + ' ×' + $bfinal
-                                  + ' (Score:' + $bopp.$score + ')'" filter="error"/>
+                                  + ' (Score:' + $bopp.$score + ')'" filter="error"/></do_if>
                 <do_if value="$b_pairs.count gt 0">
                   <set_value name="$b_log" exact="''"/>
                   <do_all exact="$b_pairs.count" counter="$blg">
                     <set_value name="$b_log" exact="$b_log + ' +' + $b_pairs.{$blg}.$ware.id + '×' + $b_pairs.{$blg}.$units"/>
                   </do_all>
-                  <debug_text text="'[DN][INF][sell] MULTI-WARE BUY: ' + $ship.idcode + ' ' + $b_pairs.count + ' zusätzlich:' + $b_log" filter="error"/>
+                  <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] MULTI-WARE BUY: ' + $ship.idcode + ' ' + $b_pairs.count + ' zusätzlich:' + $b_log" filter="error"/></do_if>
                 </do_if>
 
                 <set_value name="$buy_done" exact="true"/>
@@ -2632,7 +2897,7 @@
                   <set_value name="$sdump_amount" exact="@$ship.cargo.{$sdump_ware}.count"/>
                   <do_if value="not $sdump_amount?"><set_value name="$sdump_amount" exact="0"/></do_if>
                   <do_if value="$sdump_amount gt 0">
-                    <debug_text text="'[DN][INF][sell]   ' + $ship.idcode + ': hat Reste ' + $sdump_amount + ' ' + $sdump_ware.id + ' → suche DC-Abnehmer'" filter="error"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   ' + $ship.idcode + ': hat Reste ' + $sdump_amount + ' ' + $sdump_ware.id + ' → suche DC-Abnehmer'" filter="error"/></do_if>
 
                     <!-- Kandidaten-DCs: Heimat-DC zuerst, dann übrige DCs in Reichweite -->
                     <set_value name="$sdump_cands" exact="[]"/>
@@ -2652,7 +2917,7 @@
                       <do_if value="not $sdump_dest.exists"><continue/></do_if>
                       <find_buy_offer tradepartner="$ship" buyer="$sdump_dest" result="$sdumpoffer" wares="$sdump_ware"/>
                       <do_if value="$sdumpoffer == null">
-                        <debug_text text="'[DN][INF][sell]     kein Kaufangebot bei ' + $sdump_dest.name + ' für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/>
+                        <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]     kein Kaufangebot bei ' + $sdump_dest.name + ' für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/></do_if>
                         <continue/>
                       </do_if>
                       <set_value name="$sdump_avail" exact="@$sdumpoffer.offeramount.{$ship}"/>
@@ -2663,7 +2928,7 @@
                       </do_if>
                       <set_value name="$sdump_final" exact="[$sdump_amount, $sdump_avail].min"/>
                       <do_if value="$sdump_final le 0">
-                        <debug_text text="'[DN][INF][sell]     ' + $sdump_dest.name + ' hat keinen Platz für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/>
+                        <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]     ' + $sdump_dest.name + ' hat keinen Platz für ' + $sdump_ware.id + ' → nächster DC'" filter="error"/></do_if>
                         <continue/>
                       </do_if>
 
@@ -2671,14 +2936,14 @@
                       <cancel_all_orders object="$ship"/>
                       <create_trade_order object="$ship" tradeoffer="$sdumpoffer"
                                           amount="$sdump_final" immediate="false" internal="false"/>
-                      <debug_text text="'[DN][INF][sell]   DUMP: ' + $ship.idcode + ' → entlade Reste ' + $sdump_ware.id + ' ×' + $sdump_final + ' bei ' + $sdump_dest.name" filter="error"/>
+                      <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell]   DUMP: ' + $ship.idcode + ' → entlade Reste ' + $sdump_ware.id + ' ×' + $sdump_final + ' bei ' + $sdump_dest.name" filter="error"/></do_if>
                       <set_value name="$sdump_done" exact="true"/>
                     </do_all>
                   </do_if>
                 </do_if>
 
                 <do_if value="not $sdump_done">
-                  <debug_text text="'[DN][INF][sell] ' + $ship.idcode + ': kein Trade gefunden.'" filter="error"/>
+                  <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell] ' + $ship.idcode + ': kein Trade gefunden.'" filter="error"/></do_if>
 
                   <!-- Idle Sell-Schiff heimschicken wenn keine Aktive Order und nicht am DC -->
                   <do_if value="$ship.orders.count == 0">
@@ -2695,7 +2960,7 @@
                         <do_if value="$ship.exists">
                           <set_value name="$ship.$dn_park" exact="true"/>
                         </do_if>
-                        <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.idcode + ' → ' + $dc.name" filter="error"/>
+                        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.idcode + ' → ' + $dc.name" filter="error"/></do_if>
                       </do_if>
                     </do_if>
                     <do_elseif value="$shome_dist gt 0">
@@ -2705,7 +2970,7 @@
                       <do_if value="$ship.exists">
                         <set_value name="$ship.$dn_park" exact="true"/>
                       </do_if>
-                      <debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.idcode + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/>
+                      <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.idcode + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/></do_if>
                     </do_elseif>
                   </do_if>
                 </do_if>
@@ -2725,9 +2990,10 @@
     <cue name="DN_Do_Collect" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <debug_text text="'[DN][INF][collect] Loop Start. DCs:' + global.$dn_dc_list.count
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] Loop Start. DCs:' + global.$dn_dc_list.count
                           + ' RolesTable:' + (if global.$dn_ship_roles? then 'ja' else 'nein')"
-                    filter="error"/>
+                    filter="error"/></do_if>
         <!--
           Sammler/Verteiler Intelligenz-Loop
           ====================================
@@ -2815,7 +3081,7 @@
             </do_if>
 
             <do_if value="$coll_ships.count == 0">
-              <debug_text text="'[DN][INF][collect] DC ' + $dc.name + ': keine Sammler-Schiffe → skip'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect] DC ' + $dc.name + ': keine Sammler-Schiffe → skip'" filter="error"/></do_if>
               <continue/>
             </do_if>
 
@@ -2856,12 +3122,12 @@
             </do_else>
             <set_value name="$skill_delta" exact="$cmgr_skill - $skill_baseline"/>
 
-            <debug_text text="'[DN][INF][collect] DC ' + $dc.name + ': ' + $coll_ships.count + ' Sammler-Schiffe | '
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] DC ' + $dc.name + ': ' + $coll_ships.count + ' Sammler-Schiffe | '
                               + 'Management = ' + $cmgr_skill + '/15'
                               + ' (Start: ' + $skill_baseline + ', Δ: ' + (if $skill_delta ge 0 then '+' else '') + $skill_delta + ')'
-                              + ' → Reichweite: ' + $max_jumps + ' Sprünge'" filter="error"/>
+                              + ' → Reichweite: ' + $max_jumps + ' Sprünge'" filter="error"/></do_if>
             <do_if value="$skill_delta gt 0">
-              <debug_text text="'[DN][SKILL+] DC ' + $dc.name + ' hat ' + $skill_delta + ' Management-Punkte hinzugewonnen seit Aufzeichnungsbeginn.'" filter="error"/>
+              <do_if value="$dnl ge 2"><debug_text text="'[DN][SKILL+] DC ' + $dc.name + ' hat ' + $skill_delta + ' Management-Punkte hinzugewonnen seit Aufzeichnungsbeginn.'" filter="error"/></do_if>
             </do_if>
 
             <!-- ═══ PHASE A: Verfügbare Frachter ermitteln ═══
@@ -2877,7 +3143,7 @@
               <do_if value="not $ship.exists"><continue/></do_if>
               <!-- Schiff hat aktive Aufträge? -->
               <do_if value="$ship.tradeorders.count gt 0">
-                <debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat ' + $ship.tradeorders.count + ' aktive Trade(s) → skip'" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat ' + $ship.tradeorders.count + ' aktive Trade(s) → skip'" filter="error"/></do_if>
                 <continue/>
               </do_if>
               <!-- Schiff hat noch Cargo aus früherem (fehlgeschlagenen) Trade? -->
@@ -2893,7 +3159,7 @@
               </do_else>
             </do_all>
 
-            <debug_text text="'[DN][INF][collect]   Frei: ' + $free_ships.count + ' | Mit Cargo: ' + $loaded_ships.count" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]   Frei: ' + $free_ships.count + ' | Mit Cargo: ' + $loaded_ships.count" filter="error"/></do_if>
 
             <!-- ═══ DIAGNOSE (temporär): Frachtraum-Typen der freien Sammler + Energiezellen-Bestand ═══
                  Klärt, ob Container-Waren (z.B. energycells) skippen weil kein freier Sammler
@@ -2905,10 +3171,10 @@
               <set_value name="$diag_liquid" exact="if @$diag_ship.cargo.capacity.liquid? then $diag_ship.cargo.capacity.liquid else 0"/>
               <set_value name="$diag_cont"   exact="if @$diag_ship.cargo.capacity.container? then $diag_ship.cargo.capacity.container else 0"/>
               <do_if value="$diag_cont gt 0"><set_value name="$diag_cont_count" exact="$diag_cont_count + 1"/></do_if>
-              <debug_text text="'[DN][INF][collect]   DIAG frei: ' + $diag_ship.idcode + ' | Frachtraum container=' + $diag_cont + ' solid=' + $diag_solid + ' liquid=' + $diag_liquid" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   DIAG frei: ' + $diag_ship.idcode + ' | Frachtraum container=' + $diag_cont + ' solid=' + $diag_solid + ' liquid=' + $diag_liquid" filter="error"/></do_if>
             </do_all>
             <set_value name="$diag_ec" exact="if @$dc.cargo.energycells.count? then $dc.cargo.energycells.count else 0"/>
-            <debug_text text="'[DN][INF][collect]   DIAG ' + $dc.name + ': freie Container-Schiffe=' + $diag_cont_count + '/' + $free_ships.count + ' | energycells-Bestand=' + $diag_ec" filter="error"/>
+            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   DIAG ' + $dc.name + ': freie Container-Schiffe=' + $diag_cont_count + '/' + $free_ships.count + ' | energycells-Bestand=' + $diag_ec" filter="error"/></do_if>
 
             <!-- ═══ PHASE B: Schiffe MIT Resten zuerst entladen ═══
                  Baut eine sortierte Kandidatenliste und iteriert durch sie,
@@ -2919,7 +3185,7 @@
               <set_value name="$ship" exact="$loaded_ships.{$lsi}"/>
               <do_if value="not $ship.exists"><continue/></do_if>
 
-              <debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat Reste → suche Abnehmer'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat Reste → suche Abnehmer'" filter="error"/></do_if>
 
               <!-- Erste Cargo-Ware -->
               <set_value name="$dump_ware" exact="null"/>
@@ -2929,7 +3195,7 @@
               <do_if value="not $dump_ware?"><continue/></do_if>
               <set_value name="$dump_amount" exact="@$ship.cargo.{$dump_ware}.count"/>
               <do_if value="not $dump_amount? or $dump_amount le 0"><continue/></do_if>
-              <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': hat ' + $dump_amount + ' ' + $dump_ware.id + ' → suche Abnehmer'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': hat ' + $dump_amount + ' ' + $dump_ware.id + ' → suche Abnehmer'" filter="error"/></do_if>
 
               <!-- Sortierte Kandidatenliste aufbauen
                    Prio 100: Baulager (isclass.buildstorage oder aktive Bauaufträge)
@@ -2983,7 +3249,7 @@
               </do_all>
 
               <do_if value="$dump_cands.count == 0">
-                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': KEIN ZIEL gefunden für ' + $dump_ware.id" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': KEIN ZIEL gefunden für ' + $dump_ware.id" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -3011,7 +3277,7 @@
 
                 <find_buy_offer tradepartner="$ship" buyer="$dump_dest" result="$dumpoffer" wares="$dump_ware"/>
                 <do_if value="$dumpoffer == null">
-                  <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Kaufangebot bei ' + $dump_dest.name + ' für ' + $dump_ware.id + ' → Fallback'" filter="error"/>
+                  <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Kaufangebot bei ' + $dump_dest.name + ' für ' + $dump_ware.id + ' → Fallback'" filter="error"/></do_if>
                   <continue/>
                 </do_if>
 
@@ -3023,19 +3289,19 @@
                 </do_if>
                 <set_value name="$dump_final" exact="[$dump_amount, $dumpsell_avail].min"/>
                 <do_if value="$dump_final le 0">
-                  <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': dump_final=0 bei ' + $dump_dest.name + ' → Fallback'" filter="error"/>
+                  <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': dump_final=0 bei ' + $dump_dest.name + ' → Fallback'" filter="error"/></do_if>
                   <continue/>
                 </do_if>
 
                 <cancel_all_orders object="$ship"/>
                 <create_trade_order object="$ship" tradeoffer="$dumpoffer"
                                     amount="$dump_final" immediate="false" internal="false"/>
-                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ' → entlade ' + $dump_ware.id + ' ×' + $dump_final + ' bei ' + $dump_dest.name + ' (Score:' + $dump_score + ')'" filter="error"/>
+                <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ' → entlade ' + $dump_ware.id + ' ×' + $dump_final + ' bei ' + $dump_dest.name + ' (Score:' + $dump_score + ')'" filter="error"/></do_if>
                 <set_value name="$dump_done" exact="true"/>
               </do_all>
 
               <do_if value="not $dump_done">
-                <debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Ziel mit Kaufangebot für ' + $dump_ware.id" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': kein Ziel mit Kaufangebot für ' + $dump_ware.id" filter="error"/></do_if>
               </do_if>
             </do_all>
 
@@ -3044,7 +3310,7 @@
                  Sortiert absteigend nach Score → beste Trades zuerst
             -->
             <do_if value="$free_ships.count == 0">
-              <debug_text text="'[DN][INF][collect]   Keine freien Schiffe → DC ' + $dc.name + ' überspringen'" filter="error"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   Keine freien Schiffe → DC ' + $dc.name + ' überspringen'" filter="error"/></do_if>
               <continue/>
             </do_if>
 
@@ -3078,14 +3344,14 @@
                 </do_if>
               </do_if>
 
-              <debug_text text="'[DN][INF][collect]   src OK: ' + $src.name 
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   src OK: ' + $src.name
                                    + ' | buildstorage=' + (if @$src.isclass.buildstorage then 1 else 0)
                                    + ' | buildtasks=' + (if @$src.buildtasks.count then $src.buildtasks.count else 0)
                                    + ' | headquarters=' + (if @$src.isclass.headquarters then 1 else 0)
                                    + ' | factory=' + (if @$src.isclass.factory then 1 else 0)
                                    + ' | wharf=' + (if @$src.isclass.wharf then 1 else 0)
                                    + ' | shipyard=' + (if @$src.isclass.shipyard then 1 else 0)
-                                   + ' | buildmodule=' + (if @$src.isclass.buildmodule then 1 else 0)" filter="error"/>
+                                   + ' | buildmodule=' + (if @$src.isclass.buildmodule then 1 else 0)" filter="error"/></do_if>
 
               <!-- Quelle muss VERKAUFEN können:
                    a) DC (hat Verkaufsangebote für alle tradewares via Lua-Sync)
@@ -3233,7 +3499,7 @@
                     -->
                     <set_value name="$dst_target" exact="@$dst.cargo.{$w}.target"/>
                     <do_if value="not $dst_target? or $dst_target le 0">
-                      <debug_text text="'[DN][INF][collect]     skip dst (kein target): ' + $dst.name + ' für ' + $w.id" filter="error"/>
+                      <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (kein target): ' + $dst.name + ' für ' + $w.id" filter="error"/></do_if>
                       <set_value name="$skip_dst" exact="true"/>
                     </do_if>
                     <do_else>
@@ -3271,10 +3537,10 @@
                         if $src_is_dc_check then global.$dn_dc_delta_min else 0.0f"/>
                       <do_if value="$src_fill le ($dst_fill + $fair_threshold)">
                         <do_if value="$dst_pulls_demand">
-                          <debug_text text="'[DN][INF][collect]     OVERRIDE Fairness: ' + $src.name + ' -> ' + $dst.name + ' fuer ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' src_demand=' + $src_dc_demand + ' dst_demand=' + $dst_dc_demand + ')'" filter="error"/>
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     OVERRIDE Fairness: ' + $src.name + ' -> ' + $dst.name + ' fuer ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' src_demand=' + $src_dc_demand + ' dst_demand=' + $dst_dc_demand + ')'" filter="error"/></do_if>
                         </do_if>
                         <do_else>
-                          <debug_text text="'[DN][INF][collect]     skip dst (Quelle nicht ausreichend voller): ' + $dst.name + ' für ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' delta=' + ($src_fill - $dst_fill) + ' threshold=' + $fair_threshold + ')'" filter="error"/>
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (Quelle nicht ausreichend voller): ' + $dst.name + ' für ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' delta=' + ($src_fill - $dst_fill) + ' threshold=' + $fair_threshold + ')'" filter="error"/></do_if>
                           <set_value name="$skip_dst" exact="true"/>
                         </do_else>
                       </do_if>
@@ -3315,11 +3581,11 @@
 
                         <!-- Skip nach DC-Typ und Stufe -->
                         <do_if value="not $is_prio and $stage ge 2">
-                          <debug_text text="'[DN][INF][collect]     skip dst (normal DC ueber prio_min): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ' stage=' + $stage + ')'" filter="error"/>
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (normal DC ueber prio_min): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ' stage=' + $stage + ')'" filter="error"/></do_if>
                           <set_value name="$skip_dst" exact="true"/>
                         </do_if>
                         <do_elseif value="$is_prio and $stage ge 4">
-                          <debug_text text="'[DN][INF][collect]     skip dst (Prio-DC ueber prio_max): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ')'" filter="error"/>
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (Prio-DC ueber prio_max): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ')'" filter="error"/></do_if>
                           <set_value name="$skip_dst" exact="true"/>
                         </do_elseif>
                         <do_else>
@@ -3335,7 +3601,7 @@
                                         and $dst_dc_demand gt 0">
                             <set_value name="$dc_boost" exact="$dst_dc_demand * global.$dn_demand_boost_magnitude"/>
                             <set_value name="$prio" exact="$prio + $dc_boost"/>
-                            <debug_text text="'[DN][INF][collect]     DC-Boost: ' + $dst.name + ' fuer ' + $w.id + ' base=' + $prio_base + ' +boost=' + $dc_boost + ' (demand=' + $dst_dc_demand + ' x mag=' + global.$dn_demand_boost_magnitude + ') -> prio=' + $prio" filter="error"/>
+                            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     DC-Boost: ' + $dst.name + ' fuer ' + $w.id + ' base=' + $prio_base + ' +boost=' + $dc_boost + ' (demand=' + $dst_dc_demand + ' x mag=' + global.$dn_demand_boost_magnitude + ') -> prio=' + $prio" filter="error"/></do_if>
                           </do_if>
 
                           <!-- PREIS-TIEBREAKER: Bei aktiven Festpreisen bekommt die beste
@@ -3350,7 +3616,7 @@
                                           and global.$dn_best_sell_dc.{$wid_b} == $dst">
                               <set_value name="$price_boost" exact="if global.$dn_price_boost_magnitude? then global.$dn_price_boost_magnitude else 8"/>
                               <set_value name="$prio" exact="$prio + $price_boost"/>
-                              <debug_text text="'[DN][INF][collect]     Preis-Boost: ' + $dst.name + ' ist beste Verkaufs-DC fuer ' + $w.id + ' +' + $price_boost + ' -> prio=' + $prio" filter="error"/>
+                              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     Preis-Boost: ' + $dst.name + ' ist beste Verkaufs-DC fuer ' + $w.id + ' +' + $price_boost + ' -> prio=' + $prio" filter="error"/></do_if>
                             </do_if>
                           </do_if>
                         </do_else>
@@ -3379,7 +3645,7 @@
                         <set_value name="$fe" exact="player.entity.$dn_factory_demand.{$dst}.{$w}"/>
                         <do_if value="$fe lt $f_fill">
                           <set_value name="$f_fill" exact="$fe"/>
-                          <debug_text text="'[DN][INF][collect]     Fabrik-Effective-Fill: ' + $dst.name + ' fuer ' + $w.id + ' static=' + $f_fill_static + ' -> effective=' + $f_fill + ' (Verbrauch-adjusted)'" filter="error"/>
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     Fabrik-Effective-Fill: ' + $dst.name + ' fuer ' + $w.id + ' static=' + $f_fill_static + ' -> effective=' + $f_fill + ' (Verbrauch-adjusted)'" filter="error"/></do_if>
                         </do_if>
                       </do_if>
                       <set_value name="$f_stage" exact="4"/>
@@ -3429,7 +3695,7 @@
               </do_all>
             </do_all>
 
-            <debug_text text="'[DN][INF][collect]   Trade-Kandidaten: ' + $trades.count" filter="error"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]   Trade-Kandidaten: ' + $trades.count" filter="error"/></do_if>
 
             <do_if value="$trades.count == 0"><continue/></do_if>
 
@@ -3534,7 +3800,7 @@
                   else if $tw_wt == waretransport.solid    then 'solid'
                   else if $tw_wt == waretransport.container then 'container'
                   else '?'"/>
-                <debug_text text="'[DN][INF][collect]   Score ' + $trade.$score + ' (' + $t_ware.id + ' Typ:' + $tt_str + '): kein Schiff mit passendem Frachtraum'" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   Score ' + $trade.$score + ' (' + $t_ware.id + ' Typ:' + $tt_str + '): kein Schiff mit passendem Frachtraum'" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -3549,8 +3815,24 @@
               <find_sell_offer tradepartner="$ship" seller="$t_src" result="$buyoffer" wares="$t_ware"/>
               <find_buy_offer  tradepartner="$ship" buyer="$t_dst"  result="$selloffer" wares="$t_ware"/>
 
+              <!-- ═══ DIAG (Plan 3 / Schritt 3a, NUR Messung, kein Verhalten) ═══
+                   Hypothese: presell==NULL  ⟹  realbuy==NULL.
+                   Ein schiff-UNabhaengiger find_sell_offer (ohne tradepartner)
+                   soll vorhersagen, ob der schiff-spezifische $buyoffer NULL ist.
+                   Wenn das stabil haelt, kann ein solcher Pre-Check spaeter den
+                   teuren Pro-Schiff-find_*_offer-Aufruf einsparen (Schritt 3b).
+                   Laeuft NUR auf DBG-Level (ge 3), damit Normalbetrieb unberuehrt. -->
+              <do_if value="$dnl ge 3">
+                <find_sell_offer seller="$t_src" result="$presell" wares="$t_ware"/>
+                <debug_text text="'[DN][DBG][collect][3a] ' + $t_ware.id + ' src=' + $t_src.name
+                                  + ' presell=' + (if $presell != null then 'OK' else 'NULL')
+                                  + ' realbuy=' + (if $buyoffer != null then 'OK' else 'NULL')
+                                  + (if $presell == null and $buyoffer != null then ' WARN-VERLETZT' else '')"
+                           filter="error"/>
+              </do_if>
+
               <do_if value="$buyoffer == null or $selloffer == null">
-                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | buyoffer=' + (if $buyoffer != null then 'OK' else 'NULL') + ' selloffer=' + (if $selloffer != null then 'OK' else 'NULL')" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | buyoffer=' + (if $buyoffer != null then 'OK' else 'NULL') + ' selloffer=' + (if $selloffer != null then 'OK' else 'NULL')" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -3570,7 +3852,7 @@
               <set_value name="$final_amt" exact="[$amt, $buy_avail, $sell_avail].min"/>
 
               <do_if value="$final_amt le 0">
-                <debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | amt=0 (buy=' + $buy_avail + ' sell=' + $sell_avail + ')'" filter="error"/>
+                <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | amt=0 (buy=' + $buy_avail + ' sell=' + $sell_avail + ')'" filter="error"/></do_if>
                 <continue/>
               </do_if>
 
@@ -3652,20 +3934,22 @@
                                     amount="$mw_pairs.{$mwps}.$units" immediate="false" internal="false"/>
               </do_all>
 
-              <debug_text
-                text="'[DN][INF][collect]   ZUGEWIESEN: ' + $ship.idcode
-                      + ' | ' + $t_src.name + ' → ' + $t_dst.name
-                      + ' | ' + $t_ware.id + ' ×' + $final_amt + '/' + $trade.$amount
-                      + ' (Cap:' + $best_ship_cap + ' buy:' + $buy_avail + ' sell:' + $sell_avail + ')'
-                      + ' | Score:' + $trade.$score + ' Prio:' + $trade.$prio"
-                filter="error"/>
+              <do_if value="$dnl ge 2">
+                <debug_text
+                  text="'[DN][INF][collect]   ZUGEWIESEN: ' + $ship.idcode
+                        + ' | ' + $t_src.name + ' → ' + $t_dst.name
+                        + ' | ' + $t_ware.id + ' ×' + $final_amt + '/' + $trade.$amount
+                        + ' (Cap:' + $best_ship_cap + ' buy:' + $buy_avail + ' sell:' + $sell_avail + ')'
+                        + ' | Score:' + $trade.$score + ' Prio:' + $trade.$prio"
+                  filter="error"/>
+              </do_if>
 
               <do_if value="$mw_pairs.count gt 0">
                 <set_value name="$mw_log" exact="''"/>
                 <do_all exact="$mw_pairs.count" counter="$mwlg">
                   <set_value name="$mw_log" exact="$mw_log + ' +' + $mw_pairs.{$mwlg}.$ware.id + '×' + $mw_pairs.{$mwlg}.$units"/>
                 </do_all>
-                <debug_text text="'[DN][INF][collect]   MULTI-WARE: ' + $ship.idcode + ' ' + $mw_pairs.count + ' zusätzlich:' + $mw_log + ' (Rest: ' + $rem_vol + 'm³)'" filter="error"/>
+                <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]   MULTI-WARE: ' + $ship.idcode + ' ' + $mw_pairs.count + ' zusätzlich:' + $mw_log + ' (Rest: ' + $rem_vol + 'm³)'" filter="error"/></do_if>
               </do_if>
 
               <!-- Schiff aus free_ships entfernen -->
@@ -3707,7 +3991,7 @@
                     <do_if value="$pship.exists">
                       <set_value name="$pship.$dn_park" exact="true"/>
                     </do_if>
-                    <debug_text text="'[DN][INF][collect] HEIMSCHICKEN (Dock): ' + $pship.name + ' → ' + $dc.name" filter="error"/>
+                    <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] HEIMSCHICKEN (Dock): ' + $pship.name + ' → ' + $dc.name" filter="error"/></do_if>
                   </do_if>
                 </do_if>
                 <do_elseif value="$home_dist gt 0">
@@ -3718,7 +4002,7 @@
                   <do_if value="$pship.exists">
                     <set_value name="$pship.$dn_park" exact="true"/>
                   </do_if>
-                  <debug_text text="'[DN][INF][collect] HEIMSCHICKEN (MoveWait): ' + $pship.name + ' → ' + $dc.name + ' (' + $home_dist + ' Sprünge)'" filter="error"/>
+                  <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] HEIMSCHICKEN (MoveWait): ' + $pship.name + ' → ' + $dc.name + ' (' + $home_dist + ' Sprünge)'" filter="error"/></do_if>
                 </do_elseif>
               </do_all>
             </do_if>
@@ -3766,17 +4050,18 @@
     <cue name="DN_Toggle_AutoConfig" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$now_on"
           exact="not (global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0)"/>
         <set_value name="global.$dn_autoconfig_in_loop" exact="if $now_on then 1 else 0"/>
         <set_value name="player.entity.$dn_saved_autoconfig_in_loop"
                    exact="global.$dn_autoconfig_in_loop"/>
         <do_if value="$now_on">
-          <debug_text text="'[DN][INF][autoconf] Auto-Konfig AKTIVIERT (laeuft im Sync-Loop) → sofortiger Sync'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][autoconf] Auto-Konfig AKTIVIERT (laeuft im Sync-Loop) → sofortiger Sync'" filter="error"/></do_if>
           <signal_cue_instantly cue="DN_Do_Sync"/>
         </do_if>
         <do_else>
-          <debug_text text="'[DN][INF][autoconf] Auto-Konfig DEAKTIVIERT'" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][autoconf] Auto-Konfig DEAKTIVIERT'" filter="error"/></do_if>
         </do_else>
       </actions>
     </cue>
@@ -3784,12 +4069,13 @@
     <cue name="DN_Auto_Configure" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$target" exact="event.param"/>
         <do_if value="not $target? or not $target.exists or not $target.isplayerowned">
-          <debug_text text="'[DN][ERR][autoconf] Ungueltiges Ziel.'" filter="error"/>
+          <do_if value="$dnl ge 1"><debug_text text="'[DN][ERR][autoconf] Ungueltiges Ziel.'" filter="error"/></do_if>
         </do_if>
         <do_else>
-          <debug_text text="'[DN][INF][autoconf] Starte Analyse für: ' + $target.name" filter="error"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][autoconf] Starte Analyse für: ' + $target.name" filter="error"/></do_if>
 
           <!-- ── 1. Spieler-Stationen sammeln (Stationen + Baulager) ── -->
           <find_station name="$ac_stations" space="player.galaxy" multiple="true"/>
@@ -3865,7 +4151,7 @@
           </do_all>
 
           <do_if value="$ac_wares_seen.count == 0">
-            <debug_text text="'[DN][WRN][autoconf] Keine Waren in Spieler-Wirtschaft gefunden.'" filter="error"/>
+            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][autoconf] Keine Waren in Spieler-Wirtschaft gefunden.'" filter="error"/></do_if>
           </do_if>
           <do_else>
             <!-- ── 3. Request für Lua zusammenbauen ──
@@ -3890,9 +4176,11 @@
               if $ac_mode == 0 then 'nur Wirtschaft'
               else if $ac_mode == 1 then '+ Drohnen-Tag'
               else 'alle Waren'"/>
-            <debug_text text="'[DN][INF][autoconf] Lua-Event gesendet ('
-                              + $ac_wares_seen.count + ' Wirtschafts-Waren, '
-                              + $mode_desc + ').'" filter="error"/>
+            <do_if value="$dnl ge 2">
+              <debug_text text="'[DN][INF][autoconf] Lua-Event gesendet ('
+                                + $ac_wares_seen.count + ' Wirtschafts-Waren, '
+                                + $mode_desc + ').'" filter="error"/>
+            </do_if>
           </do_else>
         </do_else>
       </actions>

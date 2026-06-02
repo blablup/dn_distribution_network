@@ -133,6 +133,14 @@
     <t id="1078">Verkaufs-Boost (DC):</t>
     <t id="1079">(Kleiner Collector-Tiebreaker: lenkt Überschuss zur DC, die dem teuersten erreichbaren NPC-Käufer am nächsten ist. Bleibt unter dem Bedarfs-Boost. Benötigt aktive Festpreise.)</t>
 
+    <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel) -->
+    <t id="1081">NetTrade NPC-Regel-Loop:</t>
+    <t id="1082">NPC-Zugriffs-Puffer:</t>
+    <t id="1083">Klein (~2000 m³)</t>
+    <t id="1084">Mittel (~10000 m³)</t>
+    <t id="1085">Groß (~30000 m³)</t>
+    <t id="1086">(Wie weit über/unter dem konfigurierten Schwellwert der NPC-Handel geöffnet/geschlossen wird. ~Durchschnitts-Frachtmenge eines S/M/L-Transporters, damit eigene Frachter zuerst zugreifen. Bereits angemeldete Transfers (Reservierungen) werden einbezogen.)</t>
+
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>
     <t id="1025">(0 = stumm, 1 = Fehler, 2 = Info, 3 = Alles)</t>
