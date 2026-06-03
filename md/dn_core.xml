@@ -3096,6 +3096,14 @@
             <set_value name="global.$dn_collect_stations"    exact="$all_pl_st"/>
             <set_value name="global.$dn_collect_ships_by_dc"  exact="$transport_ships_by_dc"/>
             <set_value name="global.$dn_collect_dclist"       exact="global.$dn_dc_list"/>
+            <!-- DC-Mitgliedschafts-Set (stations-ref-keyed) einmal pro Zyklus aus
+                 der autoritativen Liste ableiten → im Hot-Loop O(1) statt 3×
+                 O(D)-Schleifen (Z. 3373/3400/3504). Robust gegen Managerwechsel
+                 (Stations-Ref als Key), immer konsistent mit der Liste. -->
+            <set_value name="global.$dn_collect_dcset" exact="table[]"/>
+            <do_all exact="global.$dn_dc_list.count" counter="$dcseti">
+              <set_value name="global.$dn_collect_dcset.{global.$dn_dc_list.{$dcseti}}" exact="true"/>
+            </do_all>
           </do_if>
           <do_else>
             <!-- Folge-Frame: gecachten Snapshot laden statt neu zu scannen.
@@ -3369,12 +3377,7 @@
                    DC-Stationen sind IMMER Quelle (auch wenn sie Baulager haben).
                    Reine Baulager / HQ ohne DC-Markierung sind NIE Quelle.
                    Bauressourcen-Filter passiert pro Ware weiter unten. -->
-              <set_value name="$src_is_dc_check" exact="false"/>
-              <do_all exact="global.$dn_dc_list.count" counter="$srcdc1">
-                <do_if value="global.$dn_dc_list.{$srcdc1} == $src">
-                  <set_value name="$src_is_dc_check" exact="true"/>
-                </do_if>
-              </do_all>
+              <set_value name="$src_is_dc_check" exact="global.$dn_collect_dcset? and global.$dn_collect_dcset.{$src}?"/>
               <do_if value="not $src_is_dc_check">
                 <do_if value="$src.isclass.buildstorage">
                   <continue/>
@@ -3396,12 +3399,7 @@
               <!-- Quelle muss VERKAUFEN können:
                    a) DC (hat Verkaufsangebote für alle tradewares via Lua-Sync)
                    b) Fabrik/Mine/Bergbau-Station (tradewares.list + products.list) -->
-              <set_value name="$src_is_dc" exact="false"/>
-              <do_all exact="global.$dn_dc_list.count" counter="$srcdcc">
-                <do_if value="global.$dn_dc_list.{$srcdcc} == $src">
-                  <set_value name="$src_is_dc" exact="true"/>
-                </do_if>
-              </do_all>
+              <set_value name="$src_is_dc" exact="$src_is_dc_check"/>
 
               <!-- Quell-Waren bestimmen -->
               <set_value name="$src_wares" exact="[]"/>
@@ -3500,12 +3498,7 @@
                   <set_value name="$dst_cur_w" exact="$dst.cargo.{$w}.count"/>
 
                   <!-- DC erkennen -->
-                  <set_value name="$dst_is_dc" exact="false"/>
-                  <do_all exact="global.$dn_dc_list.count" counter="$dccheck">
-                    <do_if value="global.$dn_dc_list.{$dccheck} == $dst">
-                      <set_value name="$dst_is_dc" exact="true"/>
-                    </do_if>
-                  </do_all>
+                  <set_value name="$dst_is_dc" exact="global.$dn_collect_dcset? and global.$dn_collect_dcset.{$dst}?"/>
 
                   <set_value name="$dst_has_buildtasks" exact="false"/>
                   <do_if value="@$dst.buildtasks.count and $dst.buildtasks.count gt 0">
