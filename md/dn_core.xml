@@ -371,6 +371,7 @@
         <do_if value="global.$dn_ref_dc?">
           <signal_cue cue="DN_Init_Sync_Delayed"/>
         </do_if>
+        <set_value name="global.$dn_collect_next_idx" exact="1"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
@@ -1722,6 +1723,7 @@
     <cue name="DN_Collector_Loop">
       <delay min="global.$dn_collect_interval_s * 1s" max="global.$dn_collect_interval_s * 1s"/>
       <actions>
+        <set_value name="global.$dn_collect_next_idx" exact="1"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <reset_cue cue="DN_Collector_Loop"/>
       </actions>
@@ -1733,6 +1735,7 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] Frachter-Loop manuell ausgeloest.'" filter="error"/></do_if>
+        <set_value name="global.$dn_collect_next_idx" exact="1"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
       </actions>
     </cue>
@@ -2991,7 +2994,21 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] Loop Start. DCs:' + global.$dn_dc_list.count
+        <!-- ═══ MULTI-FRAME ═══════════════════════════════════════════════
+             $di = der in DIESEM Frame zu verarbeitende DC-Index.
+             event.param fehlt (=null) → frischer Zyklus, $di=1: Vorberechnung
+             (Galaxie-Scans + Schiff-Gruppierung) läuft einmal und wird in
+             Globals gecacht; dieser DC wird verarbeitet. Danach signalisiert
+             das Relay DN_Collect_Next mit +1 → nächster DC im nächsten Frame.
+             So verteilt sich die Arbeit über mehrere Frames statt alle DCs in
+             einem Frame zu verarbeiten (Late-Game-Spike-Absicherung). ═══ -->
+        <!-- Index aus stabilem Global lesen (NICHT event.param: das geht über
+             das Relay + <delay> verloren bzw. wird zu null, was eine Endlos-
+             Relay-Schleife mit .{null}-Lookup-Fehlern ausgelöst hat). Globals
+             sind beim ?-Operator zuverlässig, der event-builtin nicht. -->
+        <set_value name="$di" exact="if global.$dn_collect_next_idx? then global.$dn_collect_next_idx else 1"/>
+        <do_if value="not $di? or $di lt 1"><set_value name="$di" exact="1"/></do_if>
+        <do_if value="$dnl ge 2 and $di == 1"><debug_text text="'[DN][INF][collect] Loop Start. DCs:' + global.$dn_dc_list.count
                           + ' RolesTable:' + (if global.$dn_ship_roles? then 'ja' else 'nein')"
                     filter="error"/></do_if>
         <!--
@@ -3018,6 +3035,12 @@
         -->
         <do_if value="global.$dn_dc_list? and global.$dn_dc_list.count gt 0
                       and global.$dn_ship_roles?">
+
+          <!-- ── MULTI-FRAME: Vorberechnung nur im ersten Frame ($di==1) eines
+               Zyklus. Ergebnis (Stationsliste + Schiff-pro-DC-Gruppierung +
+               DC-Listen-Snapshot) in Globals zwischenspeichern; Folge-Frames
+               laden den Snapshot statt erneut die Galaxie zu scannen. ── -->
+          <do_if value="$di == 1">
 
           <!-- ── Alle eigenen Stationen UND Baulager sammeln (Quellen UND Ziele) ──
                find_station findet KEINE buildstorage-Objekte (rote Bau-Würfel) →
@@ -3069,9 +3092,26 @@
             <append_to_list name="$transport_ships_by_dc.{$top_cmd_c}" exact="$gcs"/>
           </do_all>
 
-          <!-- ── Pro DC: Trades sammeln, sortieren, an Schiffe verteilen ── -->
-          <do_all exact="global.$dn_dc_list.count" counter="$di">
-            <set_value name="$dc" exact="global.$dn_dc_list.{$di}"/>
+            <!-- Snapshot für die Folge-Frames dieses Zyklus -->
+            <set_value name="global.$dn_collect_stations"    exact="$all_pl_st"/>
+            <set_value name="global.$dn_collect_ships_by_dc"  exact="$transport_ships_by_dc"/>
+            <set_value name="global.$dn_collect_dclist"       exact="global.$dn_dc_list"/>
+          </do_if>
+          <do_else>
+            <!-- Folge-Frame: gecachten Snapshot laden statt neu zu scannen.
+                 Defensiv mit Existenzprüfung (Global-? ist zuverlässig), damit
+                 ein unerwartet fehlender Snapshot keinen harten Fehler wirft. -->
+            <set_value name="$all_pl_st"             exact="if global.$dn_collect_stations?   then global.$dn_collect_stations   else []"/>
+            <set_value name="$transport_ships_by_dc" exact="if global.$dn_collect_ships_by_dc? then global.$dn_collect_ships_by_dc else table[]"/>
+          </do_else>
+
+          <!-- ── Pro DC GENAU EINER pro Frame: Trades sammeln, sortieren, verteilen.
+               DC-Index aus dem stabilen Zyklus-Snapshot (nicht der Live-Liste,
+               die sich zwischen Frames ändern könnte). Der do_all exact="1"
+               erhält die <continue/>-Semantik des Rumpfs (skip-this-DC). ── -->
+          <do_if value="global.$dn_collect_dclist? and $di ge 1 and $di le global.$dn_collect_dclist.count">
+          <do_all exact="1" counter="$dcpass">
+            <set_value name="$dc" exact="global.$dn_collect_dclist.{$di}"/>
             <do_if value="not $dc.exists"><continue/></do_if>
 
             <!-- Sammler-Schiffe dieses DCs aus der Vorberechnung holen -->
@@ -3167,13 +3207,13 @@
             <set_value name="$diag_cont_count" exact="0"/>
             <do_all exact="$free_ships.count" counter="$diagi">
               <set_value name="$diag_ship" exact="$free_ships.{$diagi}"/>
-              <set_value name="$diag_solid"  exact="if @$diag_ship.cargo.capacity.solid?  then $diag_ship.cargo.capacity.solid  else 0"/>
-              <set_value name="$diag_liquid" exact="if @$diag_ship.cargo.capacity.liquid? then $diag_ship.cargo.capacity.liquid else 0"/>
-              <set_value name="$diag_cont"   exact="if @$diag_ship.cargo.capacity.container? then $diag_ship.cargo.capacity.container else 0"/>
+              <set_value name="$diag_solid"  exact="if $diag_ship.cargo.capacity.solid?  then $diag_ship.cargo.capacity.solid  else 0"/>
+              <set_value name="$diag_liquid" exact="if $diag_ship.cargo.capacity.liquid? then $diag_ship.cargo.capacity.liquid else 0"/>
+              <set_value name="$diag_cont"   exact="if $diag_ship.cargo.capacity.container? then $diag_ship.cargo.capacity.container else 0"/>
               <do_if value="$diag_cont gt 0"><set_value name="$diag_cont_count" exact="$diag_cont_count + 1"/></do_if>
               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   DIAG frei: ' + $diag_ship.idcode + ' | Frachtraum container=' + $diag_cont + ' solid=' + $diag_solid + ' liquid=' + $diag_liquid" filter="error"/></do_if>
             </do_all>
-            <set_value name="$diag_ec" exact="if @$dc.cargo.energycells.count? then $dc.cargo.energycells.count else 0"/>
+            <set_value name="$diag_ec" exact="if $dc.cargo.energycells.count? then $dc.cargo.energycells.count else 0"/>
             <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   DIAG ' + $dc.name + ': freie Container-Schiffe=' + $diag_cont_count + '/' + $free_ships.count + ' | energycells-Bestand=' + $diag_ec" filter="error"/></do_if>
 
             <!-- ═══ PHASE B: Schiffe MIT Resten zuerst entladen ═══
@@ -4149,12 +4189,39 @@
             </do_if>
 
           </do_all>
-          <!-- Ende DC-Loop -->
+          </do_if>
+          <!-- Ende Einzel-DC-Verarbeitung -->
+
+          <!-- ── MULTI-FRAME: nächsten DC im nächsten Frame anstoßen (über das
+               Relay DN_Collect_Next, das 1 Frame wartet). Ist dies der letzte
+               DC des Zyklus, endet die Kette hier. ── -->
+          <do_if value="global.$dn_collect_dclist? and $di ge 1 and $di lt global.$dn_collect_dclist.count">
+            <!-- Nächsten Index im stabilen Global ablegen (nicht via param durch
+                 das Relay reichen). signal_cue (NICHT _instantly): respektiert die
+                 <delay> des Relays → der nächste DC wird erst nach ~1 Frame
+                 verarbeitet. -->
+            <set_value name="global.$dn_collect_next_idx" exact="$di + 1"/>
+            <signal_cue cue="DN_Collect_Next"/>
+          </do_if>
 
         </do_if>
         <!-- Ende dc_list gt 0 -->
 
         <!-- Self-Reset: Cue für nächsten checktime-Zyklus reaktivieren -->
+      </actions>
+    </cue>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         MULTI-FRAME-RELAY  –  wartet 1 Frame und stößt dann den nächsten
+         DC-Schritt von DN_Do_Collect an. So wird die Collector-Arbeit über
+         mehrere Frames verteilt statt alle DCs in einem Frame abzuarbeiten.
+         Der nächste DC-Index steht in global.$dn_collect_next_idx (stabil,
+         wird NICHT über param gereicht, da param über die <delay> verloren ging). -->
+    <cue name="DN_Collect_Next" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <delay min="1ms" max="1ms"/>
+      <actions>
+        <signal_cue_instantly cue="DN_Do_Collect"/>
       </actions>
     </cue>
 
