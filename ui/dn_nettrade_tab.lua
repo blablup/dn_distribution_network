@@ -404,6 +404,50 @@ local function clearStockOverride(station64, ware)
     end
 end
 
+-- ── Lokale Lager-Limit-Sperre (per Ware + DC) ────────────────────────────────
+-- Persistente, Lua-eigene Blackboard-Tabelle auf der Player-Entity:
+--   $dn_saved_limit_locks = { ["dc"..stationId] = { [wareId] = true } }
+-- Gesetzt im NetTrade-Tab (nur Nicht-Ref-DCs), gelesen im Sync (dn_sync.lua):
+-- gesperrte Waren behalten ihr lokales Lager-Limit (Sync ueberschreibt nicht).
+-- WICHTIG: Der Stations-Key MUSS nicht-numerisch sein ("dc"-Prefix). X4 wandelt
+-- numerisch aussehende String-Keys ("71637") beim Blackboard-Round-Trip in echte
+-- Integer-Keys um → das Zurueck-Lesen mit tostring(id) liefert dann nil und die
+-- Sperre "klappte" nie zurueck. Mit Prefix bleibt es ein String-Key.
+local function lockStationKey(station64) return "dc" .. tostring(station64) end
+-- Wert-Konvention: 1 = gesperrt (NICHT boolean true — X4-Blackboard speichert
+-- booleans nicht zuverlaessig zurueck; der Rest des Mods nutzt ueberall 0/1).
+local function lockTruthy(v) return v ~= nil and v ~= 0 and v ~= false end
+local function isLimitLocked(station64, ware)
+    if not dnnt.playerId then return false end
+    local locks = GetNPCBlackboard(dnnt.playerId, "$dn_saved_limit_locks")
+    if type(locks) ~= "table" then return false end
+    local s = locks[lockStationKey(station64)]
+    if type(s) ~= "table" then return false end
+    return lockTruthy(s[ware]) or lockTruthy(s["$" .. ware])
+end
+local function setLimitLocked(station64, ware, locked)
+    if not dnnt.playerId then return end
+    local locks = GetNPCBlackboard(dnnt.playerId, "$dn_saved_limit_locks")
+    if type(locks) ~= "table" then locks = {} end
+    local key = lockStationKey(station64)
+    if locked then
+        if type(locks[key]) ~= "table" then locks[key] = {} end
+        locks[key][ware] = 1
+    elseif type(locks[key]) == "table" then
+        locks[key][ware] = nil
+        if next(locks[key]) == nil then locks[key] = nil end   -- leeren Eintrag aufraeumen
+    end
+    SetNPCBlackboard(dnnt.playerId, "$dn_saved_limit_locks", locks)
+    -- Diagnose: sofort zurueck-lesen, um Round-Trip-Verhalten zu verifizieren.
+    local rb = GetNPCBlackboard(dnnt.playerId, "$dn_saved_limit_locks")
+    local rbType = type(rb)
+    local rbStation = (rbType == "table") and type(rb[key]) or "n/a"
+    local rbVal = (rbType == "table" and type(rb[key]) == "table") and tostring(rb[key][ware]) or "n/a"
+    log(string.format("setLimitLocked station=%s ware=%s locked=%s | readback: locks=%s station[%s]=%s ware=%s",
+        tostring(station64), tostring(ware), tostring(locked),
+        rbType, key, tostring(rbStation), rbVal))
+end
+
 -- ── UI-Konstanten ─────────────────────────────────────────────────────────────
 -- config wird in init() via menu.uix_getConfig() gesetzt und enthaelt
 -- (wie bei SSA) mapFontSize + mapRowHeight.
@@ -632,7 +676,7 @@ local function renderTab(infoFrame, instance)
     ftable:setColWidthPercent(6, 14)              -- Limit
     ftable:setColWidth(7, pctW, false)            -- (reserve / Auto)
     ftable:setColWidth(8, pctW, false)            -- % Kapazitaet
-    ftable:setColWidth(9, rh, false)              -- (reserve)
+    ftable:setColWidth(9, pctW, false)            -- Lokale Limit-Sperre (Checkbox)
     ftable:setDefaultBackgroundColSpan(1, 9)
     ftable:setDefaultCellProperties("text",   { minRowHeight = rh, fontsize = fs })
     ftable:setDefaultCellProperties("button", { height = rh })
@@ -711,6 +755,13 @@ local function renderTab(infoFrame, instance)
             signalUIEvent("NetTradeForceSync")
             dnnt.cache = nil
             menu.refreshInfoFrame()
+            -- Der Sync laeuft asynchron ueber mehrere MD-Frames (1 DC/Frame). Der
+            -- sofortige Refresh oben zeigt noch alte Limits; daher zusaetzlich einen
+            -- verzoegerten Refresh einplanen (siehe onUpdate-Hook in init()).
+            if menu then
+                local now = (GetCurRealTime and GetCurRealTime()) or 0
+                menu.dn_nt_pendingRefreshAt = now + 3.0
+            end
         end
         sRow[5]:setColSpan(5):createText(
             "Synchronisiert Ware-Limits aller DCs von der Ref-DC.",
@@ -749,6 +800,10 @@ local function renderTab(infoFrame, instance)
     cRow[6]:createText("Limit",   { halign = "right",  fontsize = fs })
     cRow[7]:createText("Auto",    { halign = "center", fontsize = fs })
     cRow[8]:createText("%Kap",    { halign = "right",  fontsize = fs })
+    -- Spalte 9 = lokale Lager-Limit-Sperre (nur auf Nicht-Ref-DCs editierbar).
+    if isDC and not isRef then
+        cRow[9]:createText("Sperre", { halign = "center", fontsize = fs })
+    end
 
     if numWares == 0 then
         local eRow = ftable:addRow(false, { interactive = false })
@@ -768,6 +823,14 @@ local function renderTab(infoFrame, instance)
         local wc       = w._conf
         local capW     = w.id
         local expanded = dnnt.expanded[w.id] and true or false
+        -- Lokale Lager-Limit-Sperre nur auf Nicht-Ref-DCs relevant. Ist eine Ware
+        -- gesperrt, darf ihr Limit auf DIESER DC lokal editiert werden (Auto +
+        -- Belegungs-Slider werden aktiv) und der Sync ueberschreibt es nicht.
+        local lockApplies = isDC and not isRef and not aggregateMode
+        local locked      = lockApplies and isLimitLocked(station64, w.id)
+        -- Editierbarkeit der Belegung: Ref-DC/Nicht-DC (belegBaseEditable) ODER
+        -- lokal gesperrte Ware auf einer Nicht-Ref-DC.
+        local wareEditable = belegBaseEditable or locked
 
         local wRow = ftable:addRow("dnnt_ware_" .. tostring(w.id),
             { bgColor = Color and Color["row_background_unselectable"] })
@@ -783,9 +846,10 @@ local function renderTab(infoFrame, instance)
         wRow[4]:createText(fmt(w.stock),                        { halign = "right", fontsize = fs })
         wRow[5]:createText(string.format("%.1f%%", w.stockPct), { halign = "right", fontsize = fs })
         wRow[6]:createText(fmt(w.limit),                        { halign = "right", fontsize = fs })
-        -- Auto-Checkbox (col7): Haken = automatisch zugewiesen. Nur klickbar auf
-        -- Ref-DC oder Nicht-DC (sonst per Sync von der Ref-DC ueberschrieben).
-        wRow[7]:createCheckBox(w.isAuto, { active = belegBaseEditable, height = rh, width = rh })
+        -- Auto-Checkbox (col7): Haken = automatisch zugewiesen. Klickbar auf
+        -- Ref-DC/Nicht-DC ODER bei lokal gesperrter Ware (sonst per Sync von der
+        -- Ref-DC ueberschrieben).
+        wRow[7]:createCheckBox(w.isAuto, { active = wareEditable, height = rh, width = rh })
         wRow[7].handlers.onClick = function(_, checked)
             if checked then
                 clearStockOverride(station64, capW)            -- Auto wiederherstellen
@@ -796,6 +860,17 @@ local function renderTab(infoFrame, instance)
             menu.refreshInfoFrame()
         end
         wRow[8]:createText(string.format("%.1f%%", w.allocPct), { halign = "right", fontsize = fs })
+        -- Sperre-Checkbox (col9): nur auf Nicht-Ref-DCs. Gesetzt = Sync laesst das
+        -- Lager-Limit dieser Ware auf dieser DC unangetastet (lokale Hoheit).
+        if lockApplies then
+            wRow[9]:createCheckBox(locked, { active = true, height = rh, width = rh,
+                mouseOverText = "Lager-Limit dieser Ware lokal sperren (Sync ueberschreibt es nicht)" })
+            wRow[9].handlers.onClick = function(_, checked)
+                setLimitLocked(station64, w.id, checked)
+                dnnt.cache = nil
+                menu.refreshInfoFrame()
+            end
+        end
 
         if expanded then
             -- (1) Belegung Stk. → Storage-Limit DIESER Station.
@@ -804,7 +879,7 @@ local function renderTab(infoFrame, instance)
                 and math.floor(w.typeCap / w.volume) or 0
             if maxUnits < w.limit then maxUnits = w.limit end
             if maxUnits < 1 then maxUnits = 1 end
-            local belegEditable = belegBaseEditable and (not w.isAuto)
+            local belegEditable = wareEditable and (not w.isAuto)
             addSliderRow(ftable, "dnnt_belegung_" .. capW, "Belegung Stk.:",
                 { min = 0, max = maxUnits, start = math.min(w.limit, maxUnits),
                   step = math.max(1, math.floor(maxUnits / 100)),
@@ -997,6 +1072,35 @@ local function init()
     menu.registerCallback("info_sub_menu_to_show",      cb_toShow,     DN_NT_MOD_ID)
     menu.registerCallback("info_sub_menu_is_valid_for", cb_isValidFor, DN_NT_MOD_ID)
     menu.registerCallback("info_sub_menu_create",       cb_onCreate,   DN_NT_MOD_ID)
+
+    -- Verzoegerter Refresh nach manuellem Ware-Sync: MapMenu ruft menu.onUpdate
+    -- jeden Frame. Wir haengen uns EINMAL pro Menue-Tabelle ein (Flag auf der
+    -- Tabelle verhindert Mehrfach-Wrapping ueber UI-Reloads). Die eigentliche
+    -- Refresh-Logik liegt als menu.dn_nt_doRefresh auf der Tabelle und wird bei
+    -- jedem init() neu gesetzt → ein evtl. alter Wrapper ruft trotzdem die
+    -- aktuelle Closure (mit aktuellem dnnt) auf, keine Stale-Upvalue-Probleme.
+    menu.dn_nt_doRefresh = function()
+        dnnt.cache = nil
+        if type(menu.refreshInfoFrame) == "function" then menu.refreshInfoFrame() end
+    end
+    if not menu.dn_nt_onUpdateHooked then
+        menu.dn_nt_onUpdateHooked = true
+        local orig = menu.onUpdate
+        menu.onUpdate = function(...)
+            if orig then orig(...) end
+            local due = menu.dn_nt_pendingRefreshAt
+            if due then
+                local now = (GetCurRealTime and GetCurRealTime()) or 0
+                if now >= due then
+                    menu.dn_nt_pendingRefreshAt = nil
+                    if type(menu.dn_nt_doRefresh) == "function" then
+                        menu.dn_nt_doRefresh()
+                    end
+                end
+            end
+        end
+        log("onUpdate-Hook fuer verzoegerten Sync-Refresh installiert")
+    end
 
     dnnt.playerId = ConvertStringTo64Bit(tostring(C.GetPlayerID()))
     log("init() fertig, playerId=" .. tostring(dnnt.playerId))

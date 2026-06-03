@@ -254,8 +254,18 @@ local function loadSingleWare(tgtID64, ware, tgtData)
     return entry
 end
 
+-- Ware lokal gesperrt? Wert-Konvention 1 (X4-Blackboard speichert booleans nicht
+-- zuverlaessig zurueck) — daher truthy (nicht-nil, nicht-0) statt == true pruefen.
+-- Defensiv auch den $-praefixierten Key beruecksichtigen.
+local function isWareLocked(lockedWares, ware)
+    if type(lockedWares) ~= "table" then return false end
+    local v = lockedWares[ware]
+    if v == nil then v = lockedWares["$" .. ware] end
+    return v ~= nil and v ~= 0 and v ~= false
+end
+
 -- Sync eine Ziel-Station
-local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy)
+local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares)
     mgSell = mgSell or {}
     mgBuy  = mgBuy  or {}
     local capPct = isPrioDC and prioMaxPct or prioMinPct
@@ -289,19 +299,28 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                 -- (Funktioniert im UI-Lua-Kontext; frueher faelschlich als
                 -- "sandboxed" ausgelassen.) BuyLimit unten bleibt fuer die
                 -- dynamische bedarfsbasierte Verteilung.
-                local vol      = (src.volume and src.volume > 0) and src.volume or 1
-                local srcCapM3 = srcData.caps[src.transport] or 0
-                local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
-                local tgtUnits = (tgtCap > 0) and math.floor(refFrac * tgtCap / vol) or 0
-                -- UNTERGRENZE: das Lagerziel darf nie unter dem aktuell GELAGERTEN
-                -- Bestand dieser DC (+2% Puffer) liegen, sonst stuende die Ware ueber
-                -- 100% (passt nicht). So passt die netzwerkweite Menge garantiert.
-                local tgtFloor = math.ceil((tgt.stock or 0) * 1.02)
-                if tgtUnits < tgtFloor then tgtUnits = tgtFloor end
-                if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
-                    nOvr = nOvr + 1
-                    -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
-                    tgt.storageLimit = tgtUnits
+                -- AUSNAHME: hat der Spieler das Lager-Limit dieser Ware auf DIESER
+                -- DC lokal gesperrt (NetTrade-Tab), wird es NICHT ueberschrieben.
+                -- tgt.storageLimit behaelt dann den aktuellen lokalen Wert (fuer die
+                -- Buy/Sell-Limit-Berechnung weiter unten).
+                local locked = isWareLocked(lockedWares, ware)
+                if locked then
+                    log("  Frachtraum lokal gesperrt -> nicht synchronisiert: " .. tostring(ware))
+                else
+                    local vol      = (src.volume and src.volume > 0) and src.volume or 1
+                    local srcCapM3 = srcData.caps[src.transport] or 0
+                    local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
+                    local tgtUnits = (tgtCap > 0) and math.floor(refFrac * tgtCap / vol) or 0
+                    -- UNTERGRENZE: das Lagerziel darf nie unter dem aktuell GELAGERTEN
+                    -- Bestand dieser DC (+2% Puffer) liegen, sonst stuende die Ware ueber
+                    -- 100% (passt nicht). So passt die netzwerkweite Menge garantiert.
+                    local tgtFloor = math.ceil((tgt.stock or 0) * 1.02)
+                    if tgtUnits < tgtFloor then tgtUnits = tgtFloor end
+                    if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
+                        nOvr = nOvr + 1
+                        -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
+                        tgt.storageLimit = tgtUnits
+                    end
                 end
 
                 -- ──────────────────────────────────────────────────────
@@ -433,7 +452,8 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
     -- mindestens den aktuellen Bestand als Lagerziel sichern.
     for _, ware in ipairs(tgtData.wares) do
         local t = tgtData.wareMap[ware]
-        if t and (t.stock or 0) > 0 and not srcData.wareMap[ware] then
+        local locked = isWareLocked(lockedWares, ware)
+        if t and (t.stock or 0) > 0 and not srcData.wareMap[ware] and not locked then
             if setStockOverride(tgtID64, ware, math.ceil(t.stock * 1.02)) then nOvr = nOvr + 1 end
         end
     end
@@ -619,12 +639,26 @@ local function onSyncRequest(_, seq)
     -- Per-Ware-TradeRule NICHT fest setzt (der Loop ist alleiniger Besitzer).
     local mgSell, mgBuy = trManagedWareSets(pid)
 
+    -- Lokale Lager-Limit-Sperren DIESER Ziel-DC (NetTrade-Tab, Item: per-Ware-
+    -- Override). Lua-eigene persistente Blackboard-Tabelle, keyed by Stations-ID
+    -- mit "dc"-Prefix (numerische String-Keys wuerden von X4 beim Blackboard-
+    -- Round-Trip in Integer-Keys gewandelt → Lesen mit tostring(id) liefert nil):
+    --   $dn_saved_limit_locks = { ["dc"..stationId] = { [wareId] = true } }
+    -- Fuer gesperrte Waren ueberspringt syncDC die Frachtraumzuweisung.
+    local tgtLocks = nil
+    do
+        local allLocks = GetNPCBlackboard(pid, "$dn_saved_limit_locks")
+        if type(allLocks) == "table" then
+            tgtLocks = allLocks["dc" .. tostring(tgtID64)]
+        end
+    end
+
     local isPrioDC = (prioFlag == 1) or (prioFlag == true)
     log(string.format("Job #%s: %s -> %s%s (%d Quell-Waren)",
         tostring(seq), tostring(refID64), tostring(tgtID64),
         isPrioDC and " [PRIO]" or "", #srcData.wares))
 
-    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy)
+    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, tgtLocks)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 
