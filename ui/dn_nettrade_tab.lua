@@ -52,6 +52,9 @@ local dnnt = {
     onlyConfigured = false,   -- Filter Toggle State
     aggregateAll   = false,   -- Belegung über ALLE DCs aggregiert anzeigen (nur DC)
     expanded       = {},      -- Set: { [wareId] = true } aufgeklappte Waren (mehrere moeglich)
+    autoConfigDraft = nil,    -- optimistischer Anzeige-Wert der Auto-Konfig-Checkbox
+                              -- (MD verarbeitet das Toggle-Event erst im naechsten
+                              --  Frame; ohne Draft springt die Checkbox zurueck)
 }
 
 -- ── Logging ───────────────────────────────────────────────────────────────────
@@ -141,6 +144,40 @@ local function isRefDC(object)
         end
     end
     return false
+end
+
+-- ── Prio-DC-Erkennung ─────────────────────────────────────────────────────────
+-- MD setzt auf dem Manager einer Prioritaets-DC das Flag $dn_is_prio.
+local function isPrioDC(object)
+    if not object or object == 0 then return false end
+    local ok, manager = pcall(function() return GetComponentData(object, "tradenpc") end)
+    if ok and manager then
+        local mgr64 = ConvertIDTo64Bit(manager)
+        if mgr64 and mgr64 ~= 0 then
+            local flag = GetNPCBlackboard(mgr64, "$dn_is_prio")
+            if flag == true or flag == 1 then return true end
+        end
+    end
+    return false
+end
+
+-- ── Auto-Konfiguration: laeuft sie im Sync-Loop? ─────────────────────────────
+-- MD persistiert den Schalter auf player.entity.$dn_saved_autoconfig_in_loop
+-- (0/1). Fehlt der Wert (nie umgeschaltet) → false (Default).
+local function isAutoConfigEnabled()
+    if not dnnt.playerId then return false end
+    local v = GetNPCBlackboard(dnnt.playerId, "$dn_saved_autoconfig_in_loop")
+    return (tonumber(v) or 0) > 0
+end
+
+-- ── Generisches UI-Event an MD senden (ohne Payload) ─────────────────────────
+-- Nutzt dieselbe Bruecke wie sendUpdate(): AddUITriggeredEvent("DN", control)
+-- → MD-Cue mit passendem event_ui_triggered reagiert.
+local function signalUIEvent(control)
+    if type(AddUITriggeredEvent) == "function" then
+        AddUITriggeredEvent("DN", control)
+    end
+    log("signalUIEvent control=" .. tostring(control))
 end
 
 -- ── DC-Liste aus Blackboard ──────────────────────────────────────────────────
@@ -405,21 +442,31 @@ local function attachHeaderAndDisplay(infoFrame, ftable, instance, infoBorder)
     end
     local frameHeight = (infoFrame.properties and infoFrame.properties.height)
         and math.floor(infoFrame.properties.height) or nil
-    if tableHeader and tableHeader.properties and ftable and ftable.properties then
-        local hh = 0
-        pcall(function() hh = tableHeader:getFullHeight() end)
-        ftable.properties.y = (tableHeader.properties.y or 0) + hh + (Helper.borderSize or 0)
-        -- Scrollen statt Pagination (SSA-Pattern): wenn der Tabelleninhalt hoeher
-        -- ist als der verfuegbare Frame, maxVisibleHeight setzen → die Tabelle
-        -- wird scrollbar (genau wie station_storage_allocation).
+
+    -- (A) Tabelle unter den Header-Strip positionieren (falls vorhanden).
+    if ftable and ftable.properties then
+        if tableHeader and tableHeader.properties then
+            local hh = 0
+            pcall(function() hh = tableHeader:getFullHeight() end)
+            ftable.properties.y = (tableHeader.properties.y or 0) + hh + (Helper.borderSize or 0)
+        end
+        -- (B) Hoehe IMMER auf den Frame deckeln (SSA-Pattern, station_storage_
+        -- allocation Z. 942). Wird die Tabelle hoeher als der Frame und ist KEIN
+        -- maxVisibleHeight gesetzt, ueberlaeuft sie → der komplette Frame schlaegt
+        -- bei der Validierung fehl und verschwindet (der gemeldete Bug). Deshalb
+        -- bedingungslos setzen (nicht nur wenn fullH > avail) und auch dann, wenn
+        -- der Header fehlt. Die fixed-Zeilen bleiben oben gepinnt, der Rest scrollt.
         if frameHeight then
-            local fullH = 0
-            pcall(function() fullH = ftable:getFullHeight() end)
-            local avail = frameHeight - ftable.properties.y - (Helper.frameBorder or Helper.borderSize or 0)
-            if fullH > avail and avail > 0 then
+            local avail = frameHeight - (ftable.properties.y or 0)
+                          - (Helper.frameBorder or Helper.borderSize or 0)
+            if avail and avail > 0 then
                 ftable.properties.maxVisibleHeight = avail
             end
         end
+    end
+
+    -- (C) Tab-Navigations-Verbindungen (nur sinnvoll mit Header-Strip).
+    if tableHeader and tableHeader.properties then
         local isLeft = (instance == "left")
         pcall(function()
             if isLeft and menu.playerinfotable then
@@ -497,8 +544,9 @@ local function renderTab(infoFrame, instance)
     --   - DC-Station         → Belegung + Netzwerk-Handel-Slider
     --   - Spieler-Nicht-DC   → nur Belegung (keine Netzwerk-Slider)
     --   - Belegung editierbar → nur auf Ref-DC ODER Nicht-DC, und nur wenn manuell
-    local isDC  = isDCStation(station)
-    local isRef = isDC and isRefDC(station)
+    local isDC   = isDCStation(station)
+    local isRef  = isDC and isRefDC(station)
+    local isPrio = isDC and (not isRef) and isPrioDC(station)
     local aggregateMode = isDC and dnnt.aggregateAll
     -- Belegung editierbar: nur Ref-DC oder Nicht-DC, und NICHT im Aggregat-Modus
     -- (dort ist die summierte Belegung nur eine read-only Übersicht).
@@ -514,6 +562,7 @@ local function renderTab(infoFrame, instance)
         dnnt.drafts       = {}
         dnnt.lastStation  = stKey
         dnnt.expanded     = {}
+        dnnt.autoConfigDraft = nil   -- bei Stationswechsel echten MD-Wert neu lesen
     end
 
     if not dnnt.cache then
@@ -618,6 +667,55 @@ local function renderTab(infoFrame, instance)
                 or (isDC and "Netzwerk-Handel" or "Lager-Belegung"),
             numWares),
         { halign = "center", fontsize = fs, font = "Helper.standardFontBold" })
+
+    -- ── DC-Typ-Hinweis + Auto-Konfig-Schalter + Ware-Sync-Button ──
+    -- Alles als fixed-Zeilen → bleiben beim Scrollen oben sichtbar.
+    if isDC then
+        -- (a) DC-Typ-Hinweis (Referenz-DC / Prio-DC / normale DC).
+        local dcKind = isRef and "Referenz-DC"
+            or (isPrio and "Prioritaets-DC" or "Normale DC")
+        local dcColor = isRef and (Color and Color["text_positive"])
+            or (isPrio and (Color and Color["text_warning"]) or nil)
+        local iRow = ftable:addRow(false, { fixed = true })
+        iRow[1]:setColSpan(9):createText("Diese Station: " .. dcKind,
+            { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
+        if dcColor then iRow[1].properties.color = dcColor end
+
+        -- (b) Auto-Konfiguration: Status + Umschalt-Checkbox (netzwerk-global).
+        -- Optimistische Anzeige: liegt ein Draft vor (gerade geklickt), diesen
+        -- zeigen, sonst den echten MD-Wert. Grund: das Toggle-UI-Event wird von
+        -- MD erst im naechsten Frame verarbeitet; das refreshInfoFrame() direkt
+        -- nach dem Klick laese sonst noch den ALTEN Wert → Checkbox springt zurueck.
+        local autoOn = isAutoConfigEnabled()
+        if dnnt.autoConfigDraft ~= nil then autoOn = dnnt.autoConfigDraft end
+        local acRow = ftable:addRow("dnnt_autoconfig", { fixed = true })
+        acRow[1]:createCheckBox(autoOn, { active = true, height = rh, width = rh })
+        acRow[1].handlers.onClick = function(_, checked)
+            -- Sofort optimistisch merken (= der angeklickte Zielzustand), dann
+            -- MD toggeln lassen. DN_Toggle_AutoConfig flippt seinen Wert; da der
+            -- Draft den gewuenschten Zielzustand haelt, bleiben beide konsistent.
+            dnnt.autoConfigDraft = checked and true or false
+            signalUIEvent("NetTradeToggleAuto")
+            menu.refreshInfoFrame()
+        end
+        acRow[2]:setColSpan(8):createText(
+            autoOn and "Auto-Konfiguration AKTIV (laeuft im Sync-Loop)"
+                or "Auto-Konfiguration inaktiv",
+            { halign = "left", fontsize = fs })
+
+        -- (c) Ware-Sync-Button (loest DN_Sync_Force aus → inkl. Auto-Konfig-Neuberechnung).
+        local sRow = ftable:addRow("dnnt_sync", { fixed = true })
+        sRow[1]:setColSpan(4):createButton({ height = rh, cellBGColor = Color and Color["row_background"] })
+            :setText("Ware-Sync ausfuehren", { halign = "center", fontsize = fs })
+        sRow[1].handlers.onClick = function()
+            signalUIEvent("NetTradeForceSync")
+            dnnt.cache = nil
+            menu.refreshInfoFrame()
+        end
+        sRow[5]:setColSpan(5):createText(
+            "Synchronisiert Ware-Limits aller DCs von der Ref-DC.",
+            { halign = "left", fontsize = fs, color = Color and Color["text_inactive"] })
+    end
 
     -- Filter-/Aggregat-Checkboxen nur auf DC sinnvoll (Netzwerk-Konfig ist DC-global).
     if isDC then
@@ -784,7 +882,9 @@ local function renderTab(infoFrame, instance)
         local ti   = typeInfo[tr] or { name = tr, capacity = 0, spaceUsed = 0 }
         local list = groups[tr]
         -- Blaue Typ-Kopfzeile mit Belegungs-Bar (readOnly, NICHT aufklappbar).
-        local tRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
+        -- NICHT fixed: muss mit dem Inhalt scrollen (sonst pinnen mehrere Typ-
+        -- Kopfzeilen oben und fressen den scrollbaren Bereich auf).
+        local tRow = ftable:addRow(false, { bgColor = Color and Color["row_title_background"] })
         tRow[1]:setColSpan(9):createSliderCell({
             height   = rh,
             start    = ti.spaceUsed,
