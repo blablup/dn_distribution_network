@@ -3364,14 +3364,45 @@
 
             <set_value name="$trades" exact="[]"/>
 
+            <!-- ── DISTANZ-CACHE: gatedistance ist statisch (Gate-Netz aendert
+                 sich praktisch nie) → einmal berechnen, NIE invalidieren.
+                 max_jumps wird live beim Lesen angewandt, daher braucht eine
+                 Skill-Aenderung KEINE Invalidierung; neue Sektoren fuellen
+                 lazy on miss. global.$dn_secdist.{fromSektor}.{toSektor} =
+                 Sprung-Distanz (mehrere DCs im selben Sektor teilen Eintraege).
+                 $dc_reach = stations-ref-keyed Distanztabelle DIESES DC fuer
+                 diesen Frame, EINMAL aufgebaut statt im N*W*N-Kern (Z.3494)
+                 pro (Quelle,Ware) neu berechnet. ── -->
+            <set_value name="$dcsec" exact="$dc.sector"/>
+            <do_if value="not global.$dn_secdist?"><set_value name="global.$dn_secdist" exact="table[]"/></do_if>
+            <do_if value="not global.$dn_secdist.{$dcsec}?"><set_value name="global.$dn_secdist.{$dcsec}" exact="table[]"/></do_if>
+            <set_value name="$dc_reach" exact="table[]"/>
+            <do_all exact="$all_pl_st.count" counter="$dri">
+              <set_value name="$drs" exact="$all_pl_st.{$dri}"/>
+              <do_if value="not $drs.exists"><continue/></do_if>
+              <set_value name="$drsec" exact="$drs.sector"/>
+              <do_if value="not global.$dn_secdist.{$dcsec}.{$drsec}?">
+                <set_value name="$drd" exact="@$dcsec.gatedistance.{$drsec}"/>
+                <do_if value="not $drd?"><set_value name="$drd" exact="0"/></do_if>
+                <set_value name="global.$dn_secdist.{$dcsec}.{$drsec}" exact="$drd"/>
+              </do_if>
+              <set_value name="$dc_reach.{$drs}" exact="global.$dn_secdist.{$dcsec}.{$drsec}"/>
+            </do_all>
+
             <do_all exact="$all_pl_st.count" counter="$src_i">
               <set_value name="$src" exact="$all_pl_st.{$src_i}"/>
               <do_if value="not $src.exists"><continue/></do_if>
 
-              <!-- Reichweiten-Check: Quelle muss in Reichweite des DC-Managers sein -->
-              <set_value name="$src_dc_dist" exact="@$dc.sector.gatedistance.{$src.sector}"/>
-              <do_if value="not $src_dc_dist?"><set_value name="$src_dc_dist" exact="0"/></do_if>
+              <!-- Reichweiten-Check: Quelle muss in Reichweite des DC-Managers sein
+                   (Distanz aus dem Per-Frame-Cache statt erneutem gatedistance). -->
+              <set_value name="$src_dc_dist" exact="if $dc_reach.{$src}? then $dc_reach.{$src} else 0"/>
               <do_if value="$src_dc_dist gt $max_jumps"><continue/></do_if>
+
+              <!-- Quell-Sektor-Subtabelle einmal je (erreichbarer) Quelle anlegen,
+                   damit der Scoring-Lookup (Z.~3710, src→dst) nur noch den Blatt-
+                   wert lazy berechnen muss. -->
+              <set_value name="$srcsec" exact="$src.sector"/>
+              <do_if value="not global.$dn_secdist.{$srcsec}?"><set_value name="global.$dn_secdist.{$srcsec}" exact="table[]"/></do_if>
 
               <!-- Quell-Filter:
                    DC-Stationen sind IMMER Quelle (auch wenn sie Baulager haben).
@@ -3490,9 +3521,9 @@
                   <set_value name="$dst" exact="$all_pl_st.{$dst_i}"/>
                   <do_if value="$dst == $src or not $dst.exists"><continue/></do_if>
 
-                  <!-- Reichweiten-Check: Ziel muss in Reichweite des DC-Managers sein -->
-                  <set_value name="$dst_dc_dist" exact="@$dc.sector.gatedistance.{$dst.sector}"/>
-                  <do_if value="not $dst_dc_dist?"><set_value name="$dst_dc_dist" exact="0"/></do_if>
+                  <!-- Reichweiten-Check: Ziel muss in Reichweite des DC-Managers sein
+                       (Distanz aus dem Per-Frame-Cache statt erneutem gatedistance). -->
+                  <set_value name="$dst_dc_dist" exact="if $dc_reach.{$dst}? then $dc_reach.{$dst} else 0"/>
                   <do_if value="$dst_dc_dist gt $max_jumps"><continue/></do_if>
 
                   <set_value name="$dst_cur_w" exact="$dst.cargo.{$w}.count"/>
@@ -3706,9 +3737,16 @@
 
                   <do_if value="$skip_dst or $prio le 0"><continue/></do_if>
 
-                  <!-- Score: Priorität / Distanz-Faktor + Random-Jitter für Tiebreaker -->
-                  <set_value name="$dist_jumps" exact="@$src.sector.gatedistance.{$dst.sector}"/>
-                  <do_if value="not $dist_jumps?"><set_value name="$dist_jumps" exact="0"/></do_if>
+                  <!-- Score: Priorität / Distanz-Faktor + Random-Jitter für Tiebreaker.
+                       Distanz src→dst aus dem statischen Cache (Blattwert lazy
+                       berechnet; Quell-Subtabelle wurde oben je Quelle angelegt). -->
+                  <set_value name="$dstsec_sc" exact="$dst.sector"/>
+                  <do_if value="not global.$dn_secdist.{$srcsec}.{$dstsec_sc}?">
+                    <set_value name="$dj_gd" exact="@$srcsec.gatedistance.{$dstsec_sc}"/>
+                    <do_if value="not $dj_gd?"><set_value name="$dj_gd" exact="0"/></do_if>
+                    <set_value name="global.$dn_secdist.{$srcsec}.{$dstsec_sc}" exact="$dj_gd"/>
+                  </do_if>
+                  <set_value name="$dist_jumps" exact="global.$dn_secdist.{$srcsec}.{$dstsec_sc}"/>
                   <set_value name="$dist_factor" exact="$dist_jumps + 1"/>
                   <set_value name="$score" exact="$prio * 1.0f / $dist_factor"/>
                   <!-- Kleiner Random-Jitter (0.000-0.999) verteilt Trades bei gleichem
