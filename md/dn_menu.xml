@@ -1296,8 +1296,9 @@
             <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
               param="table[$col=2, $text={55701,1502} + ': ' + $dc_coll_idle + '/' + $dc_coll
                                         + '   ' + {55701,1503} + ': ' + $dc_trade_idle + '/' + $dc_trade]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-              param="table[$col=3, $text=$dc_fill + '%']"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar"
+              param="table[$col=3, $current=$dc_fill, $start=$dc_fill, $max=100,
+                           $width=150, $mouseOverText=$dc_fill + '%']"/>
           </do_all>
 
           <!-- Netzwerk-Gesamtzeile -->
@@ -1316,8 +1317,9 @@
             param="table[$col=1, $colSpan=2,
                          $text={55701, 1506} + '  ' + $net_total_ships + ' ' + {55701, 1507}
                                + '  (' + $net_idle_ships + ' ' + {55701, 1505} + ')']"/>
-          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-            param="table[$col=3, $text={55701, 1508} + ' ' + $net_avg_fill + '%']"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar"
+            param="table[$col=3, $current=$net_avg_fill, $start=$net_avg_fill, $max=100,
+                         $width=150, $mouseOverText={55701, 1508} + ' ' + $net_avg_fill + '%']"/>
         </do_else>
 
         <!-- Zurück-Button am Ende (wie Settings/Schiffe/Stationen – dort funktioniert er zuverlässig) -->
