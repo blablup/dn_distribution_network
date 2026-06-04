@@ -33,7 +33,7 @@ local C   = ffi.C
 -- *** Konstanten ***
 
 local MODE     = "dnNetworkOverview"
-local TAB_ICON = "mapst_fs_trade"
+local TAB_ICON = "dn_network"   -- eigenes Mod-Icon (libraries/icons.xml)
 
 -- Transport-Typ-Reihenfolge + deutsche Anzeigenamen.
 -- Schluessel = Transport-Tag wie vom Spiel geliefert.
@@ -61,6 +61,12 @@ local dno = {
     -- Daten-Cache (alle N Renders neu, oder bei Listen-Aenderung)
     dataRefreshInterval = 3,
     dataCache           = nil,  -- { turnCounter, hash, data }
+
+    -- Aufgeklappte Stationen + Unter-Abschnitte (Key = tostring(id64) -> true)
+    expandedStations = {},
+    expandedFracht   = {},   -- Unter-Abschnitt "Belegung nach Frachttyp"
+    expandedWaren    = {},   -- Unter-Abschnitt "Waren" (pro-Ware-Statistik)
+    expandedShips    = {},   -- Unter-Abschnitt "Transporter" (Rolle x Frachttyp)
 }
 
 -- *** Logging ***
@@ -93,8 +99,9 @@ local function fmtInt(n)
     return ConvertIntegerString(Helper.round(n or 0), true, 0, true, false)
 end
 
--- Belegungs-String "12.345 / 50.000 m\195\179 (25%)" inkl. Farbcode nach Fuellgrad.
-local CUBIC = " m\195\179"  -- " m³"
+-- Belegungs-String "12.345 / 50.000 m\194\179 (25%)" inkl. Farbcode nach Fuellgrad.
+-- WICHTIG: m\194\179 = UTF-8 (0xC2 0xB3) fuer "m\195\179"; 0xC3 0xB3 waere faelschlich "\195\179".
+local CUBIC = " m\194\179"  -- " m³" (U+00B3 SUPERSCRIPT THREE)
 
 local function pctColor(pct)
     if pct >= 90 then return Color["text_error"]    or Color["text_normal"]
@@ -135,25 +142,54 @@ local function getDCList()
 end
 
 --- Schiffsrollen aus dem Blackboard.
---- Liefert { transport = { id64, ... }, sell = { id64, ... } }.
+--- Liefert { transport = { id64, ... }, sell = { id64, ... }, byId = { [id64]='transport'|'sell' } }.
+---
+--- Primaer ueber zwei PARALLELE FLACHE Listen ($dn_saved_role_ships +
+--- $dn_saved_role_kinds, per Index gezippt) — die Liste-von-Tables-Variante
+--- ($dn_saved_ship_roles) ueberlebt die Blackboard-Bruecke nicht zuverlaessig
+--- (nur 1 von N Eintraegen kommt an). Fallback auf die alte Liste, falls die
+--- neuen flachen Listen (noch) nicht im Save existieren.
 local function getShipRoles()
-    local out = { transport = {}, sell = {} }
+    local out = { transport = {}, sell = {}, byId = {}, idleSet = {} }
     if not dno.playerId then return out end
+
+    -- Set der gerade untaetigen Rollen-Schiffe (Snapshot vom letzten DN_Save_State).
+    local idle = GetNPCBlackboard(dno.playerId, "$dn_saved_idle_ships")
+    if type(idle) == "table" then
+        for i = 1, #idle do
+            local iid = toID64(idle[i])
+            if iid and iid ~= 0 then out.idleSet[iid] = true end
+        end
+    end
+
+    local function add(id, role)
+        if not id or id == 0 then return end
+        if role == "transport" then
+            out.transport[#out.transport + 1] = id
+            out.byId[id] = "transport"
+        elseif role == "sell" then
+            out.sell[#out.sell + 1] = id
+            out.byId[id] = "sell"
+        end
+    end
+
+    -- Primaer: parallele flache Listen.
+    local ships = GetNPCBlackboard(dno.playerId, "$dn_saved_role_ships")
+    local kinds = GetNPCBlackboard(dno.playerId, "$dn_saved_role_kinds")
+    if type(ships) == "table" and type(kinds) == "table" and #ships > 0 then
+        for i = 1, #ships do
+            add(toID64(ships[i]), kinds[i])
+        end
+        return out
+    end
+
+    -- Fallback: alte Liste-von-Tables.
     local saved = GetNPCBlackboard(dno.playerId, "$dn_saved_ship_roles")
     if type(saved) ~= "table" then return out end
     for i = 1, #saved do
         local e = saved[i]
         if type(e) == "table" then
-            local shipv = e.ship or e["$ship"]
-            local role  = e.role or e["$role"]
-            local id = toID64(shipv)
-            if id and id ~= 0 then
-                if role == "transport" then
-                    out.transport[#out.transport + 1] = id
-                elseif role == "sell" then
-                    out.sell[#out.sell + 1] = id
-                end
-            end
+            add(toID64(e.ship or e["$ship"]), e.role or e["$role"])
         end
     end
     return out
@@ -203,6 +239,102 @@ local function aggregateTransportTypes(idList)
     return agg, count
 end
 
+--- Primaerer Transport-Typ eines Cargo-Objekts = Typ mit groesster Kapazitaet.
+--- Liefert "container" | "solid" | "liquid" | "condensate" (Default "container").
+--- Hinweis: MUSS nach collectTransportTypes definiert sein (lokale Funktion).
+local function primaryTransport(id64)
+    local types = collectTransportTypes(id64)
+    local best, bestCap = nil, -1
+    for tr, info in pairs(types) do
+        local cap = info.capacity or 0
+        if cap > bestCap then best, bestCap = tr, cap end
+    end
+    return best or "container"
+end
+
+--- Zaehlt der DC-Station zugeordnete Transporter nach Rolle x Frachttyp.
+--- Nutzt GetSubordinates(dcLuaId, nil, true) (rekursiv) und klassifiziert jedes
+--- Schiff per roleById (transport/sell) und primaerem Frachttyp.
+--- Liefert { transport = {<tr>=n,...,total=n}, sell = {...} }.
+local function collectStationShips(dcLuaId, roleById, idleSet)
+    idleSet = idleSet or {}
+    local counts = {
+        transport = { total = 0, idle = 0 },
+        sell      = { total = 0, idle = 0 },
+    }
+    if not dcLuaId then return counts end
+    local subs
+    local ok = pcall(function() subs = GetSubordinates(dcLuaId, nil, true) end)
+    if not ok or type(subs) ~= "table" then return counts end
+
+    for _, sub in ipairs(subs) do
+        local id = 0
+        pcall(function() id = tonumber(ConvertIDTo64Bit(sub)) or 0 end)
+        if id == 0 then id = toID64(sub) end
+        local role = roleById[id]
+        if role == "transport" or role == "sell" then
+            local tr = primaryTransport(id)
+            local bucket = counts[role]
+            bucket[tr]   = (bucket[tr] or 0) + 1
+            bucket.total = bucket.total + 1
+            if idleSet[id] then bucket.idle = bucket.idle + 1 end
+        end
+    end
+    return counts
+end
+
+--- Pro-Ware-Statistik einer Station (nur on-demand fuer aufgeklappte "Waren").
+--- Liefert sortierte Liste { id, name, icon, transport, stock, limit, stockPct }.
+--- Analog dn_nettrade_tab.collectStationWares, aber schlank (nur Anzeige).
+local function collectStationWares(station64)
+    local arr = {}
+    if not station64 or station64 == 0 then return arr end
+    local luaID = ConvertStringToLuaID(tostring(station64))
+    local products, tradewares, cargo
+    local ok = pcall(function()
+        products, tradewares, cargo = GetComponentData(luaID, "products", "tradewares", "cargo")
+    end)
+    if not ok then return arr end
+    if type(products)   ~= "table" then products   = {} end
+    if type(tradewares) ~= "table" then tradewares = {} end
+    if type(cargo)      ~= "table" then cargo      = {} end
+
+    local wareSet = {}
+    for _, w in ipairs(products)   do wareSet[w] = true end
+    for _, w in ipairs(tradewares) do wareSet[w] = true end
+    for w in pairs(cargo)          do wareSet[w] = true end
+
+    for ware in pairs(wareSet) do
+        if type(ware) == "string" then
+            local name, transport, volume, icon
+            pcall(function()
+                name, transport, volume, icon = GetWareData(ware, "name", "transport", "volume", "icon")
+            end)
+            volume    = volume or 1; if volume <= 0 then volume = 1 end
+            transport = transport or "container"
+            local stock = tonumber(cargo[ware]) or 0
+            local limit = 0
+            if type(GetWareProductionLimit) == "function" then
+                pcall(function() limit = tonumber(GetWareProductionLimit(station64, ware)) or 0 end)
+            end
+            arr[#arr + 1] = {
+                id        = ware,
+                name      = name or ware,
+                icon      = (icon and icon ~= "") and icon or "solid",
+                transport = transport,
+                volume    = volume,
+                stock     = stock,
+                limit     = limit,
+                stockM3   = stock * volume,
+                limitM3   = limit * volume,
+                stockPct  = (limit > 0) and (stock / limit * 100) or 0,
+            }
+        end
+    end
+    table.sort(arr, function(a, b) return (a.name or "") < (b.name or "") end)
+    return arr
+end
+
 -- *** Datensammlung (gecacht) ***
 
 local function buildData()
@@ -234,6 +366,8 @@ local function buildData()
         transportN   = transportN,
         sellAgg      = sellAgg,
         sellN        = sellN,
+        roleById     = roles.byId or {},
+        idleSet      = roles.idleSet or {},
     }
 end
 
@@ -329,12 +463,17 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
             :createText("DC-Stationen (" .. tostring(#data.dcs) .. ")", Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
-    -- Spaltenkopf: Station | Container | Fest | Fluessig
+    -- Spaltenkopf. WICHTIG zu den Spaltenbreiten der "Mein Besitz"-Tabelle
+    -- (menu_map.xpl 8452-8459): col1 = Button-Breite, col2 = min 14% (flex),
+    -- col3 = auto (flex), col4 = min 5% (waechst mit Inhalt), col5..col10 = feste
+    -- schmale Icon-Breite. Lesbare Zahlen daher NUR in col2/3/4 + dem zusammen-
+    -- gefassten Block col5..col10 (span 1+maxIcons) -> kein Abschneiden.
+    local WIDE = 1 + maxIcons   -- Spannweite fuer den breiten rechten Block (col5..)
     local chRow = tblOrGroup:addRow(false, { fixed = true })
-    chRow[2]:setColSpan(3):createText("Station", Helper.headerRowCenteredProperties)
-    chRow[5]:setColSpan(2):createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
-    chRow[7]:setColSpan(2):createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
-    chRow[9]:setColSpan(2):createText(TRANSPORT_NAME.liquid,    Helper.headerRowCenteredProperties)
+    chRow[2]:createText("Station", Helper.headerRowCenteredProperties)
+    chRow[3]:createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
+    chRow[4]:createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
+    chRow[5]:setColSpan(WIDE):createText(TRANSPORT_NAME.liquid, Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
     if #data.dcs == 0 then
@@ -342,12 +481,8 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
         r[2]:setColSpan(totalCols - 1):createText("Keine DC-Stationen registriert.")
         numDisplayed = numDisplayed + 1
     else
+        local menu = dno.menuMap
         for _, dc in ipairs(data.dcs) do
-            -- WICHTIG: rowdata = false + interactive = false.
-            -- Eine Tabellen-rowdata wie { "dcrow", id } wuerde von menu_map als
-            -- { typ, komponente, ... } interpretiert; beim (Auto-)Anklicken indiziert
-            -- der onClick-Handler dann einen nil-Wert -> "Mein Besitz" oeffnet nicht mehr.
-            local row = tblOrGroup:addRow(false, { bgColor = Color["row_background"], interactive = false })
             -- Mouseover mit Kondensat (falls vorhanden) + absoluten m³-Werten.
             local moParts = {}
             for _, tr in ipairs(TRANSPORT_ORDER) do
@@ -359,20 +494,181 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
             end
             local mo = table.concat(moParts, "\n")
 
-            row[2]:setColSpan(3):createText(
-                (dc.name or "?") .. "\n" .. (dc.sector or ""),
-                { mouseOverText = mo })
+            -- Auswaehlbare Zeile im production_stations_tab-Stil:
+            -- kanonische rowdata { "property", <luaId>, nil, 0 } -> menu_map kann
+            -- Auswahl/Highlight korrekt verarbeiten (keine Phantasie-Tabelle!).
+            local nm, col, bgCol, font
+            pcall(function()
+                nm, col, bgCol, font = menu.getContainerNameAndColors(dc.luaId, 0, true, false, true)
+            end)
+            nm = nm or dc.name or "?"
 
-            local function cell(col, tr)
+            local row = tblOrGroup:addRow({ "property", dc.luaId, nil, 0 }, {
+                bgColor       = bgCol or Color["row_background"],
+                multiSelected = menu.isSelectedComponent(dc.luaId),
+            })
+            if menu.isSelectedComponent(dc.luaId) then menu.setrow = row.index end
+            pcall(function()
+                if IsSameComponent(dc.luaId, menu.highlightedbordercomponent) then
+                    menu.sethighlightborderrow = row.index
+                end
+            end)
+
+            -- Spalte 1: Auf-/Zuklapp-Knopf
+            local key      = tostring(dc.id64)
+            local expanded = dno.expandedStations[key]
+            row[1]:createButton({ scaling = false })
+                  :setText(expanded and "-" or "+", { scaling = true, halign = "center" })
+            row[1].handlers.onClick = function()
+                dno.expandedStations[key] = not dno.expandedStations[key]
+                menu.noupdate = true
+                menu.refreshInfoFrame()
+            end
+
+            row[2]:createText(
+                nm .. ((dc.sector ~= "" and dc.sector ~= nil) and ("\n" .. dc.sector) or ""),
+                { color = col, font = font, mouseOverText = mo })
+
+            -- +/- auf die volle Zeilenhoehe ziehen (wie production_stations_tab).
+            local rowH = row[2]:getMinTextHeight(true)
+            if row[1].type == "button" then row[1].properties.height = rowH end
+
+            local function pctCell(c, tr, span)
                 local info = dc.types[tr]
                 local used = info and info.spaceUsed or 0
                 local cap  = info and info.capacity  or 0
-                row[col]:setColSpan(2):createText(pctText(used, cap), { halign = "right", mouseOverText = mo })
+                local cell = row[c]
+                if span then cell:setColSpan(span) end
+                cell:createText(pctText(used, cap), { halign = "right", mouseOverText = mo })
             end
-            cell(5, "container")
-            cell(7, "solid")
-            cell(9, "liquid")
+            pctCell(3, "container")
+            pctCell(4, "solid")
+            pctCell(5, "liquid", WIDE)
             numDisplayed = numDisplayed + 1
+
+            -- ── Aufgeklappt: zwei aufklappbare Unter-Abschnitte (PST-Stil) ──
+            if expanded then
+                -- Unter-Abschnitt 1: Belegung nach Frachttyp
+                local fExp = dno.expandedFracht[key]
+                local fRow = tblOrGroup:addRow(true, {})
+                fRow[1]:createButton():setText(fExp and "-" or "+", { halign = "center" })
+                fRow[1].handlers.onClick = function()
+                    dno.expandedFracht[key] = not dno.expandedFracht[key]
+                    menu.noupdate = true
+                    menu.refreshInfoFrame()
+                end
+                fRow[2]:setColSpan(totalCols - 1):createText("Belegung nach Frachttyp")
+                numDisplayed = numDisplayed + 1
+
+                if fExp then
+                    local dh = tblOrGroup:addRow(true, Helper.headerRowProperties)
+                    dh[2]:createText("Frachttyp", Helper.headerRowCenteredProperties)
+                    dh[3]:createText("Belegt",    Helper.headerRowCenteredProperties)
+                    dh[4]:createText("Kapazit\195\164t", Helper.headerRowCenteredProperties)
+                    dh[5]:setColSpan(WIDE):createText("%", Helper.headerRowCenteredProperties)
+                    numDisplayed = numDisplayed + 1
+
+                    local anyType = false
+                    for _, tr in ipairs(TRANSPORT_ORDER) do
+                        local info = dc.types[tr]
+                        if info and (info.capacity or 0) > 0 then
+                            anyType = true
+                            local used, cap = info.spaceUsed or 0, info.capacity or 0
+                            local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
+                            dr[2]:createText(TRANSPORT_NAME[tr] or tr)
+                            dr[3]:createText(fmtInt(used) .. CUBIC, { halign = "right" })
+                            dr[4]:createText(fmtInt(cap)  .. CUBIC, { halign = "right" })
+                            dr[5]:setColSpan(WIDE):createText(pctText(used, cap), { halign = "right" })
+                            numDisplayed = numDisplayed + 1
+                        end
+                    end
+                    if not anyType then
+                        local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
+                        dr[2]:setColSpan(totalCols - 1):createText("Keine Frachtkapazit\195\164t.")
+                        numDisplayed = numDisplayed + 1
+                    end
+                end
+
+                -- Unter-Abschnitt 2: Waren (pro-Ware-Statistik, on-demand)
+                local wExp = dno.expandedWaren[key]
+                local wRow = tblOrGroup:addRow(true, {})
+                wRow[1]:createButton():setText(wExp and "-" or "+", { halign = "center" })
+                wRow[1].handlers.onClick = function()
+                    dno.expandedWaren[key] = not dno.expandedWaren[key]
+                    menu.noupdate = true
+                    menu.refreshInfoFrame()
+                end
+                wRow[2]:setColSpan(totalCols - 1):createText("Waren")
+                numDisplayed = numDisplayed + 1
+
+                if wExp then
+                    local wares = collectStationWares(dc.id64)
+                    local wh = tblOrGroup:addRow(true, Helper.headerRowProperties)
+                    wh[2]:createText("Ware",    Helper.headerRowCenteredProperties)
+                    wh[3]:createText("Bestand", Helper.headerRowCenteredProperties)
+                    wh[4]:createText("Limit",   Helper.headerRowCenteredProperties)
+                    wh[5]:setColSpan(WIDE):createText("Belegung", Helper.headerRowCenteredProperties)
+                    numDisplayed = numDisplayed + 1
+
+                    if #wares == 0 then
+                        local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
+                        dr[2]:setColSpan(totalCols - 1):createText("Keine Waren.")
+                        numDisplayed = numDisplayed + 1
+                    else
+                        local iconSize = (type(menu.getShipIconWidth) == "function") and menu.getShipIconWidth() or nil
+                        for _, w in ipairs(wares) do
+                            local wmo = fmtInt(w.stockM3) .. " / " .. fmtInt(w.limitM3) .. CUBIC
+                            local dr  = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
+                            if iconSize then
+                                dr[2]:createIcon(w.icon, { scaling = false, width = iconSize, height = iconSize, mouseOverText = wmo })
+                                     :setText(w.name, { x = iconSize + Helper.standardTextOffsetx, mouseOverText = wmo })
+                            else
+                                dr[2]:createText(w.name, { mouseOverText = wmo })
+                            end
+                            dr[3]:createText(fmtInt(w.stock), { halign = "right", mouseOverText = wmo })
+                            dr[4]:createText(w.limit > 0 and fmtInt(w.limit) or "--", { halign = "right" })
+                            dr[5]:setColSpan(WIDE):createText(pctText(w.stock, w.limit), { halign = "right" })
+                            numDisplayed = numDisplayed + 1
+                        end
+                    end
+                end
+
+                -- Unter-Abschnitt 3: Transporter (Rolle x Frachttyp, on-demand)
+                local sExp = dno.expandedShips[key]
+                local sRow = tblOrGroup:addRow(true, {})
+                sRow[1]:createButton():setText(sExp and "-" or "+", { halign = "center" })
+                sRow[1].handlers.onClick = function()
+                    dno.expandedShips[key] = not dno.expandedShips[key]
+                    menu.noupdate = true
+                    menu.refreshInfoFrame()
+                end
+                sRow[2]:setColSpan(totalCols - 1):createText("Transporter")
+                numDisplayed = numDisplayed + 1
+
+                if sExp then
+                    local counts = collectStationShips(dc.luaId, data.roleById, data.idleSet)
+                    local sh = tblOrGroup:addRow(true, Helper.headerRowProperties)
+                    sh[2]:createText("Rolle (Gesamt, unt\195\164tig)", Helper.headerRowCenteredProperties)
+                    sh[3]:createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
+                    sh[4]:createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
+                    sh[5]:setColSpan(WIDE):createText(TRANSPORT_NAME.liquid, Helper.headerRowCenteredProperties)
+                    numDisplayed = numDisplayed + 1
+
+                    local function shipRow(label, bucket)
+                        local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
+                        dr[2]:createText(label .. " (" .. tostring(bucket.total or 0)
+                            .. ", " .. tostring(bucket.idle or 0) .. " unt\195\164tig)")
+                        dr[3]:createText(tostring(bucket.container or 0), { halign = "right" })
+                        dr[4]:createText(tostring(bucket.solid or 0),     { halign = "right" })
+                        -- Fluessig + Kondensat in den breiten Block.
+                        local liq = (bucket.liquid or 0) + (bucket.condensate or 0)
+                        dr[5]:setColSpan(WIDE):createText(tostring(liq), { halign = "right" })
+                        numDisplayed = numDisplayed + 1
+                    end
+                    shipRow("Sammler / Verteiler", counts.transport)
+                    shipRow("\195\156berschuss-H\195\164ndler", counts.sell)
+                end
+            end
         end
     end
 
@@ -389,8 +685,10 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
             if info and (info.capacity or 0) > 0 then
                 any = true
                 local r = tblOrGroup:addRow(false, { bgColor = Color["row_background"] })
-                r[2]:setColSpan(3):createText(TRANSPORT_NAME[tr] or tr)
-                r[5]:setColSpan(totalCols - 4):createText(fillText(info.spaceUsed, info.capacity), { halign = "right" })
+                -- Label nur col2; langer m\194\179-Wert ueber cols 3..ende (breiter
+                -- Flex-Bereich col3/col4 + Block), sonst wird er abgeschnitten.
+                r[2]:createText(TRANSPORT_NAME[tr] or tr)
+                r[3]:setColSpan(totalCols - 2):createText(fillText(info.spaceUsed, info.capacity), { halign = "right" })
                 numDisplayed = numDisplayed + 1
             end
         end

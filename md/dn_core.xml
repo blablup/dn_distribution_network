@@ -395,6 +395,14 @@
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
 
+        <!-- Persistenten Blackboard-Spiegel nach dem Laden auffrischen, damit der
+             UI-Overview-Tab die Schiffsrollen sofort sieht (DN_Save_State ist sonst
+             nur event-getrieben; ein frisch geladener Save haette die neuen
+             parallelen Flach-Listen $dn_saved_role_ships/$dn_saved_role_kinds noch
+             nicht befuellt -> Transporter-Zaehler waeren 0). $dn_ship_roles ist hier
+             bereits aus den Piloten-Markern rekonstruiert (siehe oben). -->
+        <signal_cue_instantly cue="DN_Save_State"/>
+
         <!-- Trigger-Cues neu starten damit ihr checktime-Zähler resettet -->
         <reset_cue cue="DN_Init"/>
       </actions>
@@ -4776,11 +4784,24 @@
           </do_if>
         </do_all>
 
-        <!-- Schiffsrollen persistent machen (Liste von Paaren) -->
+        <!-- Schiffsrollen persistent machen. -->
         <!-- Fuer den UI-Overview-Tab (dn_network_overview_tab.lua), der die -->
         <!-- aggregierte Belegung der Sammler/Verteiler ('transport') und -->
-        <!-- Ueberschuss-Haendler ('sell') anzeigt. Format pro Eintrag: -->
-        <!-- table[$ship=<comp>, $role='transport'|'sell']. -->
+        <!-- Ueberschuss-Haendler ('sell') anzeigt. -->
+        <!-- WICHTIG (Bridge-Falle): Eine LISTE VON TABELLEN mit Component-Refs -->
+        <!-- (table[$ship,$role]) geht ueber das Blackboard verloren (Lua sieht 0 -->
+        <!-- Eintraege) - reproduziert: $dn_saved_dcs (flache Comp-Liste) kommt mit -->
+        <!-- allen 6 DCs an, $dn_saved_ship_roles (Tabellen-Liste) kam mit 0 an. -->
+        <!-- Loesung: ZWEI PARALLELE FLACHE LISTEN (Schiffe + Rollen, gleicher -->
+        <!-- Index). Flache Listen aus Comps bzw. Strings transferieren zuverlaessig. -->
+        <set_value name="player.entity.$dn_saved_role_ships" exact="[]"/>
+        <set_value name="player.entity.$dn_saved_role_kinds" exact="[]"/>
+        <!-- Flache Liste der GERADE UNTAETIGEN Rollen-Schiffe (keine Trade-Orders).
+             Idle-Definition wie im Collector: keine $ship.tradeorders bzw. count==0.
+             WICHTIG (Parse-Falle): '@' NICHT mit '?' kombinieren - Existenz-Test
+             $srship.tradeorders? braucht kein '@' (liefert sicher false). -->
+        <set_value name="player.entity.$dn_saved_idle_ships" exact="[]"/>
+        <!-- Alte Tabellen-Liste vorerst weiter mitschreiben (Abwaertskompat.). -->
         <set_value name="player.entity.$dn_saved_ship_roles" exact="[]"/>
         <do_if value="global.$dn_ship_roles?">
           <set_value name="$sr_keys" exact="global.$dn_ship_roles.keys.list"/>
@@ -4789,8 +4810,13 @@
             <do_if value="$srship? and $srship.exists and $srship.isplayerowned">
               <set_value name="$srrole" exact="global.$dn_ship_roles.{$srship}"/>
               <do_if value="$srrole == 'transport' or $srrole == 'sell'">
+                <append_to_list name="player.entity.$dn_saved_role_ships" exact="$srship"/>
+                <append_to_list name="player.entity.$dn_saved_role_kinds" exact="$srrole"/>
                 <append_to_list name="player.entity.$dn_saved_ship_roles"
                                 exact="table[$ship=$srship, $role=$srrole]"/>
+                <do_if value="not $srship.tradeorders? or $srship.tradeorders.count == 0">
+                  <append_to_list name="player.entity.$dn_saved_idle_ships" exact="$srship"/>
+                </do_if>
               </do_if>
             </do_if>
           </do_all>

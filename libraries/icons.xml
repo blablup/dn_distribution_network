@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<icons>
+  <!-- Eigenes DN-Icon (Distribution Network): weisser Glyph (Ring + 3-Knoten-
+       Verteilermotiv) im Stil der X4-Menue-Icons. Wird von beiden DN-Tabs
+       (Netzwerk-Uebersicht + Netzwerk-Handel) als Tab-Symbol verwendet.
+       Textur ist eine lose 64x64 A8R8G8B8-DDS; Pfad ohne Endung, die Engine
+       findet .dds/.gz selbst. -->
+  <icon name="dn_network"
+        texture="extensions/dn_distribution_network/assets/fx/gui/textures/icons/dn_network"
+        height="64" width="64"/>
+</icons>

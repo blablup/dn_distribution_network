@@ -1156,7 +1156,7 @@ local function init()
             table.insert(config.infoCategories, anchor + 1, {
                 category      = DN_NT_CATEGORY,
                 name          = "Netzwerk-Handel",
-                icon          = "mapst_ol_stations",
+                icon          = "dn_network",   -- eigenes Mod-Icon (libraries/icons.xml)
                 helpOverlayID = "dn_network_trade",
             })
             log("infoCategories: eigener NetTrade-Tab eingefuegt nach Index " .. anchor)
