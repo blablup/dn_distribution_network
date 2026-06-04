@@ -139,6 +139,23 @@
           param="table[$selectable=true, $echo='action_dump']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
           param="table[$col=1, $colSpan=2, $echo='action_dump', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 1202}]]"/>
+
+        <!-- ─ Warnhinweis: Tab-Limit im Karten-Menue 'Mein Besitz' ─ -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text='Hinweis',
+                       $font='Helper.standardFontBold', $titleColor='Color.row_title']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3,
+                       $text='Die DN-Netzwerk-Uebersicht erscheint als eigener Tab im Karten-Menue Mein Besitz. Sind dort zu viele Mods aktiv, die eigene Tabs anlegen, kann die Tab-Leiste ueberlaufen und Mein Besitz laesst sich nicht mehr oeffnen. In dem Fall einen anderen Tab-Mod deaktivieren.',
+                       $wordwrap=true]"/>
       </actions>
     </cue>
 

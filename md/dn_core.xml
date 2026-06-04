@@ -4776,6 +4776,26 @@
           </do_if>
         </do_all>
 
+        <!-- Schiffsrollen persistent machen (Liste von Paaren) -->
+        <!-- Fuer den UI-Overview-Tab (dn_network_overview_tab.lua), der die -->
+        <!-- aggregierte Belegung der Sammler/Verteiler ('transport') und -->
+        <!-- Ueberschuss-Haendler ('sell') anzeigt. Format pro Eintrag: -->
+        <!-- table[$ship=<comp>, $role='transport'|'sell']. -->
+        <set_value name="player.entity.$dn_saved_ship_roles" exact="[]"/>
+        <do_if value="global.$dn_ship_roles?">
+          <set_value name="$sr_keys" exact="global.$dn_ship_roles.keys.list"/>
+          <do_all exact="$sr_keys.count" counter="$sr_ki">
+            <set_value name="$srship" exact="$sr_keys.{$sr_ki}"/>
+            <do_if value="$srship? and $srship.exists and $srship.isplayerowned">
+              <set_value name="$srrole" exact="global.$dn_ship_roles.{$srship}"/>
+              <do_if value="$srrole == 'transport' or $srrole == 'sell'">
+                <append_to_list name="player.entity.$dn_saved_ship_roles"
+                                exact="table[$ship=$srship, $role=$srrole]"/>
+              </do_if>
+            </do_if>
+          </do_all>
+        </do_if>
+
         <!-- Template-Zuweisungen persistent machen (Liste von Paaren) -->
         <set_value name="player.entity.$dn_saved_template_pairs" exact="[]"/>
         <do_all exact="global.$dn_template_pair_list.count" counter="$tpsi">

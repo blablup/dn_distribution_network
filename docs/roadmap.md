@@ -117,10 +117,10 @@ Open items, planned features, and ongoing investigations — in no particular pr
   Management skill of a DC's manager increases, so the player notices star-up events
   that affect ship range.
 
-- [ ] **Redisign Globel Options** — Global Options are not consistent in design and 
+- [x] **Redisign Globel Options** — Global Options are not consistent in design and 
   should be looked at.
 
-- [ ] **Save Compatiblity** — Make it possible to remove the Mod. At the Moment the
+- [x] **Save Compatiblity** — Make it possible to remove the Mod. At the Moment the
   Save refuses to load if it is saved once with this mod.
 
 ---
