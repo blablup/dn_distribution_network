@@ -44,6 +44,8 @@
     <t id="118">DN: Remove Role</t>
     <t id="119"> [ACTIVE]</t>
     <t id="120"> ships</t>
+    <t id="122">DN: Local prices (own range only)</t>
+    <t id="123">DN: Local prices OFF (use network price)</t>
 
     <!-- Ship Roles -->
     <t id="200">Role → Collector / Distributor</t>

@@ -489,10 +489,16 @@ end
 --   buy/sell         = Zielpreis (per Einheit)
 -- Wenn das Feature aus ist → nichts tun (vorhandene Overrides bleiben).
 -- ─────────────────────────────────────────────────────────────────────────────
-local function applyManagedPrices(pid, tgtID64)
+-- localPrices: optionale, nur fuer DIESE DC gueltige Preis-Tabelle (gleiches
+-- Format wie $DN_ManagedPrices). Ist sie gesetzt (DC mit $dn_local_prices
+-- markiert → "Nur eigene Reichweite"), wird AUSSCHLIESSLICH sie verwendet; es
+-- gibt KEINEN Fallback auf den netzweiten Preis. Waren ohne lokalen NPC fehlen
+-- in der Tabelle und bekommen daher keinen Override.
+local function applyManagedPrices(pid, tgtID64, localPrices)
     local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
     if not (flag == 1 or flag == true) then return end
-    local mp = GetNPCBlackboard(pid, "$DN_ManagedPrices")
+    local isLocal = (type(localPrices) == "table")
+    local mp = isLocal and localPrices or GetNPCBlackboard(pid, "$DN_ManagedPrices")
     if type(mp) ~= "table" then return end
 
     local nSet = 0
@@ -521,7 +527,8 @@ local function applyManagedPrices(pid, tgtID64)
         end
     end
     if nSet > 0 then
-        log(string.format("  Festpreise: %d Preis-Overrides gesetzt (DC %s)", nSet, tostring(tgtID64)))
+        log(string.format("  Festpreise: %d Preis-Overrides gesetzt (DC %s%s)",
+            nSet, tostring(tgtID64), isLocal and ", LOKAL" or ""))
     end
 end
 
@@ -778,6 +785,8 @@ local function onSyncRequest(_, seq)
     local refDC  = job["$ref"]  or job.ref
     local tgtDC  = job["$tgt"]  or job.tgt
     local prioFlag = job["$prio"] or job.prio or 0
+    -- Optionale per-DC Festpreis-Tabelle (DC mit "Nur eigene Reichweite").
+    local localPrices = job["$LocalPrices"] or job.LocalPrices
 
     -- Diesen Job aufräumen (andere Jobs unberührt lassen)
     jobs[seq] = nil
@@ -842,8 +851,10 @@ local function onSyncRequest(_, seq)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 
-    -- Festpreise (Mod-managed prices) auf diese DC anwenden
-    applyManagedPrices(pid, tgtID64)
+    -- Festpreise (Mod-managed prices) auf diese DC anwenden. Traegt der Job eine
+    -- lokale Preis-Tabelle (DC mit "Nur eigene Reichweite"), wird ausschliesslich
+    -- diese genutzt — sonst die netzweite $DN_ManagedPrices.
+    applyManagedPrices(pid, tgtID64, localPrices)
 
     -- Stations-Default-Handelsregel dieser DC auf die konfigurierte ZU-Regel
     -- setzen (NetTrade-Tab Dropdown). So tragen ALLE DCs einheitlich die

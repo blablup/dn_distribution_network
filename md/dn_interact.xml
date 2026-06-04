@@ -96,6 +96,22 @@
                            $section='dn_actions', $active=true,
                            $callback=DN_CB_Toggle_HT, $echo=$obj]"/>
 
+            <!-- Lokale Festpreise ("Nur eigene Reichweite") – Toggle pro DC.
+                 Nur fuer DCs; nur aktiv anklickbar, wenn Festpreise global an sind. -->
+            <do_if value="$is_dc">
+              <set_value name="$is_lp" exact="false"/>
+              <do_if value="$obj.manager? and $obj.manager.$dn_local_prices?">
+                <set_value name="$is_lp" exact="true"/>
+              </do_if>
+              <set_value name="$lp_text" exact="if $is_lp then {55701, 123} else {55701, 122}"/>
+              <set_value name="$lp_active"
+                exact="global.$dn_manage_prices? and global.$dn_manage_prices == 1"/>
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_toggle_lp', $text=$lp_text,
+                             $section='dn_actions', $active=$lp_active,
+                             $callback=DN_CB_Toggle_LP, $echo=$obj]"/>
+            </do_if>
+
             <!-- Auto-Konfig: Toggle auf der Ref-DC (wie Schiffsrollen). Aktiv → laeuft
                  im Sync-Loop mit. Fuer einmalige Anwendung: aktivieren, dann wieder
                  deaktivieren. [AKTIV]-Marker zeigt den aktuellen Zustand. -->
@@ -297,6 +313,13 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <signal_cue_instantly cue="md.dn_core.DN_Toggle_High_Threshold" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Toggle_LP" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Toggle_Local_Prices" param="event.param.$echo"/>
       </actions>
     </cue>
 

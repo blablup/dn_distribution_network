@@ -96,6 +96,23 @@ Open items, planned features, and ongoing investigations — in no particular pr
     (texts 1078/1079); saved as `$dn_saved_price_boost_magnitude`. Validation logs:
     `[prices] Beste Verkaufs-DC fuer …` and `[collect] Preis-Boost: …`.
 
+- [x] **Per-DC local-price override** — opt a single DC out of the network-wide managed
+  price so it uses only its *own* reachable NPC stations. Toggle in the interact menu
+  (right-click DC → *DN: Local prices (own range only)*), stored on
+  `station.manager.$dn_local_prices` + persistent `player.entity.$dn_saved_local_dcs`
+  (restored on load). When flagged, `DN_Do_Sync` computes a per-DC, ware-string-keyed
+  price table from that DC's own jump-range NPC scan (same global strategy + margin) and
+  attaches it to the per-DC sync job (`player.entity.$DN_SyncJobs.{seq}.$LocalPrices`).
+  `applyManagedPrices` (`ui/dn_sync.lua`) uses the job's local table exclusively when
+  present — **no fallback** to the network price, so a ware with no local NPC gets no
+  override. Texts 122/123; documented in `docs/configuration.md` → *Managed Prices →
+  Per-DC override*.
+  - [ ] **Needs in-game testing** — verify end-to-end: interact toggle sets/clears the
+    flag, the flag survives save/load, a flagged DC's prices differ from the network
+    price when its own range is smaller, and a ware with no local NPC correctly gets no
+    override (no fallback). Check `[prices] LOKALE Festpreise …` log and the Lua
+    `Festpreise: … LOKAL` line.
+
 - [ ] **Auto-detect manager skill changes** — re-log the new jump radius when the
   Management skill of a DC's manager increases, so the player notices star-up events
   that affect ship range.

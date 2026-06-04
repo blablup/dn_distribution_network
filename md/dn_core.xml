@@ -310,6 +310,15 @@
             </do_if>
           </do_all>
         </do_if>
+        <!-- DCs mit "Lokale Festpreise" (Nur eigene Reichweite) wiederherstellen -->
+        <do_if value="player.entity.$dn_saved_local_dcs?">
+          <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$ldci">
+            <set_value name="$ldc" exact="player.entity.$dn_saved_local_dcs.{$ldci}"/>
+            <do_if value="$ldc? and $ldc.exists and $ldc.manager?">
+              <set_value name="$ldc.manager.$dn_local_prices" exact="true"/>
+            </do_if>
+          </do_all>
+        </do_if>
 
         <!-- ═══ Schiffsrollen aus pilot.blackboard rekonstruieren ═══ -->
         <find_ship name="$all_pl_ships" space="player.galaxy" multiple="true"/>
@@ -764,10 +773,132 @@
                <set_value name="$is_prio" exact="1"/>
              </do_if>
 
+             <!-- ── Per-DC LOKALE Festpreise ("Nur eigene Reichweite") ─────────
+                  Ist diese DC mit $dn_local_prices markiert (Interact-Menue),
+                  berechnet sie ihre Festpreise NUR aus IHREN EIGENEN erreichbaren
+                  NPC-Stationen (eigene Manager-Reichweite) statt aus dem netz-
+                  weiten Optimum. KEIN Fallback auf den globalen Preis: findet sich
+                  fuer eine Ware kein lokaler NPC, wird fuer diese Ware kein Preis
+                  gesetzt (Ware fehlt in der Tabelle). Dieselbe Strategie/Marge wie
+                  global. Nur aktiv, wenn Festpreise global an sind. -->
+             <set_value name="$local_prices" exact="null"/>
+             <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                           and @$tgt_dc.manager.$dn_local_prices
+                           and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
+               <set_value name="$lp_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
+               <set_value name="$lp_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
+
+               <!-- Eigene Reichweite dieser DC -->
+               <set_value name="$lp_mgr" exact="0"/>
+               <do_if value="@$tgt_dc.tradenpc.skill.management">
+                 <set_value name="$lp_mgr" exact="$tgt_dc.tradenpc.skill.management"/>
+               </do_if>
+               <set_value name="$lp_max" exact="[1, $lp_mgr / 3].max"/>
+
+               <!-- Erreichbare NPC-Stationen NUR dieser DC -->
+               <find_station name="$lp_all_st" space="player.galaxy" multiple="true"/>
+               <set_value name="$lp_npc" exact="[]"/>
+               <do_all exact="$lp_all_st.count" counter="$lp_ai">
+                 <set_value name="$lp_st" exact="$lp_all_st.{$lp_ai}"/>
+                 <do_if value="not $lp_st.exists or $lp_st.isplayerowned"><continue/></do_if>
+                 <set_value name="$lp_d" exact="@$tgt_dc.sector.gatedistance.{$lp_st.sector}"/>
+                 <do_if value="not $lp_d?"><set_value name="$lp_d" exact="0"/></do_if>
+                 <do_if value="$lp_d le $lp_max"><append_to_list name="$lp_npc" exact="$lp_st"/></do_if>
+               </do_all>
+
+               <set_value name="$local_prices" exact="table[]"/>
+               <set_value name="$lp_keys" exact="global.$dn_network_trade.keys.list"/>
+               <set_value name="$lp_set" exact="0"/>
+               <do_all exact="$lp_keys.count" counter="$lp_ki">
+                 <set_value name="$lpw" exact="$lp_keys.{$lp_ki}"/>
+                 <set_value name="$lpwc" exact="global.$dn_network_trade.{$lpw}"/>
+                 <do_if value="not $lpwc?"><continue/></do_if>
+                 <set_value name="$lp_sell_pct"  exact="if $lpwc.$sell_pct?        then $lpwc.$sell_pct        else 0.0f"/>
+                 <set_value name="$lp_buy_pct"   exact="if $lpwc.$buy_pct?         then $lpwc.$buy_pct         else 0.0f"/>
+                 <set_value name="$lp_sell_once" exact="if $lpwc.$sell_once_units? then $lpwc.$sell_once_units else 0"/>
+                 <set_value name="$lp_buy_once"  exact="if $lpwc.$buy_once_units?  then $lpwc.$buy_once_units  else 0"/>
+                 <set_value name="$lp_want_sell" exact="$lp_sell_pct gt 0 or $lp_sell_once gt 0"/>
+                 <set_value name="$lp_want_buy"  exact="$lp_buy_pct gt 0 or $lp_buy_once gt 0"/>
+                 <do_if value="not $lp_want_sell and not $lp_want_buy"><continue/></do_if>
+
+                 <!-- Billigster NPC-Verkaeufer / teuerster NPC-Kaeufer in EIGENER Reichweite -->
+                 <set_value name="$lp_minsell" exact="null"/>
+                 <set_value name="$lp_maxbuy"  exact="null"/>
+                 <do_all exact="$lp_npc.count" counter="$lp_ni">
+                   <set_value name="$lpnpc" exact="$lp_npc.{$lp_ni}"/>
+                   <do_if value="not $lpnpc.exists"><continue/></do_if>
+                   <find_sell_offer seller="$lpnpc" wares="$lpw" result="$lp_so"/>
+                   <do_if value="$lp_so != null and @$lp_so.price">
+                     <do_if value="$lp_minsell == null or @$lp_so.price lt $lp_minsell">
+                       <set_value name="$lp_minsell" exact="@$lp_so.price"/>
+                     </do_if>
+                   </do_if>
+                   <find_buy_offer buyer="$lpnpc" wares="$lpw" result="$lp_bo"/>
+                   <do_if value="$lp_bo != null and @$lp_bo.price">
+                     <do_if value="$lp_maxbuy == null or @$lp_bo.price gt $lp_maxbuy">
+                       <set_value name="$lp_maxbuy" exact="@$lp_bo.price"/>
+                     </do_if>
+                   </do_if>
+                 </do_all>
+
+                 <set_value name="$lp_minp" exact="@$lpw.minprice"/>
+                 <do_if value="not $lp_minp?"><set_value name="$lp_minp" exact="0"/></do_if>
+                 <set_value name="$lp_maxp" exact="@$lpw.maxprice"/>
+                 <do_if value="not $lp_maxp?"><set_value name="$lp_maxp" exact="0"/></do_if>
+
+                 <set_value name="$lp_set_sell_b" exact="false"/>
+                 <set_value name="$lp_set_buy_b"  exact="false"/>
+                 <set_value name="$lp_sellp" exact="0"/>
+                 <set_value name="$lp_buyp"  exact="0"/>
+
+                 <do_if value="$lp_want_sell">
+                   <set_value name="$lp_sref" exact="null"/>
+                   <do_if value="$lp_strat == 1">
+                     <set_value name="$lp_sref" exact="if $lp_maxbuy != null then $lp_maxbuy else $lp_minsell"/>
+                   </do_if>
+                   <do_else>
+                     <set_value name="$lp_sref" exact="if $lp_minsell != null then $lp_minsell else $lp_maxbuy"/>
+                   </do_else>
+                   <do_if value="$lp_sref != null">
+                     <set_value name="$lp_sellp" exact="$lp_sref * (1.0f - $lp_margin)"/>
+                     <do_if value="$lp_maxp gt 0 and $lp_sellp gt $lp_maxp"><set_value name="$lp_sellp" exact="$lp_maxp"/></do_if>
+                     <do_if value="$lp_sellp lt $lp_minp"><set_value name="$lp_sellp" exact="$lp_minp"/></do_if>
+                     <set_value name="$lp_set_sell_b" exact="true"/>
+                   </do_if>
+                 </do_if>
+                 <do_if value="$lp_want_buy">
+                   <set_value name="$lp_bref" exact="null"/>
+                   <do_if value="$lp_strat == 0">
+                     <set_value name="$lp_bref" exact="if $lp_maxbuy != null then $lp_maxbuy else $lp_minsell"/>
+                   </do_if>
+                   <do_else>
+                     <set_value name="$lp_bref" exact="if $lp_minsell != null then $lp_minsell else $lp_maxbuy"/>
+                   </do_else>
+                   <do_if value="$lp_bref != null">
+                     <set_value name="$lp_buyp" exact="$lp_bref * (1.0f + $lp_margin)"/>
+                     <do_if value="$lp_maxp gt 0 and $lp_buyp gt $lp_maxp"><set_value name="$lp_buyp" exact="$lp_maxp"/></do_if>
+                     <do_if value="$lp_buyp lt $lp_minp"><set_value name="$lp_buyp" exact="$lp_minp"/></do_if>
+                     <set_value name="$lp_set_buy_b" exact="true"/>
+                   </do_if>
+                 </do_if>
+
+                 <do_if value="$lp_set_sell_b or $lp_set_buy_b">
+                   <set_value name="$lpwid" exact="$lpw.id"/>
+                   <set_value name="$local_prices.{$lpwid}"
+                              exact="table[$buy=$lp_buyp, $sell=$lp_sellp, $set_buy=$lp_set_buy_b, $set_sell=$lp_set_sell_b]"/>
+                   <set_value name="$lp_set" exact="$lp_set + 1"/>
+                 </do_if>
+               </do_all>
+               <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][prices] LOKALE Festpreise fuer ' + $tgt_dc.name + ': ' + $lp_set + ' Waren (' + $lp_npc.count + ' eigene NPC-Stationen in Reichweite, Marge ' + $lp_margin + ', Strategie ' + $lp_strat + ')'" filter="error"/></do_if>
+             </do_if>
+
              <set_value name="global.$dn_sync_seq" exact="global.$dn_sync_seq + 1"/>
              <set_value name="$myseq" exact="global.$dn_sync_seq"/>
              <set_value name="player.entity.$DN_SyncJobs.{$myseq}"
                         exact="table[$ref=$ref_dc, $tgt=$tgt_dc, $prio=$is_prio]"/>
+             <do_if value="$local_prices != null">
+               <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="$local_prices"/>
+             </do_if>
              <raise_lua_event name="'DN.Sync'" param="$myseq"/>
              <set_value name="$jobs_sent" exact="$jobs_sent + 1"/>
            </do_all>
@@ -1457,6 +1588,59 @@
           </do_if>
           <append_to_list name="player.entity.$dn_saved_prio_dcs" exact="$station"/>
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Prio-DC/Werft ON: ' + $station.name" filter="error"/></do_if>
+        </do_else>
+        <signal_cue_instantly cue="DN_Save_State"/>
+      </actions>
+    </cue>
+
+    <!-- ── Lokale Festpreise pro DC umschalten ("Nur eigene Reichweite") ──
+         Markiert/entfernt $dn_local_prices auf dem DC-Manager und spiegelt den
+         Zustand in eine persistente player.entity-Liste (ueberlebt Manager-
+         wechsel/Savegame). Wirkt nur, wenn Festpreise global aktiv sind. -->
+    <cue name="DN_Toggle_Local_Prices" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <set_value name="$station" exact="event.param"/>
+        <set_value name="$is_local_now" exact="false"/>
+        <do_if value="$station.manager? and $station.manager.$dn_local_prices?">
+          <set_value name="$is_local_now" exact="true"/>
+        </do_if>
+        <do_if value="not $is_local_now and player.entity.$dn_saved_local_dcs?">
+          <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$tli">
+            <do_if value="player.entity.$dn_saved_local_dcs.{$tli} == $station">
+              <set_value name="$is_local_now" exact="true"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <do_if value="$is_local_now">
+          <!-- Lokale Festpreise entfernen: Manager-Flag + player.entity-Liste -->
+          <do_if value="$station.manager?">
+            <set_value name="$station.manager.$dn_local_prices" exact="null"/>
+          </do_if>
+          <do_if value="player.entity.$dn_saved_local_dcs?">
+            <set_value name="$new_local_list" exact="[]"/>
+            <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$rli">
+              <do_if value="player.entity.$dn_saved_local_dcs.{$rli} != $station">
+                <append_to_list name="$new_local_list"
+                                exact="player.entity.$dn_saved_local_dcs.{$rli}"/>
+              </do_if>
+            </do_all>
+            <set_value name="player.entity.$dn_saved_local_dcs" exact="$new_local_list"/>
+          </do_if>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Lokale Festpreise OFF: ' + $station.name" filter="error"/></do_if>
+        </do_if>
+        <do_else>
+          <!-- Lokale Festpreise aktivieren: Manager-Flag + player.entity-Liste -->
+          <do_if value="$station.manager?">
+            <set_value name="$station.manager.$dn_local_prices" exact="true"/>
+          </do_if>
+          <do_if value="not player.entity.$dn_saved_local_dcs?">
+            <set_value name="player.entity.$dn_saved_local_dcs" exact="[]"/>
+          </do_if>
+          <append_to_list name="player.entity.$dn_saved_local_dcs" exact="$station"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Lokale Festpreise ON: ' + $station.name" filter="error"/></do_if>
         </do_else>
         <signal_cue_instantly cue="DN_Save_State"/>
       </actions>

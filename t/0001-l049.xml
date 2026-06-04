@@ -44,6 +44,8 @@
     <t id="118">DN: Rolle entfernen</t>
     <t id="119"> [AKTIV]</t>
     <t id="120"> Schiffe</t>
+    <t id="122">DN: Lokale Preise (nur eigene Reichweite)</t>
+    <t id="123">DN: Lokale Preise AUS (Netzwerk-Preis nutzen)</t>
 
     <!-- Schiffsrollen -->
     <t id="200">Rolle → Sammler / Verteiler</t>

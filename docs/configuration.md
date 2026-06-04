@@ -173,6 +173,25 @@ How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 > external NPC routing. Turning the feature off stops updating prices but does not
 > automatically clear price overrides already set.
 
+### Per-DC override: *Local prices (own range only)*
+
+By default every DC gets the **network-wide** managed price for a ware — computed from
+the cheapest seller / most expensive buyer reachable from *any* DC (the union). A DC sitting
+far from the price-setting region therefore inherits a price that may not match its own
+local market.
+
+To opt a single DC out, right-click it → **Distribution Network** →
+**DN: Local prices (own range only)** (toggle; the action shows *…OFF* when already active).
+A flagged DC computes its buy/sell prices from **only its own reachable NPC stations**
+(its own manager jump range), using the same global *Pricing strategy* and *Price margin*.
+
+- **No fallback to the network price:** if a ware has no NPC seller/buyer within the DC's
+  own range, that side simply gets no override on that DC (any previously set override is
+  left untouched).
+- The flag is stored per DC and survives save/load and manager changes.
+- Only effective while *Set managed prices* is on globally (the action is greyed out otherwise).
+- Computed inside the Ware-Sync loop, same cadence as the network prices.
+
 ---
 
 ## Status Sub-Menu
