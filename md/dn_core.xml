@@ -476,7 +476,11 @@
            $station.products.{ware}.count       Aktueller Bestand
     ══════════════════════════════════════════════════════════════ -->
     <cue name="DN_Sync_Loop">
-      <delay min="global.$dn_sync_interval_s * 1s" max="global.$dn_sync_interval_s * 1s"/>
+      <!-- Defensiver Default: auf einem frischen Spielstand existiert das Global
+           noch nicht (DN_Init laeuft erst bei event_game_loaded, ~spaet). Ohne
+           Fallback scheitert der Delay-Ausdruck → Cue feuert sofort bei t=0 und
+           greift auf noch-nicht-gesetzte Globals zu (Fehler-Sturm/Haenger). -->
+      <delay min="(if global.$dn_sync_interval_s? then global.$dn_sync_interval_s else 300) * 1s" max="(if global.$dn_sync_interval_s? then global.$dn_sync_interval_s else 300) * 1s"/>
       <actions>
         <signal_cue_instantly cue="DN_Do_Sync"/>
         <reset_cue cue="DN_Sync_Loop"/>
@@ -490,6 +494,11 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sofort-Sync ausgeloest.'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_Sync"/>
+        <!-- Nach jedem erzwungenen Sync auch die Per-Ware-Handelsregeln neu anwenden.
+             Sonst bleiben sie bis zum naechsten Loop-Tick (Default 60s) auf dem alten
+             Stand stehen, z.B. nachdem die OFFEN/ZU-Regel geaendert oder eine DC neu
+             zugeordnet wurde. Idempotent (Lua-Cache verhindert redundante FFI-Calls). -->
+        <signal_cue_instantly cue="DN_Do_TradeRules"/>
       </actions>
     </cue>
 
@@ -1251,6 +1260,25 @@
       </actions>
     </cue>
 
+    <!-- ══════════════════════════════════════════════════════════════
+         DN_NT_Force_TradeRules — OFFEN/ZU-Regel im NetTrade-Tab geaendert.
+         ══════════════════════════════════════════════════════════════
+         Lua triggert UI-Event "DN"/"NetTradeForceTradeRules" nach dem Aendern
+         eines Handelsregel-Dropdowns. Wendet die Per-Ware-Regeln sofort neu an
+         (statt bis zum naechsten Loop-Tick zu warten). Leichtgewichtig: KEIN
+         voller Limit-Sync, nur die Regel-Schaltung.
+    ══════════════════════════════════════════════════════════════════ -->
+    <cue name="DN_NT_Force_TradeRules" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'DN'" control="'NetTradeForceTradeRules'"/>
+      </conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nt] Handelsregel geaendert - Per-Ware-Regeln neu anwenden'" filter="error"/></do_if>
+        <signal_cue_instantly cue="DN_Do_TradeRules"/>
+      </actions>
+    </cue>
+
     <!-- ══════════ ACTION-CUES ══════════ -->
 
     <!-- ══════════ ACTION-CUES ══════════ -->
@@ -1755,7 +1783,8 @@
 
         <!-- Haupt-Loop -->
     <cue name="DN_Collector_Loop">
-      <delay min="global.$dn_collect_interval_s * 1s" max="global.$dn_collect_interval_s * 1s"/>
+      <!-- Defensiver Default (siehe DN_Sync_Loop): frischer Spielstand ohne Global. -->
+      <delay min="(if global.$dn_collect_interval_s? then global.$dn_collect_interval_s else 90) * 1s" max="(if global.$dn_collect_interval_s? then global.$dn_collect_interval_s else 90) * 1s"/>
       <actions>
         <set_value name="global.$dn_collect_next_idx" exact="1"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
@@ -1803,7 +1832,8 @@
     ══════════════════════════════════════════════════════════════════ -->
 
     <cue name="DN_Sell_Loop">
-      <delay min="global.$dn_collect_interval_s * 1s" max="global.$dn_collect_interval_s * 1s"/>
+      <!-- Defensiver Default (siehe DN_Sync_Loop): frischer Spielstand ohne Global. -->
+      <delay min="(if global.$dn_collect_interval_s? then global.$dn_collect_interval_s else 90) * 1s" max="(if global.$dn_collect_interval_s? then global.$dn_collect_interval_s else 90) * 1s"/>
       <actions>
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <reset_cue cue="DN_Sell_Loop"/>
@@ -1837,7 +1867,8 @@
          entscheidet (Stufe 2a: nur Log; Stufe 2b: Regel-Schaltung).
     ══════════════════════════════════════════════════════════════ -->
     <cue name="DN_TradeRule_Loop">
-      <delay min="global.$dn_traderule_interval_s * 1s" max="global.$dn_traderule_interval_s * 1s"/>
+      <!-- Defensiver Default (siehe DN_Sync_Loop): frischer Spielstand ohne Global. -->
+      <delay min="(if global.$dn_traderule_interval_s? then global.$dn_traderule_interval_s else 60) * 1s" max="(if global.$dn_traderule_interval_s? then global.$dn_traderule_interval_s else 60) * 1s"/>
       <actions>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
         <reset_cue cue="DN_TradeRule_Loop"/>

@@ -534,10 +534,18 @@ end
 --   ZU    = Stations-Default-Regel des Ziel-DC (i.d.R. "Tausch nicht mit anderen"),
 --           live via GetContainerTradeRuleID(dc, type, "") ermittelt, value=true.
 --           Eigene Schiffe handeln darunter weiter, NPCs sind geblockt.
---   trSellApplied / trBuyApplied  "dcID|ware" -> bool (zuletzt geschalteter Zustand)
+--   trSellApplied / trBuyApplied  "dcID|ware" -> zuletzt GESETZTE Regel-ID.
+--     (Nicht mehr nur bool! Aendert der Spieler die konfigurierte OFFEN/ZU-Regel,
+--      weicht der Cache-Wert von der neuen Soll-ID ab → die Regel wird erneut
+--      geschaltet, obwohl der OFFEN/ZU-Zustand selbst unveraendert blieb.)
+--   trStationApplied              "dcID|type" -> zuletzt gesetzte Stations-Default-
+--     Regel-ID (ware=""). Wird im Sync je DC auf die konfigurierte ZU-Regel
+--     gesetzt, damit ALLE DCs (und alle nicht explizit geschalteten Waren als
+--     Default-Erbe) die gewuenschte ZU-Regel tragen.
 -- ─────────────────────────────────────────────────────────────────────────────
-local trSellApplied   = {}
-local trBuyApplied    = {}
+local trSellApplied    = {}
+local trBuyApplied     = {}
+local trStationApplied = {}
 
 -- Aus den (vom Regel-Loop befuellten) Blackboard-Maps die Menge der vom Loop
 -- verwalteten Waren ableiten (sell_pct/buy_pct > 0). Diese Waren managt der Loop
@@ -557,6 +565,178 @@ local function trManagedWareSets(pid)
         end
     end
     return mgSell, mgBuy
+end
+
+-- ============================================================
+-- Konfigurierte Handelsregel-IDs (NetTrade-Tab Dropdowns).
+-- Lua-eigene, persistente Blackboard-Keys auf der Player-Entity:
+--   $dn_saved_tr_open_rule   = TradeRuleID fuer den OFFEN-Zustand (Default -1
+--                              = "Keine Beschraenkung", NPCs duerfen handeln)
+--   $dn_saved_tr_closed_rule = TradeRuleID fuer den ZU-Zustand (Default nil →
+--                              Stations-Default/Fallback 1 = "Tausch nicht mit anderen")
+-- Werden vom NetTrade-Tab gesetzt und hier (Sync, Regel-Loop, DC-Zuordnung) gelesen.
+-- Definition VOR onSyncRequest, damit dieser sie als Upvalue sieht.
+-- ============================================================
+local function getOpenRuleId(pid)
+    local v = tonumber(GetNPCBlackboard(pid, "$dn_saved_tr_open_rule"))
+    if v == nil then return -1 end
+    return v
+end
+-- nil wenn der Spieler keine ZU-Regel gewaehlt hat (→ Aufrufer faellt auf die
+-- Stations-Default-Regel zurueck, wie bisher).
+local function getClosedRuleId(pid)
+    return tonumber(GetNPCBlackboard(pid, "$dn_saved_tr_closed_rule"))
+end
+
+-- ============================================================
+-- Default-ZU-Handelsregel "Tausch nicht mit anderen" sicherstellen
+-- ------------------------------------------------------------
+-- Auf einem frischen Spielstand existiert evtl. nur "Keine Beschraenkung"
+-- (ID -1). Die fuer den ZU-Zustand noetige Regel (NPC-Handel sperren, eigene
+-- Schiffe erlauben) muss der Spieler sonst von Hand anlegen. Dieselbe FFI wie das
+-- Vanilla-Menue (menu_playerinfo: C.CreateTradeRule) legt sie automatisch an.
+-- Semantik exakt wie das gespeicherte Vanilla-"Tausch nicht mit anderen":
+-- Whitelist = {"player"} → nur die eigene Fraktion darf handeln (NPCs gesperrt,
+-- eigene Frachter weiterhin erlaubt). cdef defensiv per pcall (Struct/Funktionen
+-- sind global vom Vanilla-Menue bereits deklariert).
+-- ============================================================
+pcall(function()
+    ffi.cdef [[
+        typedef struct { uint32_t numfactions; } TradeRuleCounts;
+        typedef struct {
+            uint32_t id;
+            const char* name;
+            uint32_t numfactions;
+            const char** factions;
+            bool iswhitelist;
+        } TradeRuleInfo;
+        TradeRuleID CreateTradeRule(TradeRuleInfo info);
+        uint32_t GetNumAllTradeRules(void);
+        uint32_t GetAllTradeRules(TradeRuleID* result, uint32_t resultlen);
+        bool GetTradeRuleInfo(TradeRuleInfo* info, TradeRuleID id);
+        TradeRuleCounts GetTradeRuleInfoCounts(TradeRuleID id);
+    ]]
+end)
+
+local DN_CLOSED_RULE_NAME = "Tausch nicht mit anderen"
+
+-- Alle existierenden Player-TradeRule-IDs.
+local function listAllTradeRuleIds()
+    local ids = {}
+    pcall(function()
+        local n = tonumber(C.GetNumAllTradeRules()) or 0
+        if n > 0 then
+            local buf = ffi.new("TradeRuleID[?]", n)
+            n = tonumber(C.GetAllTradeRules(buf, n)) or 0
+            for i = 0, n - 1 do ids[#ids + 1] = tonumber(buf[i]) end
+        end
+    end)
+    return ids
+end
+
+-- Name einer TradeRule lesen (nil bei Fehler). Faction-Puffer muss laut
+-- Vanilla-Pattern (menu_playerinfo Z.1312) vorab passend dimensioniert werden.
+local function tradeRuleName(id)
+    local name = nil
+    pcall(function()
+        local counts = C.GetTradeRuleInfoCounts(id)
+        local nf  = tonumber(counts.numfactions) or 0
+        local buf = ffi.new("TradeRuleInfo")
+        buf.numfactions = nf
+        buf.factions    = ffi.new("const char*[?]", (nf > 0) and nf or 1)
+        if C.GetTradeRuleInfo(buf, id) and buf.name ~= nil then
+            name = ffi.string(buf.name)
+        end
+    end)
+    return name
+end
+
+-- Findet eine bereits vorhandene gleichnamige Regel oder legt sie an.
+-- Rueckgabe: TradeRuleID (>0) oder 0 wenn nicht moeglich.
+local function ensureClosedTradeRule()
+    for _, id in ipairs(listAllTradeRuleIds()) do
+        if id and id > 0 and tradeRuleName(id) == DN_CLOSED_RULE_NAME then
+            return id
+        end
+    end
+    local newid = 0
+    pcall(function()
+        local info = ffi.new("TradeRuleInfo")
+        -- C-String-Puffer bleiben bis zum synchronen CreateTradeRule-Call im Scope.
+        local nm  = ffi.new("char[?]", #DN_CLOSED_RULE_NAME + 1); ffi.copy(nm, DN_CLOSED_RULE_NAME)
+        local pf  = ffi.new("char[?]", 7); ffi.copy(pf, "player")
+        local fac = ffi.new("const char*[1]"); fac[0] = pf
+        info.name        = nm
+        info.iswhitelist = true     -- Whitelist: NUR gelistete Fraktionen erlaubt
+        info.numfactions = 1
+        info.factions    = fac      -- {"player"} → eigene Schiffe erlaubt, NPCs gesperrt
+        newid = tonumber(C.CreateTradeRule(info)) or 0
+    end)
+    if newid and newid > 0 then
+        log("[tr] Default-Handelsregel '" .. DN_CLOSED_RULE_NAME .. "' angelegt, ID=" .. tostring(newid))
+    end
+    return newid or 0
+end
+
+-- Session-Cache + lazy Persistenz. Liefert die ZU-Default-Regel-ID. Nur wenn der
+-- Spieler KEINE ZU-Regel gewaehlt hat ($dn_saved_tr_closed_rule unset), wird die
+-- Regel angelegt/gefunden und EINMALIG als Default persistiert (das NetTrade-Tab
+-- zeigt sie dann an; der Spieler kann sie weiterhin frei aendern).
+local ensuredClosedRuleId = nil
+local function getEnsuredClosedRuleId(pid)
+    local saved = getClosedRuleId(pid)
+    if saved ~= nil then return saved end
+    if ensuredClosedRuleId == nil then
+        ensuredClosedRuleId = ensureClosedTradeRule()
+    end
+    if ensuredClosedRuleId and ensuredClosedRuleId > 0 then
+        pcall(function() SetNPCBlackboard(pid, "$dn_saved_tr_closed_rule", ensuredClosedRuleId) end)
+        return ensuredClosedRuleId
+    end
+    return nil
+end
+
+-- ZU-Regel-ID fuer eine konkrete Station/Regelseite aufloesen: bevorzugt die
+-- konfigurierte Regel, sonst die aktuelle Stations-Default-Regel, sonst die
+-- sicherzustellende Default-Regel ("Tausch nicht mit anderen", Fallback 1).
+local function resolveClosedRuleId(pid, id64, ruletype)
+    local cfg = getClosedRuleId(pid)
+    if cfg ~= nil then return cfg end
+    local rid = 0
+    pcall(function() rid = tonumber(C.GetContainerTradeRuleID(id64, ruletype, "")) or 0 end)
+    if rid == nil or rid == 0 then
+        -- Kein konfigurierter Wert und keine Stations-Default-Regel gesetzt
+        -- (frischer Spielstand) → Default-Regel sicherstellen/anlegen.
+        local ensured = getEnsuredClosedRuleId(pid)
+        rid = (ensured and ensured > 0) and ensured or 1
+    end
+    return rid
+end
+
+-- Setzt die Stations-Default-Handelsregel (ware="") eines DC auf die konfigurierte
+-- ZU-Regel — fuer buy UND sell. Damit erbt JEDE nicht explizit geschaltete Ware
+-- diese Regel als Default und ALLE DCs tragen einheitlich die gewuenschte ZU-Regel.
+-- Nur bei Aenderung schalten (trStationApplied-Cache), um FFI-Spam zu vermeiden.
+local function applyStationDefaultRule(pid, id64)
+    if id64 == 0 then return end
+    local sellRid = resolveClosedRuleId(pid, id64, "sell")
+    local buyRid  = resolveClosedRuleId(pid, id64, "buy")
+    local kSell = tostring(id64) .. "|sell"
+    local kBuy  = tostring(id64) .. "|buy"
+    if trStationApplied[kSell] ~= sellRid then
+        if pcall(function() C.SetContainerTradeRule(id64, sellRid, "sell", "", true) end) then
+            trStationApplied[kSell] = sellRid
+            log(string.format("[tr] Stations-Default DC %s sell -> ruleID=%s",
+                tostring(id64), tostring(sellRid)))
+        end
+    end
+    if trStationApplied[kBuy] ~= buyRid then
+        if pcall(function() C.SetContainerTradeRule(id64, buyRid, "buy", "", true) end) then
+            trStationApplied[kBuy] = buyRid
+            log(string.format("[tr] Stations-Default DC %s buy -> ruleID=%s",
+                tostring(id64), tostring(buyRid)))
+        end
+    end
 end
 
 -- Event-Handler
@@ -664,10 +844,21 @@ local function onSyncRequest(_, seq)
 
     -- Festpreise (Mod-managed prices) auf diese DC anwenden
     applyManagedPrices(pid, tgtID64)
+
+    -- Stations-Default-Handelsregel dieser DC auf die konfigurierte ZU-Regel
+    -- setzen (NetTrade-Tab Dropdown). So tragen ALLE DCs einheitlich die
+    -- gewuenschte Regel und nicht explizit geschaltete Waren erben sie als Default.
+    applyStationDefaultRule(pid, tgtID64)
 end
 
 -- ============================================================
--- DN.SetTradePolicy – setzt "Tausch nicht mit anderen" auf eine DC-Station
+-- DN.SetTradePolicy – setzt "Tausch nicht mit anderen" (bzw. die konfigurierte
+-- ZU-Regel) auf eine DC-Station.
+-- WICHTIG: SetContainerNPCTrade ist eine FFI-RESTRICTED-Funktion (Mods duerfen
+-- sie nicht aufrufen: "Access to FFI function 'SetContainerNPCTrade' is
+-- restricted!"). Statt dessen die NICHT-restricted SetContainerTradeRule nutzen
+-- (so macht es auch das Vanilla-Map-Menue, menu.dropdownTradeRule): Stations-
+-- Ebene (leerer ware-String "") fuer buy UND sell auf die ZU-Regel setzen.
 -- ============================================================
 local function onSetTradePolicy()
     local pid = getPlayerId()
@@ -686,13 +877,17 @@ local function onSetTradePolicy()
         return
     end
 
+    local sellRule = resolveClosedRuleId(pid, id64, "sell")
+    local buyRule  = resolveClosedRuleId(pid, id64, "buy")
     local ok, err = pcall(function()
-        C.SetContainerNPCTrade(id64, false)
+        C.SetContainerTradeRule(id64, buyRule,  "buy",  "", true)
+        C.SetContainerTradeRule(id64, sellRule, "sell", "", true)
     end)
     if ok then
-        log("SetTradePolicy: Tausch-nicht-mit-anderen gesetzt für " .. tostring(id64))
+        log(string.format("SetTradePolicy: ZU-Regel gesetzt fuer %s (buy=%d sell=%d)",
+            tostring(id64), buyRule, sellRule))
     else
-        log("SetTradePolicy: SetContainerNPCTrade fehlgeschlagen – " .. tostring(err))
+        log("SetTradePolicy: SetContainerTradeRule fehlgeschlagen – " .. tostring(err))
     end
 end
 
@@ -1237,15 +1432,12 @@ local function onTradeRules(_, seq)
     -- GetContainerTradeRuleID(dc, type, "") liefert die STATIONS-Ebene (unabhaengig
     -- von Per-Ware-Overrides). 0 == "keine Beschraenkung" (waere offen) → auf 1
     -- ("Tausch nicht mit anderen") ausweichen, damit ZU wirklich schliesst.
-    local OPEN_RULE = -1
-    local function closeRule(ruletype)
-        local rid = 0
-        pcall(function() rid = tonumber(C.GetContainerTradeRuleID(tgtID64, ruletype, "")) or 0 end)
-        if rid == nil or rid == 0 then rid = 1 end
-        return rid
-    end
-    local closedSellId = closeRule("sell")
-    local closedBuyId  = closeRule("buy")
+    -- OFFEN/ZU-Regeln honorieren die im NetTrade-Tab konfigurierten Dropdowns:
+    --   OFFEN = $dn_saved_tr_open_rule   (Default -1 = "Keine Beschraenkung")
+    --   ZU    = $dn_saved_tr_closed_rule (sonst Stations-Default-Fallback, s.u.)
+    local OPEN_RULE    = getOpenRuleId(pid)
+    local closedSellId = resolveClosedRuleId(pid, tgtID64, "sell")
+    local closedBuyId  = resolveClosedRuleId(pid, tgtID64, "buy")
 
     local nWould = 0
     local nFlip  = 0
@@ -1310,28 +1502,28 @@ local function onTradeRules(_, seq)
             --          wechsel schalten (Modul-Cache), um FFI-Spam zu vermeiden.
             local key = tostring(tgtID64) .. "|" .. wareid
             if sellPct > 0 then
-                local desired = sellOpen and true or false
-                if trSellApplied[key] ~= desired then
-                    local rid = desired and OPEN_RULE or closedSellId
+                -- Soll-Regel-ID statt nur OFFEN/ZU cachen: aendert sich die
+                -- konfigurierte ZU-Regel (Dropdown), weicht der Cache ab → neu setzen.
+                local rid = sellOpen and OPEN_RULE or closedSellId
+                if trSellApplied[key] ~= rid then
                     if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "sell", wareid, true) end) then
-                        trSellApplied[key] = desired
+                        trSellApplied[key] = rid
                         nFlip = nFlip + 1
                         log(string.format("[tr] FLIP DC %s %s sell -> %s (ruleID=%s)",
                             tostring(tgtID64), tostring(wareid),
-                            desired and "OFFEN" or "ZU", tostring(rid)))
+                            sellOpen and "OFFEN" or "ZU", tostring(rid)))
                     end
                 end
             end
             if buyPct > 0 then
-                local desired = buyOpen and true or false
-                if trBuyApplied[key] ~= desired then
-                    local rid = desired and OPEN_RULE or closedBuyId
+                local rid = buyOpen and OPEN_RULE or closedBuyId
+                if trBuyApplied[key] ~= rid then
                     if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "buy", wareid, true) end) then
-                        trBuyApplied[key] = desired
+                        trBuyApplied[key] = rid
                         nFlip = nFlip + 1
                         log(string.format("[tr] FLIP DC %s %s buy -> %s (ruleID=%s)",
                             tostring(tgtID64), tostring(wareid),
-                            desired and "OFFEN" or "ZU", tostring(rid)))
+                            buyOpen and "OFFEN" or "ZU", tostring(rid)))
                     end
                 end
             end

@@ -575,6 +575,46 @@ local function makeInfoBorder(infoFrame, instance)
     return infoBorder
 end
 
+-- ── Handelsregel-Dropdowns (netzwerk-global, NetTrade-Config) ────────────────
+-- Persistente Player-Blackboard-Keys, die dn_sync.lua liest (onTradeRules-Loop
+-- + onSetTradePolicy bei DC-Zuordnung):
+--   $dn_saved_tr_open_rule   = TradeRuleID fuer den OFFEN-Zustand
+--                              (Default -1 = "Keine Beschraenkung", NPCs erlaubt)
+--   $dn_saved_tr_closed_rule = TradeRuleID fuer den ZU-Zustand
+--                              (Default nil → Stations-Default/Fallback 1)
+local TR_OPEN_KEY   = "$dn_saved_tr_open_rule"
+local TR_CLOSED_KEY = "$dn_saved_tr_closed_rule"
+
+-- Vanilla-Dropdown-Optionen fuer Handelsregeln (lazy aufgebaut, Liste von
+-- {id=<string>, text=..., icon=...}; id "-1" = "Keine Beschraenkung").
+local function getTradeRuleOptions()
+    if type(Helper) ~= "table" then return nil end
+    if type(Helper.traderuleOptions) ~= "table" or #Helper.traderuleOptions == 0 then
+        pcall(function() Helper.updateTradeRules() end)
+    end
+    if type(Helper.traderuleOptions) == "table" and #Helper.traderuleOptions > 0 then
+        return Helper.traderuleOptions
+    end
+    return nil
+end
+
+local function getSavedRuleId(key)
+    return tonumber(GetNPCBlackboard(dnnt.playerId, key))
+end
+local function setSavedRuleId(key, id)
+    SetNPCBlackboard(dnnt.playerId, key, id)
+end
+
+-- Aktuelle ZU-Regel-ID einer Station auflesen (Anzeige-Default, wenn der Spieler
+-- noch keine ZU-Regel gewaehlt hat): identische Semantik wie resolveClosedRuleId
+-- in dn_sync.lua (Stations-Default, sonst 1 = "Tausch nicht mit anderen").
+local function stationDefaultClosedRule(station64)
+    local rid = 0
+    pcall(function() rid = tonumber(C.GetContainerTradeRuleID(station64, "sell", "")) or 0 end)
+    if rid == nil or rid == 0 then rid = 1 end
+    return rid
+end
+
 local function renderTab(infoFrame, instance)
     if instance == "right" and menu.infoFrame2 then
         infoFrame = menu.infoFrame2
@@ -769,27 +809,83 @@ local function renderTab(infoFrame, instance)
     end
 
     -- Filter-/Aggregat-Checkboxen nur auf DC sinnvoll (Netzwerk-Konfig ist DC-global).
+    -- Beide nebeneinander in EINER Zeile: [cb] Nur konfigurierte Waren  [cb] Belegung aller DCs
     if isDC then
-        local fRow = ftable:addRow("dnnt_filter", { fixed = true })
-        fRow[1]:createCheckBox(dnnt.onlyConfigured, { active = true, height = rh, width = rh })
+        local fRow = ftable:addRow("dnnt_filters", { fixed = true })
+        -- (1) Filter "nur konfigurierte Waren" – col1 Checkbox, col2-3 Text.
+        fRow[1]:createCheckBox(dnnt.onlyConfigured, { active = true, height = rh, width = rh,
+            mouseOverText = "Nur Waren mit gesetzter Netzwerk-Handel-Konfiguration anzeigen" })
         fRow[1].handlers.onClick = function(_, checked)
             dnnt.onlyConfigured = checked and true or false
             menu.refreshInfoFrame()
         end
-        fRow[2]:setColSpan(8):createText("Nur konfigurierte Waren anzeigen",
+        fRow[2]:setColSpan(3):createText("Nur konfigurierte Waren",
             { halign = "left", fontsize = fs })
-
-        -- Aggregat-Checkbox: Belegung über ALLE DCs summiert anzeigen.
-        local aRow = ftable:addRow("dnnt_aggregate", { fixed = true })
-        aRow[1]:createCheckBox(dnnt.aggregateAll, { active = true, height = rh, width = rh })
-        aRow[1].handlers.onClick = function(_, checked)
+        -- (2) Aggregat – col5 Checkbox (klar rechts neben dem ersten Label),
+        --     col6-9 Text. Verhindert die Ueberlappung mit dem ersten Label.
+        fRow[5]:createCheckBox(dnnt.aggregateAll, { active = true, height = rh, width = rh,
+            mouseOverText = "Belegung über ALLE registrierten DCs summiert anzeigen (read-only)" })
+        fRow[5].handlers.onClick = function(_, checked)
             dnnt.aggregateAll = checked and true or false
             dnnt.cache    = nil   -- Datenquelle wechselt → neu sammeln
             dnnt.typeInfo = nil
             menu.refreshInfoFrame()
         end
-        aRow[2]:setColSpan(8):createText("Belegung über alle DCs aggregieren",
+        fRow[6]:setColSpan(4):createText("Belegung aller DCs",
             { halign = "left", fontsize = fs })
+
+        -- ── Handelsregeln OFFEN/ZU (netzwerk-global) ──────────────────────────
+        -- Zwei Dropdowns nebeneinander: welche Vanilla-Handelsregel im OFFEN- bzw.
+        -- ZU-Zustand auf die Per-Ware-TradeRule der DCs geschaltet wird (ersetzt
+        -- die frueher hardcodierten -1 / "Tausch nicht mit anderen"). Werte werden
+        -- von dn_sync.lua (onTradeRules + onSetTradePolicy) gelesen.
+        local trOpts = getTradeRuleOptions()
+        if trOpts then
+            local openCur   = getSavedRuleId(TR_OPEN_KEY) or -1
+            local closedCur = getSavedRuleId(TR_CLOSED_KEY) or stationDefaultClosedRule(station64)
+
+            local lRow = ftable:addRow("dnnt_trrule_lbl", { fixed = true })
+            lRow[2]:setColSpan(4):createText("Handelsregel OFFEN (NPC-Zugriff)",
+                { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
+            lRow[6]:setColSpan(4):createText("Handelsregel ZU (NPC gesperrt)",
+                { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
+
+            local dRow = ftable:addRow("dnnt_trrule_dd", { fixed = true })
+            dRow[2]:setColSpan(4):createDropDown(trOpts, {
+                active        = true,
+                startOption   = tostring(openCur),
+                height        = rh,
+                mouseOverText = "Handelsregel die gilt, wenn eine Ware verkauft/eingekauft werden darf (OFFEN). Standard: Keine Beschraenkung.",
+            })
+            dRow[2].handlers.onDropDownConfirmed = function(_, optionid)
+                local id = tonumber(optionid)
+                if id ~= nil then
+                    setSavedRuleId(TR_OPEN_KEY, id)
+                    log("TradeRule OFFEN gesetzt: " .. tostring(id))
+                    -- Per-Ware-Regeln sofort neu anwenden (sonst erst beim naechsten
+                    -- Loop-Tick, Default 60s).
+                    signalUIEvent("NetTradeForceTradeRules")
+                    menu.refreshInfoFrame()
+                end
+            end
+            dRow[6]:setColSpan(4):createDropDown(trOpts, {
+                active        = true,
+                startOption   = tostring(closedCur),
+                height        = rh,
+                mouseOverText = "Handelsregel die gilt, wenn eine Ware NICHT gehandelt werden soll (ZU). Standard: Stations-Regel (Tausch nicht mit anderen).",
+            })
+            dRow[6].handlers.onDropDownConfirmed = function(_, optionid)
+                local id = tonumber(optionid)
+                if id ~= nil then
+                    setSavedRuleId(TR_CLOSED_KEY, id)
+                    log("TradeRule ZU gesetzt: " .. tostring(id))
+                    -- Per-Ware-Regeln sofort neu anwenden (sonst erst beim naechsten
+                    -- Loop-Tick, Default 60s).
+                    signalUIEvent("NetTradeForceTradeRules")
+                    menu.refreshInfoFrame()
+                end
+            end
+        end
     end
 
     -- Spalten-Header (blau, wie SSA-Tabellenkopf)
