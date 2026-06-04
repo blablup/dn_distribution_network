@@ -132,6 +132,11 @@
     <t id="1077">(Setzt pro Netzwerk-Handel-Ware den DC-Kauf-/Verkaufspreis auf den besten erreichbaren NPC-Preis ± Marge, damit NPCs und eigene Händler die DCs bevorzugen. Nur konfigurierte Waren, läuft im Ware-Sync.)</t>
     <t id="1078">Verkaufs-Boost (DC):</t>
     <t id="1079">(Kleiner Collector-Tiebreaker: lenkt Überschuss zur DC, die dem teuersten erreichbaren NPC-Käufer am nächsten ist. Bleibt unter dem Bedarfs-Boost. Benötigt aktive Festpreise.)</t>
+    <t id="1080">Preis-Strategie:</t>
+    <t id="1081">Handel anziehen (DC = bester Partner)</t>
+    <t id="1082">Spieler-Marge (max Gewinn/Einheit)</t>
+    <t id="1083">Gemischt (Verkauf anziehen, Einkauf günstig)</t>
+    <t id="1084">(Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer — NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer — höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.)</t>
 
     <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel) -->
     <t id="1081">NetTrade NPC-Regel-Loop:</t>

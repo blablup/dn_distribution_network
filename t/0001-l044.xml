@@ -132,6 +132,11 @@
     <t id="1077">(Sets each Network-Trade ware's DC buy/sell price to the best reachable NPC price ± margin, so NPCs and your own traders favour the DCs. Configured wares only, runs in the Ware-Sync.)</t>
     <t id="1078">Sell-Boost (DC):</t>
     <t id="1079">(Small Collector tie-breaker: steers surplus toward the DC nearest the most expensive reachable NPC buyer. Kept below the demand boost. Requires managed prices on.)</t>
+    <t id="1080">Pricing strategy:</t>
+    <t id="1081">Attract trade (DC = best partner)</t>
+    <t id="1082">Player margin (max profit/unit)</t>
+    <t id="1083">Mixed (attract sells, cheap buys)</t>
+    <t id="1084">(Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer — NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller — best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.)</t>
 
     <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule) -->
     <t id="1081">NetTrade NPC rule loop:</t>

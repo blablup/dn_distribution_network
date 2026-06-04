@@ -136,7 +136,8 @@ Rules:
 | Setting | Default | Description |
 |---|---|---|
 | **Set managed prices** | Off | When on, the mod sets each DC's per-ware buy/sell price so the DCs become the best trade partners in their region. |
-| **Price margin** | 5 % | How much the DC undercuts the cheapest NPC seller (sell price) and outbids the most expensive NPC buyer (buy price). |
+| **Price margin** | 5 % | The ± fraction applied to the reference price (see *Pricing strategy*). |
+| **Pricing strategy** | Attract trade | Which reference price each side uses (see below). |
 | **Sell-Boost (DC)** | 8 | Collector tie-breaker. While building the price list the scan also records, per sell-ware, the DC nearest the most expensive reachable NPC buyer (`$dn_best_sell_dc`). In the Collector phase that DC gets this flat extra priority so surplus drifts toward where the ware sells best. Kept below the demand boost (max 50) and below the stage delta (20) — it never overrides fill/demand priorities, only breaks ties. Set to 0 to disable. Only active when *Set managed prices* is on. |
 
 How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
@@ -145,15 +146,26 @@ How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 2. **Only for wares configured in the Network Trade tab** (`sell_pct`, `buy_pct`, or a
    one-shot quantity > 0) — for performance, unconfigured wares are skipped entirely.
 3. For each such ware it finds the **cheapest NPC seller** and the **most expensive
-   NPC buyer** in range, then sets:
-   - DC **sell** price = `cheapest_seller × (1 − margin)` (only if the ware is sell-configured)
-   - DC **buy** price = `most_expensive_buyer × (1 + margin)` (only if the ware is buy-configured)
-   - Both clamped to the ware's allowed min/max price.
+   NPC buyer** in range. Which of those becomes the reference for each side depends on
+   the **Pricing strategy** (the network-wide price per ware is uniform across all DCs):
+
+   | Strategy | DC **sell** price | DC **buy** price | Effect |
+   |---|---|---|---|
+   | **Attract trade** (default) | `cheapest_seller × (1 − margin)` | `most_expensive_buyer × (1 + margin)` | DC is the best counterparty → NPCs and own traders favour it. Trade *volume*, not margin. |
+   | **Player margin** | `most_expensive_buyer × (1 − margin)` | `cheapest_seller × (1 + margin)` | Sell near the top buyer price, buy near the cheapest seller → max profit per unit, but NPCs come less on their own. |
+   | **Mixed** | `cheapest_seller × (1 − margin)` | `cheapest_seller × (1 + margin)` | Sells stay attractive (passive sales still happen); buys are cheap instead of a premium. |
+
+   - All prices are clamped to the ware's allowed min/max price.
+   - If the preferred reference is missing (e.g. no NPC buyer in range), it falls back to
+     the other reference so a price can still be set.
 4. Applied to every DC via `SetContainerWarePriceOverride`.
 
-This makes DCs the most attractive counterparties so vanilla NPC trade routing favours
-them, and it biases the mod's own Surplus Traders (which score offers by price) toward
-the DCs.
+> **Why the trade-off exists:** to *attract* NPC trade you must offer NPCs a good deal
+> (worse margin for you); to *maximise* your per-unit margin you offer a worse deal (NPCs
+> come less). *Attract trade* optimises flow, *Player margin* optimises profit, *Mixed*
+> keeps passive sales while not overpaying on buys. Note the **Sell-Boost** tie-breaker
+> and the Surplus-Trader price bias always route the *active* selling channel toward the
+> highest-paying NPC buyer regardless of strategy.
 
 > **Note:** For NPCs to actually route to a DC, that ware must be tradeable with others
 > on the DC (i.e. not blocked by the *"do not trade with others"* station rule). With

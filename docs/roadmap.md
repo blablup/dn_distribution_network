@@ -72,6 +72,12 @@ Open items, planned features, and ongoing investigations — in no particular pr
     per-DC sync event) calls `SetContainerWarePriceOverride(dc, ware, isbuy, price)`.
   - **Settings**: toggle `$dn_manage_prices` (default **off**) + `$dn_price_margin`
     (default 5 %), in the DN options menu, persisted. Re-scan cadence = sync loop.
+  - **Pricing strategy** `$dn_price_strategy` (0 = attract trade [default], 1 = player
+    margin, 2 = mixed) selects which reference each side uses: attract = undercut
+    cheapest seller / outbid priciest buyer (flow); margin = sell near priciest buyer /
+    buy near cheapest seller (profit/unit); mixed = attract sells + cheap buys. Both
+    NPC scans now run for sell- and buy-wares so each strategy has its reference (with
+    fallback). Dropdown in the Festpreise section, persisted; texts 1080–1084.
   - **Caveat**: for NPC routing to actually favour a DC the ware must be tradeable
     with others on that DC (i.e. not blocked by *"do not trade with others"*); the
     managed prices also bias the mod's own Surplus-Trader DC selection (price score).
