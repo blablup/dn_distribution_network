@@ -151,6 +151,25 @@ local function fmtMoney(c)
     return Helper.convertColorToText(col) .. s .. " Cr\027X"
 end
 
+-- Signierte, eingefaerbte Stueckzahl-Aenderung: "+1.234" (gruen) / "-567" (rot)
+-- / "0" (neutral). Fuer die Bestandsaenderungs-Spalte.
+local function fmtDelta(n)
+    n = Helper.round(n or 0)
+    if n == 0 then return "0" end
+    local col = (n > 0) and (Color["text_positive"] or Color["text_normal"])
+                        or (Color["text_negative"] or Color["text_normal"])
+    local sign = (n > 0) and "+" or "-"
+    return Helper.convertColorToText(col) .. sign .. fmtInt(math.abs(n)) .. "\027X"
+end
+
+-- Label des aktuell gewaehlten Gewinn/Verlust-Zeitfensters ("Stunde"|"Tag"|"Woche").
+local function windowLabel()
+    for _, w in ipairs(PL_WINDOW_ORDER) do
+        if w.key == dno.plWindow then return w.label end
+    end
+    return ""
+end
+
 -- Kompakter Prozent-String fuer DC-Spalten: "25%" eingefaerbt, "--" falls keine Kapazitaet.
 local function pctText(used, cap)
     if (cap or 0) <= 0 then return "--" end
@@ -438,6 +457,30 @@ local function readTransactionLog(id64, windowSec)
         end
     end)
     return out
+end
+
+--- Netto-Bestandsaenderung je Ware aus dem Transaktions-Log im Zeitfenster:
+--- eingekaufte (Station = Kaeufer -> +) minus verkaufte (Station = Verkaeufer
+--- -> -) Einheiten. Zaehlt ALLE waren-tragenden Buchungen — also nicht nur
+--- direkte Trades der Station ("trade"), sondern auch die Handelsauftrags-
+--- Transfers der zugewiesenen Sammler/Verteiler ("orderqueue_add"/
+--- "orderqueue_remove"), bei denen die Station Kaeufer bzw. Verkaeufer ist.
+--- Reine Geld-Transfers (ware == "") werden ignoriert.
+--- ACHTUNG: erfasst NUR Handel/Transfers, NICHT Produktion/Verbrauch (die
+--- stehen nicht im Transaktions-Log). Liefert { [wareId] = netUnits }.
+local function stockDeltaByWare(station64, windowSec)
+    local delta = {}
+    if not station64 or station64 == 0 then return delta end
+    for _, e in ipairs(readTransactionLog(station64, windowSec)) do
+        if e.ware ~= "" and e.amount ~= 0 then
+            if e.buyer == station64 then
+                delta[e.ware] = (delta[e.ware] or 0) + e.amount
+            elseif e.seller == station64 then
+                delta[e.ware] = (delta[e.ware] or 0) - e.amount
+            end
+        end
+    end
+    return delta
 end
 
 -- Akkumulator fuer Gewinn/Verlust.
@@ -911,11 +954,14 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
 
                 if wExp then
                     local wares = collectStationWares(dc.id64)
+                    -- Bestandsaenderung (Handels-Netto) je Ware im aktuellen Fenster.
+                    local windowSec = PL_WINDOWS[dno.plWindow] or 3600
+                    local delta     = stockDeltaByWare(dc.id64, windowSec)
                     local wh = tblOrGroup:addRow(true, Helper.headerRowProperties)
                     wh[2]:createText("Ware",    Helper.headerRowCenteredProperties)
                     wh[3]:createText("Bestand", Helper.headerRowCenteredProperties)
-                    wh[4]:createText("Limit",   Helper.headerRowCenteredProperties)
-                    wh[5]:setColSpan(WIDE):createText("Belegung", Helper.headerRowCenteredProperties)
+                    wh[4]:createText("\206\148 " .. windowLabel(), Helper.headerRowCenteredProperties)
+                    wh[5]:setColSpan(WIDE):createText("Limit / Belegung", Helper.headerRowCenteredProperties)
                     numDisplayed = numDisplayed + 1
 
                     if #wares == 0 then
@@ -934,8 +980,12 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                                 dr[2]:createText(w.name, { mouseOverText = wmo })
                             end
                             dr[3]:createText(fmtInt(w.stock), { halign = "right", mouseOverText = wmo })
-                            dr[4]:createText(w.limit > 0 and fmtInt(w.limit) or "--", { halign = "right" })
-                            dr[5]:setColSpan(WIDE):createText(pctText(w.stock, w.limit), { halign = "right" })
+                            dr[4]:createText(fmtDelta(delta[w.id] or 0), {
+                                halign = "right",
+                                mouseOverText = "Netto-Bestandsaenderung im Zeitfenster (Einkauf - Verkauf).\nUmfasst direkte Stations-Trades UND die Handelsauftraege\nder zugewiesenen Sammler/Verteiler.\nOhne Produktion/Verbrauch.",
+                            })
+                            local limStr = (w.limit > 0 and fmtInt(w.limit) or "--") .. "   " .. pctText(w.stock, w.limit)
+                            dr[5]:setColSpan(WIDE):createText(limStr, { halign = "right", mouseOverText = wmo })
                             numDisplayed = numDisplayed + 1
                         end
                     end

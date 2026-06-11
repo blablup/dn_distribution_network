@@ -46,10 +46,6 @@ Open items, planned features, and ongoing investigations — in no particular pr
 
 ## Planned Features
 
-- [ ] **Per-ship cargo statistics** — in the interact menu: lifetime tonnage moved,
-  last 10 trades, average jump distance. Useful for spotting underused freighters.
-  Maybe also with an Tab in Information Menu.
-
 - [ ] **Build-storage donor list** — allow a Prio-DC to temporarily serve a named
   build storage at higher priority while a specific module is queued.
 

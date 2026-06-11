@@ -2791,8 +2791,12 @@
                     <set_value name="$sware_minp" exact="@$sware.minprice"/>
                     <set_value name="$sware_maxp" exact="@$sware.maxprice"/>
                     <do_if value="$sware_minp? and $sware_maxp? and ($sware_minp + $sware_maxp) gt 0">
-                      <set_value name="$sware_avgp" exact="($sware_minp + $sware_maxp) * 0.5f"/>
-                      <set_value name="$sbias_raw" exact="@$npc_buy.price * 1.0f / $sware_avgp"/>
+                      <!-- bias = price / avg = price*2 / (min+max). DIREKT durch (min+max)
+                           teilen (per Guard > 0) statt erst avg=(min+max)*0.5f zu bilden.
+                           Das vermeidet: a) Division durch 0 (avg rundet bei min+max=1 als
+                           Money auf 0ct → "359370ct / 0ct") und b) "Loss of data"-Warnung
+                           beim Money*0.5f. -->
+                      <set_value name="$sbias_raw" exact="@$npc_buy.price * 2.0f / ($sware_minp + $sware_maxp)"/>
                       <do_if value="$sbias_raw?">
                         <set_value name="$sprice_bias" exact="[$sbias_raw, 2.0f].min"/>
                         <set_value name="$sprice_bias" exact="[$sprice_bias, 0.5f].max"/>
@@ -3845,7 +3849,18 @@
                   <set_value name="$skip_dst" exact="false"/>
 
                   <do_if value="$dst.isclass.buildstorage or $dst_has_buildtasks">
-                    <set_value name="$prio" exact="100"/>
+                    <!-- Baulager NUR als Ziel, wenn es die Ware tatsaechlich als
+                         Bauressource braucht: cargo.target gesetzt UND ueber dem
+                         aktuellen Bestand. Ohne diese Pruefung bekam JEDE Ware ein
+                         Prio-100-Ziel zum Baulager — lauter Sackgassen, deren
+                         find_buy_offer null ist und die (seit Top-K, cc273d7) die
+                         echten DC-Kandidaten aus der Auswahl verdraengen → kein DC
+                         wird mehr beliefert. Bleibt prio=0 → Kandidat wird verworfen
+                         (Zeile mit '$skip_dst or $prio le 0'). -->
+                    <set_value name="$bs_target" exact="@$dst.cargo.{$w}.target"/>
+                    <do_if value="$bs_target? and $bs_target gt 0 and $dst_cur_w lt $bs_target">
+                      <set_value name="$prio" exact="100"/>
+                    </do_if>
                   </do_if>
                   <do_elseif value="$dst_is_dc">
                     <!-- Schwellenwert-Logik:
@@ -3857,8 +3872,13 @@
                          Plus Fairness: Quelle muss MEHR Füllstand haben als Ziel.
                     -->
                     <set_value name="$dst_target" exact="@$dst.cargo.{$w}.target"/>
-                    <do_if value="not $dst_target? or $dst_target le 0">
-                      <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (kein target): ' + $dst.name + ' für ' + $w.id" filter="error"/></do_if>
+                    <!-- not $dst_cur_w?: hat der DC die Ware GAR NICHT alloziert (kein
+                         Cargo-Eintrag → count=null), existiert auch kein Kaufangebot →
+                         find_buy_offer waere null → Sackgasse, die mit Top-K echte
+                         Kandidaten verdraengt. ($dst_cur_w == 0 bleibt gueltig: '?' testet
+                         Existenz, nicht Wahrheit — leere, aber allozierte DCs liefern weiter.) -->
+                    <do_if value="not $dst_target? or $dst_target le 0 or not $dst_cur_w?">
+                      <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (kein target/Allokation): ' + $dst.name + ' für ' + $w.id" filter="error"/></do_if>
                       <set_value name="$skip_dst" exact="true"/>
                     </do_if>
                     <do_else>
@@ -3995,7 +4015,11 @@
                          zelle mit 2-Min-Reichweite auf Stage 0 (kritisch), während
                          eine 5%-Elektronik mit 10-Min-Reichweite auf Stage 2 bleibt. -->
                     <set_value name="$f_target" exact="@$dst.cargo.{$w}.target"/>
-                    <do_if value="$f_target? and $f_target gt 0">
+                    <!-- Nur liefern, wenn ein Lagerziel gesetzt ist UND noch Platz ist
+                         (Bestand unbekannt = ungefuellt = Platz, oder Bestand < Ziel).
+                         Verhindert Sackgassen-Kandidaten (voll / kein Ziel), die mit
+                         Top-K echte Bedarfe verdraengen. -->
+                    <do_if value="$f_target? and $f_target gt 0 and (not $dst_cur_w? or $dst_cur_w lt $f_target)">
                       <set_value name="$f_fill_static" exact="$dst_cur_w * 1.0f / $f_target"/>
                       <set_value name="$f_fill" exact="$f_fill_static"/>
                       <do_if value="global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0
@@ -4023,7 +4047,9 @@
                       <set_value name="$prio" exact="global.$dn_prio_base_factory + (2 - $f_stage) * global.$dn_prio_stage_delta"/>
                     </do_if>
                     <do_else>
-                      <set_value name="$prio" exact="global.$dn_prio_base_factory"/>
+                      <!-- Kein Lagerziel ODER bereits voll → kein Bedarf → nicht
+                           anlegen (vermeidet Sackgassen-Kandidaten, vgl. Baulager). -->
+                      <set_value name="$skip_dst" exact="true"/>
                     </do_else>
                   </do_elseif>
                   <do_else>
@@ -4229,23 +4255,18 @@
               <set_value name="$t_ware" exact="$trade.$ware"/>
               <set_value name="$t_transport" exact="$trade.$transport"/>
 
-              <!-- ═══ PRE-CHECK (Plan 3 / Schritt 3b): schiffsunabhaengiges Verkaufsangebot ═══
-                   Validierte Hypothese (Schritt 3a, 1422 Messpunkte, 0 Verletzungen):
-                     presell==NULL  ⟹  realbuy==NULL.
-                   Ein schiff-UNabhaengiger find_sell_offer(seller=$t_src, ware) sagt
-                   sicher voraus, ob die spaeteren Pro-Schiff-find_*_offer-Aufrufe leer
-                   sind. Ist er NULL, ueberspringen wir den Trade KOMPLETT (Best-Fit-
-                   Schleife ueber ALLE freien Schiffe + 2 Pro-Schiff-Lookups) und
-                   verlieren dabei keinen einzigen gueltigen Trade. ~72% der Kandidaten
-                   sind solche Sackgassen → grosse Ersparnis pro Zyklus.
-                   (Kein Cross-Entry-Cache: String-Keys in MD-Tabellen sind unzuverlaessig;
-                   ein Lookup pro Queue-Eintrag ist garantiert korrekt und immer noch
-                   billiger als Ship-Loop + 2 Pro-Schiff-Aufrufe.) -->
-              <find_sell_offer seller="$t_src" result="$pre_so" wares="$t_ware"/>
-              <do_if value="$pre_so == null">
-                <do_if value="$dnl ge 3"><debug_text text="'[DN][DBG][collect][3b] PRE-SKIP ' + $t_ware.id + ' src=' + $t_src.name + ' (kein schiffsunabh. Verkaufsangebot)'" filter="error"/></do_if>
-                <continue/>
-              </do_if>
+              <!-- KEIN schiffsunabhaengiger Verkaufsangebot-Pre-Check mehr.
+                   Frueher (Commit 61032f7) wurde hier ein find_sell_offer OHNE
+                   tradepartner als hartes Skip-Gate genutzt. Das Praedikat
+                   "presell==NULL ⟹ realbuy==NULL" ist aber FALSCH fuer Quellen mit
+                   geschlossener Handelsregel ("Tausch nicht mit anderen"): Minen,
+                   Fabriken und DCs liefern dann schiffs-UNabhaengig null, obwohl der
+                   spaetere schiffs-GEBUNDENE find_sell_offer ein gueltiges Angebot
+                   findet. Folge: praktisch alle gueltigen Trades wurden verworfen.
+                   Die Transporter-Verfuegbarkeit ("nur arbeiten, wenn ein Schiff mit
+                   passendem Frachtraum frei ist") prueft bereits die Best-Fit-Schleife
+                   unten ($best_ship_idx == -1 → continue), VOR den realen Angebots-
+                   Lookups. Top-K (oben) begrenzt die Kandidatenzahl fuer die Perf. -->
 
               <!-- Best-Fit-Auswahl:
                    Phase 1: Schiff das ALLE Waren fasst (cap >= amount), MIN-Überschuss

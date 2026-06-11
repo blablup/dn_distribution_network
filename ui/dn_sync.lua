@@ -856,10 +856,16 @@ local function onSyncRequest(_, seq)
     -- diese genutzt — sonst die netzweite $DN_ManagedPrices.
     applyManagedPrices(pid, tgtID64, localPrices)
 
-    -- Stations-Default-Handelsregel dieser DC auf die konfigurierte ZU-Regel
-    -- setzen (NetTrade-Tab Dropdown). So tragen ALLE DCs einheitlich die
-    -- gewuenschte Regel und nicht explizit geschaltete Waren erben sie als Default.
-    applyStationDefaultRule(pid, tgtID64)
+    -- HINWEIS: KEIN erzwungenes Setzen der Stations-Default-Handelsregel mehr.
+    -- Das Forcieren (Commit 016c541, SetContainerTradeRule auf den BUY-Default)
+    -- bricht das Kaufangebot der DC fuer eigene Schiffe: find_buy_offer am Ziel
+    -- liefert dann null (im Log dominant 'buyoffer=OK selloffer=NULL'), kein DC
+    -- wird mehr beliefert. Die funktionierende Basis 8fb3576 setzt den Default
+    -- NICHT — die vom Spieler gesetzte Regel ("Tausch nicht mit anderen") bleibt,
+    -- und der TradeRule-Loop schaltet nur konfigurierte Waren oberhalb des
+    -- Schwellwerts per Ware auf OFFEN. Das entspricht auch der gewuenschten Logik:
+    -- der Mod aendert Handelsregeln NUR fuer konfigurierte Waren.
+    -- applyStationDefaultRule(pid, tgtID64)  -- bewusst deaktiviert
 end
 
 -- ============================================================

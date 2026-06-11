@@ -2,7 +2,9 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 109  (1.0.9 - Save-Kompatibilität: Mod ist jetzt aus Spielständen entfernbar)
+  Version : 110  (1.1.0 - Sammler-/Verteiler-Loop repariert: Pre-Check-Regression entfernt,
+                  Sackgassen-Kandidaten (Baulager/Fabrik/DC ohne Bedarf) gefiltert,
+                  Division-by-Zero im Sell-Preis-Bias behoben)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -98,8 +100,8 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="109"
-  date="2026-05-30"
+  version="110"
+  date="2026-06-12"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
