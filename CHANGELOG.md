@@ -1,0 +1,112 @@
+# Changelog
+
+All notable changes to **Distribution Network** are documented here.
+Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.1.0).
+
+---
+
+## [1.1.0] — 2026-06-12
+
+### Added
+- **Mod-managed buy/sell prices on DCs** — scan reachable NPC stations and set per-ware
+  DC prices to the best market prices ± a configurable margin (default 5 %, off by default).
+- **Pricing strategy** setting — *attract trade* (default), *player margin*, or *mixed*.
+- **Per-DC local-price override** — opt a single DC out of the network price so it only
+  uses NPC stations in its own jump range (interact menu toggle, save-persistent).
+- **DN network overview tab** in *My Property* — collapsible stations and transporters,
+  own icon, profit/loss view, Network-Trade link and trader list.
+- **Network Trade station tab** improvements — per-ware storage-limit lock, scroll fix,
+  DC-type and auto-configure hints, ware-sync button.
+- **Status page** — graphical fill bars instead of percent text.
+- **Dynamic trade-rule loop** to control NPC access for network trade; default trade rule
+  *"do not trade with others"* is created automatically on first DC assignment.
+
+### Fixed
+- Collector/Distributor loop repaired + division-by-zero (v110).
+- Network-status idle counter.
+- Network-Trade wares are always buyable/sellable after sync.
+- New-game hang on first start; trade-rule responsiveness.
+
+### Performance
+- Ship-independent sell-offer pre-check before collector planning.
+- Top-K selection per cargo type before the phase-D sort.
+- Multi-frame distribution — one DC processed per frame.
+- O(1) DC-membership set instead of repeated list scans.
+- Static sector-distance cache for phase C.
+
+---
+
+## [1.0.9] — 2026-05-30
+
+### Added
+- **Save compatibility** — the mod can be removed from a savegame again.
+- First version of **managed fixed prices** on DCs (best NPC prices ± margin).
+- **Price tie-breaker** — the DC with the best sell price gets a small collector score boost.
+- Options menu: action entries and navigation rows as real buttons, Network-Trade
+  pagination and filter, DC↔DC delta label.
+
+### Fixed
+- Compatibility shim for the SMAPI options-menu crash under X4 9.x.
+- `@`/`?` parser error that made the global settings menu unopenable.
+- Selectable-row navigation and *Back* buttons on all pages.
+- Guards against stale ship references; multi-select ships sorted into the
+  Custom Actions group; Network-Trade filter-checkbox sizing.
+
+---
+
+## [1.0.8] — 2026-05-27
+
+### Changed
+- **Global options menu redesigned** along native X4 design principles; *Back* buttons
+  and a stable main menu when opening.
+- Sell threshold: an explicitly configured `sell_pct` takes precedence over the global
+  Min-Fill; "sell to all" wares keep a global minimum floor.
+
+---
+
+## [1.0.7] — 2026-05-26
+
+### Added
+- **Demand-driven allocation** — wares not used by any consumer are only stocked to
+  current inventory + 2 %.
+- X4 modding notes (MD bridge, FFI, UI/design, sync) added to the repository docs.
+
+---
+
+## [1.0.6] — 2026-05-26
+
+### Added
+- Stock floor (minimum inventory) setting.
+- Auto-configure toggle on the Reference DC.
+
+---
+
+## [1.0.5] — 2026-05-26
+
+### Added
+- Cargo-allocation synchronisation across DCs.
+
+### Fixed
+- Auto-configure fix.
+
+---
+
+## [1.0.4] — 2026-05-26
+
+### Added
+- Aggregate checkbox — occupancy shown across all DCs.
+
+---
+
+## [1.0.3] — 2026-05-26
+
+### Added
+- Network-Trade tab in the station info panel.
+
+---
+
+## [1.0.2] and earlier
+
+Initial development (DC marking, ware sync, Collector/Distributor and Surplus-Trader
+ship roles, priority system, templates, auto-configure, localisation) — predates
+version control.

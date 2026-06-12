@@ -1,6 +1,6 @@
 # Distribution Network
 
-**Version 1.0.2** &nbsp;·&nbsp; X4: Foundations 9.x &nbsp;·&nbsp; Author: Rumo von Zamonien
+**Version 1.1.0** ([Changelog](CHANGELOG.md)) &nbsp;·&nbsp; X4: Foundations 9.x &nbsp;·&nbsp; Author: Rumo von Zamonien
 
 An automation mod for X4: Foundations that turns your stations into a self-managing
 logistics network. Mark stations as *Distribution Centers*, synchronise trade settings
@@ -56,7 +56,9 @@ See **[Getting Started](docs/getting-started.md)** for a step-by-step setup guid
 | [Loops & Intervals](docs/loops-and-intervals.md) | Background loops, timings, manual triggers |
 | [Internals](docs/internals.md) | Architecture, MD/Lua bridge, persistence keys |
 | [Compatibility](docs/compatibility.md) | Known-compatible mods, known limitations |
-| [Roadmap](docs/roadmap.md) | Open bugs, planned features, investigations |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Roadmap](docs/roadmap.md) | Planned features and completed milestones |
+| [TODO](TODO.md) | Open verifications and known bugs |
 
 > Developer notes on X4 modding pitfalls are in [docs/MODDING_NOTES.md](docs/MODDING_NOTES.md).
 
