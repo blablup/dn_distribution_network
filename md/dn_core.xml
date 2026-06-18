@@ -2950,40 +2950,22 @@
                   <do_if value="$dc_sell_avail == null"><set_value name="$dc_sell_avail" exact="@$dc_sell.amount"/></do_if>
                   <do_if value="$dc_sell_avail == null or $dc_sell_avail le 0"><continue/></do_if>
 
-                  <!-- NPC-Käufer in Reichweite suchen -->
-                  <do_all exact="$npc_in_range.count" counter="$snbi">
-                    <set_value name="$snpc" exact="$npc_in_range.{$snbi}"/>
-                    <find_buy_offer tradepartner="$ship" buyer="$snpc" result="$npc_buy" wares="$sware"/>
-                    <do_if value="$npc_buy == null"><continue/></do_if>
-                    <set_value name="$npc_buy_avail" exact="@$npc_buy.offeramount.{$ship}"/>
-                    <do_if value="$npc_buy_avail == null"><set_value name="$npc_buy_avail" exact="@$npc_buy.amount"/></do_if>
-                    <do_if value="$npc_buy_avail == null or $npc_buy_avail le 0"><continue/></do_if>
-                    <set_value name="$sdist" exact="@$dc.sector.gatedistance.{$snpc.sector}"/>
-                    <do_if value="not $sdist?"><set_value name="$sdist" exact="0"/></do_if>
-                    <!-- Price-bias: Käufer die über Ware-Durchschnitt zahlen werden bevorzugt.
-                         bias = buyer_price / ((minprice+maxprice)/2), begrenzt [0.5, 2.0] -->
-                    <set_value name="$sprice_bias" exact="1.0f"/>
-                    <set_value name="$sware_minp" exact="@$sware.minprice"/>
-                    <set_value name="$sware_maxp" exact="@$sware.maxprice"/>
-                    <do_if value="$sware_minp? and $sware_maxp? and ($sware_minp + $sware_maxp) gt 0">
-                      <!-- bias = price / avg = price*2 / (min+max). DIREKT durch (min+max)
-                           teilen (per Guard > 0) statt erst avg=(min+max)*0.5f zu bilden.
-                           Das vermeidet: a) Division durch 0 (avg rundet bei min+max=1 als
-                           Money auf 0ct → "359370ct / 0ct") und b) "Loss of data"-Warnung
-                           beim Money*0.5f. -->
-                      <set_value name="$sbias_raw" exact="@$npc_buy.price * 2.0f / ($sware_minp + $sware_maxp)"/>
-                      <do_if value="$sbias_raw?">
-                        <set_value name="$sprice_bias" exact="[$sbias_raw, 2.0f].min"/>
-                        <set_value name="$sprice_bias" exact="[$sprice_bias, 0.5f].max"/>
-                      </do_if>
+                  <!-- Besten NPC-Kaeufer aus dem Sync-Cache lesen (kein Live-Scan).
+                       Preis ist der Score → teuerster erreichbarer Kaeufer gewinnt.
+                       Re-Validierung des realen Angebots erfolgt bei der Ausfuehrung. -->
+                  <do_if value="global.$dn_sell_best? and global.$dn_sell_best.{$dc}? and global.$dn_sell_best.{$dc}.{$sware}?">
+                    <set_value name="$snpc" exact="global.$dn_sell_best.{$dc}.{$sware}.$npc"/>
+                    <do_if value="$snpc.exists">
+                      <set_value name="$npc_buy_avail" exact="global.$dn_sell_best.{$dc}.{$sware}.$amount"/>
+                      <do_if value="not $npc_buy_avail? or $npc_buy_avail le 0"><set_value name="$npc_buy_avail" exact="$dc_sell_avail"/></do_if>
+                      <set_value name="$sscore" exact="global.$dn_sell_best.{$dc}.{$sware}.$price"/>
+                      <append_to_list name="$sell_opps"
+                        exact="table[$ware=$sware, $src=$dc, $dst=$snpc,
+                                     $src_offer=$dc_sell, $dst_offer=null,
+                                     $src_avail=$dc_sell_avail, $dst_avail=$npc_buy_avail,
+                                     $score=$sscore]"/>
                     </do_if>
-                    <set_value name="$sscore" exact="[$dc_sell_avail, $npc_buy_avail].min * 1.0f * $sprice_bias / ($sdist + 1)"/>
-                    <append_to_list name="$sell_opps"
-                      exact="table[$ware=$sware, $src=$dc, $dst=$snpc,
-                                   $src_offer=$dc_sell, $dst_offer=$npc_buy,
-                                   $src_avail=$dc_sell_avail, $dst_avail=$npc_buy_avail,
-                                   $score=$sscore]"/>
-                  </do_all>
+                  </do_if>
                 </do_all>
               </do_if>
 
@@ -3007,6 +2989,13 @@
               <do_all exact="$sell_opps.count" counter="$soii">
                 <do_if value="$sell_done"><break/></do_if>
                 <set_value name="$sopp" exact="$sell_opps.{$soii}"/>
+                <!-- NPC-Kaufangebot live re-validieren (Cache liefert nur die Station).
+                     Stale Cache kann so nie einen falschen Trade erzeugen. -->
+                <find_buy_offer tradepartner="$ship" buyer="$sopp.$dst" result="$s_dstoffer" wares="$sopp.$ware"/>
+                <do_if value="$s_dstoffer == null"><continue/></do_if>
+                <set_value name="$s_dst_avail" exact="@$s_dstoffer.offeramount.{$ship}"/>
+                <do_if value="$s_dst_avail == null"><set_value name="$s_dst_avail" exact="@$s_dstoffer.amount"/></do_if>
+                <do_if value="$s_dst_avail == null or $s_dst_avail le 0"><continue/></do_if>
                 <!-- Cargo-Kapazität: cargo.{ware}.max + Fallback auf transport-class -->
                 <set_value name="$sship_cap" exact="@$ship.cargo.{$sopp.$ware}.max"/>
                 <do_if value="not $sship_cap?"><set_value name="$sship_cap" exact="0"/></do_if>
@@ -3025,7 +3014,7 @@
                   </do_elseif>
                 </do_if>
                 <do_if value="$sship_cap le 0"><continue/></do_if>
-                <set_value name="$sfinal" exact="[$sopp.$src_avail, $sopp.$dst_avail, $sship_cap].min"/>
+                <set_value name="$sfinal" exact="[$sopp.$src_avail, $s_dst_avail, $sship_cap].min"/>
                 <do_if value="$sfinal le 0"><continue/></do_if>
                 <!-- ── Multi-Ware Sell: Sekundär-Paare sammeln BEVOR queue gebaut wird ── -->
                 <set_value name="$s_primary_vpu" exact="@$sopp.$ware.volume"/>
@@ -3089,7 +3078,7 @@
                   <create_trade_order object="$ship" tradeoffer="$s_pairs.{$sb1}.$so"
                                       amount="$s_pairs.{$sb1}.$units" immediate="false" internal="false"/>
                 </do_all>
-                <create_trade_order object="$ship" tradeoffer="$sopp.$dst_offer"
+                <create_trade_order object="$ship" tradeoffer="$s_dstoffer"
                                     amount="$sfinal" immediate="false" internal="false"/>
                 <do_all exact="$s_pairs.count" counter="$ss1">
                   <create_trade_order object="$ship" tradeoffer="$s_pairs.{$ss1}.$bo"
