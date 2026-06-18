@@ -61,6 +61,26 @@
              mindestens diesen Anteil erreicht. Verhindert unnötiges Hin-und-Her bei
              kleinen Schwankungen. Default 0.10 = 10 Prozentpunkte. -->
         <set_value name="global.$dn_dc_delta_min"          exact="0.10f"/>
+        <!-- Mindest-Frachtraumfuellung pro Collect-Trip: ein Schiff wird nur
+             losgeschickt, wenn der geplante Trip (Haupt- + Sekundaer-Waren) den
+             relevanten Frachtraum-Typ zu mindestens diesem Anteil fuellt. Sonst
+             wird der Trip diesen Zyklus zurueckgestellt → Ware sammelt sich an,
+             der naechste Trip wird voller. Verhindert fast-leere Frachter
+             (z.B. 48 Einheiten in einem 1275er-Laderaum). Ausnahmen: hoher Trade-
+             Score, hoher Ziel-Bedarf, fast volle Quelle, Max-Wartezeit. -->
+        <set_value name="global.$dn_collect_min_fill"      exact="0.50f"/>
+        <!-- Max-Wartezeit (Spielzeit) bevor ein zu kleiner Trip trotzdem
+             ausgefuehrt wird, damit Trickle-Waren nicht dauerhaft liegenbleiben. -->
+        <set_value name="global.$dn_collect_max_defer"     exact="600s"/>
+        <!-- Score-Schwelle ab der ein zu kleiner Trip TROTZDEM sofort faehrt
+             (Mindestmengen-Ausnahme), statt zurueckgestellt zu werden. Gilt
+             einheitlich fuer Baulager UND Fabriken. Da Score = Prio / (Sprünge+1)
+             ist, erzwingt eine hohe Schwelle implizit BEIDES: hohe Prioritaet UND
+             kurze Distanz → kleine Mengen werden nur ohne grossen Umweg sofort
+             geholt, weiter entfernte sammeln sich an / fahren als Beiladung mit.
+             Default 100 = Baulager (Prio 100) im selben Sektor; weiter weg oder
+             niedrigere Prio → erst sammeln. -->
+        <set_value name="global.$dn_collect_min_fill_score" exact="100"/>
         <!-- Konfigurierbare Basis-Prioritäten + Stufen-Delta für 5-Stufen-Schema:
              Kritisch (base + 2δ) | Niedrig (base + δ) | Normal (base) | Gut (base - δ) | FastVoll (base - 2δ)
              Baulager hat KEINE Stufen (feste Prio).
@@ -3753,6 +3773,14 @@
                 <do_if value="@$src.tradewares.list.count">
                   <do_all exact="$src.tradewares.list.count" counter="$pwi">
                     <set_value name="$pw" exact="$src.tradewares.list.{$pwi}"/>
+                    <!-- Zwischenprodukt-Schutz: NUR reine Inputs sperren (Ware ist
+                         Ressource UND wird NICHT selbst produziert, z.B. Erz an einer
+                         Raffinerie). Eine Ware die zugleich produziert UND verbraucht
+                         wird (z.B. Veredelte Metalle an einer Station die mehr
+                         produziert als sie selbst braucht) ist KEIN reiner Input:
+                         der Ueberschuss soll verteilt werden. Ob tatsaechlich ein
+                         Ueberschuss/Verkaufsangebot vorliegt, entscheidet abschliessend
+                         find_sell_offer in Phase E. -->
                     <set_value name="$is_also_resource" exact="false"/>
                     <do_if value="@$src.resources.list.count">
                       <do_all exact="$src.resources.list.count" counter="$rwi">
@@ -3761,35 +3789,40 @@
                         </do_if>
                       </do_all>
                     </do_if>
+                    <set_value name="$is_product" exact="false"/>
+                    <do_if value="@$src.products.list.count">
+                      <do_all exact="$src.products.list.count" counter="$prwi">
+                        <do_if value="$src.products.list.{$prwi} == $pw">
+                          <set_value name="$is_product" exact="true"/>
+                        </do_if>
+                      </do_all>
+                    </do_if>
+                    <set_value name="$is_pure_input" exact="$is_also_resource and not $is_product"/>
                     <set_value name="$is_buildware" exact="false"/>
                     <do_if value="@$src.buildtasks.count and $src.buildtasks.count gt 0">
                       <set_value name="$is_buildware" exact="true"/>
                     </do_if>
-                    <do_if value="not $is_also_resource and not $is_buildware
+                    <do_if value="not $is_pure_input and not $is_buildware
                                   and not $src_wset.{$pw}?">
                       <set_value name="$src_wset.{$pw}" exact="true"/>
                       <append_to_list name="$src_wares" exact="$pw"/>
                     </do_if>
                   </do_all>
                 </do_if>
-                <!-- 2. products.list als Ergänzung (falls Fabrik-Waren nicht in tradewares) -->
+                <!-- 2. products.list als Ergänzung (falls Fabrik-Waren nicht in tradewares).
+                     Alle Eintraege sind per Definition Produkte → niemals reiner Input,
+                     daher KEIN Zwischenprodukt-Skip hier (auch produziert+verbrauchte
+                     Waren mit Ueberschuss bleiben Kandidaten; find_sell_offer entscheidet). -->
                 <do_if value="@$src.products.list.count">
                   <do_all exact="$src.products.list.count" counter="$pwi">
                     <set_value name="$pw" exact="$src.products.list.{$pwi}"/>
                     <do_if value="$src_wset.{$pw}?"><continue/></do_if>
-                    <set_value name="$is_also_resource" exact="false"/>
-                    <do_if value="@$src.resources.list.count">
-                      <do_all exact="$src.resources.list.count" counter="$rwi">
-                        <do_if value="$src.resources.list.{$rwi} == $pw">
-                          <set_value name="$is_also_resource" exact="true"/>
-                        </do_if>
-                      </do_all>
-                    </do_if>
                     <set_value name="$is_buildware" exact="false"/>
                     <do_if value="@$src.buildtasks.count and $src.buildtasks.count gt 0">
                       <set_value name="$is_buildware" exact="true"/>
                     </do_if>
-                    <do_if value="not $is_also_resource and not $is_buildware">
+                    <do_if value="not $is_buildware">
+                      <set_value name="$src_wset.{$pw}" exact="true"/>
                       <append_to_list name="$src_wares" exact="$pw"/>
                     </do_if>
                   </do_all>
@@ -4443,6 +4476,67 @@
                     exact="table[$so=$mw_so, $bo=$mw_bo, $units=$mw_units, $ware=$mw_ware]"/>
                   <set_value name="$rem_vol" exact="$rem_vol - ($mw_units * $mw_vpu)"/>
                 </do_all>
+              </do_if>
+
+              <!-- ═══ MINDESTMENGE: fast-leere Frachter vermeiden ═══════════════
+                   Fuellung des Trips = (Frachtraum - Restvolumen) / Frachtraum,
+                   inkl. Sekundaer-Waren (rem_vol ist bereits nach Multi-Ware).
+                   Liegt sie unter dem Schwellwert UND greift keine Ausnahme, wird
+                   der Trip diesen Zyklus zurueckgestellt → Ware sammelt sich an,
+                   der naechste Trip wird voller. -->
+              <set_value name="$mf_fill" exact="if $tc_cap gt 0 then ($tc_cap - $rem_vol) * 1.0f / $tc_cap else 1.0f"/>
+              <set_value name="$mf_min" exact="if global.$dn_collect_min_fill? then global.$dn_collect_min_fill else 0.5f"/>
+              <do_if value="not global.$dn_collect_defer?"><set_value name="global.$dn_collect_defer" exact="table[]"/></do_if>
+              <do_if value="$mf_fill lt $mf_min">
+                <set_value name="$mf_exempt" exact="false"/>
+                <!-- 1) Hoher Trade-Score → kleine Menge sofort holen (Baulager UND
+                     Fabriken). Score = Prio / (Sprünge+1), d.h. die Schwelle
+                     erzwingt zugleich hohe Prio UND kurze Distanz → der Umweg fuer
+                     eine kleine Menge bleibt begrenzt. Konfigurierbar, Default 100. -->
+                <set_value name="$mf_score" exact="if global.$dn_collect_min_fill_score? then global.$dn_collect_min_fill_score else 100"/>
+                <do_if value="$trade.$score ge $mf_score">
+                  <set_value name="$mf_exempt" exact="true"/>
+                </do_if>
+                <!-- 2) Hoher Fabrik-/DC-Bedarf am Ziel (Demand-System) → sofort liefern -->
+                <do_if value="not $mf_exempt and global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0
+                              and global.$dn_dc_demand.{$t_dst}? and global.$dn_dc_demand.{$t_dst}.{$t_ware}?
+                              and global.$dn_dc_demand.{$t_dst}.{$t_ware} ge 0.5f">
+                  <set_value name="$mf_exempt" exact="true"/>
+                </do_if>
+                <!-- 3) Quelle (fast) voll → Ueberschuss muss abfliessen -->
+                <do_if value="not $mf_exempt">
+                  <set_value name="$mf_src_tgt" exact="@$t_src.cargo.{$t_ware}.target"/>
+                  <do_if value="$mf_src_tgt? and $mf_src_tgt gt 0">
+                    <set_value name="$mf_src_cnt" exact="@$t_src.cargo.{$t_ware}.count"/>
+                    <do_if value="not $mf_src_cnt?"><set_value name="$mf_src_cnt" exact="0"/></do_if>
+                    <do_if value="($mf_src_cnt * 1.0f / $mf_src_tgt) ge global.$dn_surplus_threshold">
+                      <set_value name="$mf_exempt" exact="true"/>
+                    </do_if>
+                  </do_if>
+                </do_if>
+                <!-- 4) Max-Wartezeit ueberschritten → trotzdem liefern (Anti-Hunger).
+                     Defer-Zeitstempel pro (Ziel, Ware); beim ersten Zurueckstellen gesetzt. -->
+                <do_if value="not $mf_exempt">
+                  <set_value name="$mf_now" exact="player.age"/>
+                  <do_if value="not global.$dn_collect_defer.{$t_dst}?">
+                    <set_value name="global.$dn_collect_defer.{$t_dst}" exact="table[]"/>
+                  </do_if>
+                  <do_if value="not global.$dn_collect_defer.{$t_dst}.{$t_ware}?">
+                    <set_value name="global.$dn_collect_defer.{$t_dst}.{$t_ware}" exact="$mf_now"/>
+                  </do_if>
+                  <set_value name="$mf_maxdefer" exact="if global.$dn_collect_max_defer? then global.$dn_collect_max_defer else 600s"/>
+                  <do_if value="($mf_now - global.$dn_collect_defer.{$t_dst}.{$t_ware}) ge $mf_maxdefer">
+                    <set_value name="$mf_exempt" exact="true"/>
+                  </do_if>
+                </do_if>
+                <do_if value="not $mf_exempt">
+                  <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect]   DEFER (zu leer): ' + $ship.idcode + ' | ' + $t_ware.id + ' → ' + $t_dst.name + ' | fill=' + $mf_fill + ' lt ' + $mf_min + ' → warte (sammelt sich an)'" filter="error"/></do_if>
+                  <continue/>
+                </do_if>
+              </do_if>
+              <!-- Trip wird ausgefuehrt → Defer-Zeitstempel fuer (Ziel, Ware) loeschen. -->
+              <do_if value="global.$dn_collect_defer.{$t_dst}? and global.$dn_collect_defer.{$t_dst}.{$t_ware}?">
+                <remove_value name="global.$dn_collect_defer.{$t_dst}.{$t_ware}"/>
               </do_if>
 
               <!-- Trade-Orders erzeugen: erst alle BUYS bei Quelle, dann alle SELLS bei Ziel -->

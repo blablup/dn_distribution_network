@@ -5,6 +5,34 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Produced-and-consumed surplus is now collected.** The intermediate-product
+  filter only blocked *pure inputs* now (ware is a resource AND not produced);
+  previously any ware a station both produced and consumed was dropped as a
+  collect source — so a station with a large net surplus and an active sell offer
+  (e.g. refined metals) was never distributed and downstream factories starved.
+  `find_sell_offer` in Phase E remains the final gate on actual surplus.
+
+### Added
+- **Minimum trip fill (anti-empty-freighter).** A collect trip is only dispatched
+  when it fills the relevant cargo bay to at least `$dn_collect_min_fill` (default
+  50 %, incl. secondary wares); otherwise it is deferred so the ware accumulates and
+  the next trip runs fuller. Exemptions: high trade score, high target demand,
+  near-full source (surplus must drain), and a max wait
+  (`$dn_collect_max_defer`, default 600 s) to prevent trickle wares from starving.
+- **Configurable "haul small amounts anyway" score threshold**
+  (`$dn_collect_min_fill_score`, default 100). Above this trade score a too-small
+  trip ships immediately instead of being deferred. Replaces the old hard-coded
+  build-storage exemption and now applies uniformly to build storage **and**
+  factories. Because score = priority / (jumps + 1), a high threshold demands both
+  high priority **and** short distance — so small amounts are only fetched directly
+  when the detour is negligible; farther targets accumulate and ride along as
+  secondary wares on a fuller multi-ware trip.
+
+---
+
 ## [1.1.0] — 2026-06-12
 
 ### Added

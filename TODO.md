@@ -24,7 +24,19 @@ Open verifications and known issues. Planned features live in the
   the Lua `Festpreise: … LOKAL` line.
 
 - [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
-  sizes (small DC vs. very large Prio-DC).
+  sizes (small DC vs. very large Prio-DC). *(Log-verified working: 24.7k correct
+  "Quelle nicht ausreichend voller" skips; delta is fill-fraction based, so
+  size-asymmetry-safe. Does NOT prevent under-filled ships — that is the separate
+  new `$dn_collect_min_fill` trip-fill gate.)*
+
+- [ ] **Verify min-trip-fill gate** (`$dn_collect_min_fill` / `$dn_collect_max_defer`
+  / `$dn_collect_min_fill_score`) end-to-end: confirm trickle wares (e.g. silicon
+  carbide at ~48/cycle) now defer and ship fuller, and that the score / demand /
+  near-full-source / max-wait exemptions still deliver urgent and surplus wares
+  without starvation. Specifically check that **far** build-storage/factory targets
+  (score < 100) now defer their small amounts and get picked up as secondary wares on
+  a fuller trip, while **same-sector** high-prio targets (score ≥ 100) still ship
+  immediately. Watch for `DEFER (zu leer)` and the higher fill ratios in `ZUGEWIESEN`.
 
 - [ ] **NPC sell-limit overrides** — confirm that `find_buy_offer` / `find_sell_offer`
   with `tradepartner=$ship` honours per-ware sell-limit overrides on NPC stations
