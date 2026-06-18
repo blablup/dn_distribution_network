@@ -968,6 +968,92 @@
         </do_if>
 
         <!-- ══════════════════════════════════════════════════════════════
+             VERKAUFS-CACHE: pro DC den besten erreichbaren NPC-Kaeufer je
+             verkaufbarer NetTrade-Ware (Preis + Menge + Station) ermitteln.
+             Laeuft inline einmal pro Sync (~300s), wie die FESTPREISE-Phase.
+             Begrenzt auf Waren mit sell_pct>0 → wenige Lookups.
+        ══════════════════════════════════════════════════════════════════ -->
+        <set_value name="global.$dn_sell_best" exact="table[]"/>
+        <set_value name="global.$dn_sell_net"  exact="table[]"/>
+        <do_if value="global.$dn_network_trade? and @global.$dn_network_trade.keys.count and $dc_list.count gt 0">
+          <set_value name="$sb_keys" exact="global.$dn_network_trade.keys.list"/>
+          <!-- Verkaufbare Waren vorab herausfiltern -->
+          <set_value name="$sb_wares" exact="[]"/>
+          <do_all exact="$sb_keys.count" counter="$sbk">
+            <set_value name="$sbw" exact="$sb_keys.{$sbk}"/>
+            <do_if value="global.$dn_network_trade.{$sbw}? and @global.$dn_network_trade.{$sbw}.$sell_pct
+                          and global.$dn_network_trade.{$sbw}.$sell_pct gt 0.0f">
+              <append_to_list name="$sb_wares" exact="$sbw"/>
+            </do_if>
+          </do_all>
+
+          <!-- Aggregierten Netz-Fuellstand je verkaufbarer Ware (fuer Sell-Pull) -->
+          <do_all exact="$sb_wares.count" counter="$sbwi">
+            <set_value name="$sbware" exact="$sb_wares.{$sbwi}"/>
+            <set_value name="$sb_netc" exact="0"/>
+            <set_value name="$sb_nett" exact="0"/>
+            <do_all exact="$dc_list.count" counter="$sbni">
+              <set_value name="$sbndc" exact="$dc_list.{$sbni}"/>
+              <do_if value="not $sbndc.exists"><continue/></do_if>
+              <set_value name="$sbnc" exact="@$sbndc.cargo.{$sbware}.count"/>
+              <do_if value="not $sbnc?"><set_value name="$sbnc" exact="0"/></do_if>
+              <set_value name="$sbnt" exact="@$sbndc.cargo.{$sbware}.target"/>
+              <do_if value="not $sbnt?"><set_value name="$sbnt" exact="0"/></do_if>
+              <set_value name="$sb_netc" exact="$sb_netc + $sbnc"/>
+              <set_value name="$sb_nett" exact="$sb_nett + $sbnt"/>
+            </do_all>
+            <set_value name="global.$dn_sell_net.{$sbware}" exact="table[$c=$sb_netc, $t=$sb_nett]"/>
+          </do_all>
+
+          <!-- Pro DC: erreichbare NPC-Stationen, bester Kaeufer je Ware -->
+          <find_station name="$sb_all_st" space="player.galaxy" multiple="true"/>
+          <do_all exact="$dc_list.count" counter="$sbdci">
+            <set_value name="$sbdc" exact="$dc_list.{$sbdci}"/>
+            <do_if value="not $sbdc.exists"><continue/></do_if>
+            <set_value name="global.$dn_sell_best.{$sbdc}" exact="table[]"/>
+
+            <set_value name="$sb_mgr" exact="0"/>
+            <do_if value="@$sbdc.tradenpc.skill.management">
+              <set_value name="$sb_mgr" exact="$sbdc.tradenpc.skill.management"/>
+            </do_if>
+            <set_value name="$sb_max" exact="[1, $sb_mgr / 3].max"/>
+
+            <!-- NPCs in eigener Reichweite -->
+            <set_value name="$sb_npc" exact="[]"/>
+            <do_all exact="$sb_all_st.count" counter="$sbai">
+              <set_value name="$sbst" exact="$sb_all_st.{$sbai}"/>
+              <do_if value="not $sbst.exists or $sbst.isplayerowned"><continue/></do_if>
+              <set_value name="$sbd" exact="@$sbdc.sector.gatedistance.{$sbst.sector}"/>
+              <do_if value="not $sbd?"><set_value name="$sbd" exact="0"/></do_if>
+              <do_if value="$sbd le $sb_max"><append_to_list name="$sb_npc" exact="$sbst"/></do_if>
+            </do_all>
+
+            <do_all exact="$sb_wares.count" counter="$sbwj">
+              <set_value name="$sbw2" exact="$sb_wares.{$sbwj}"/>
+              <set_value name="$sb_bp" exact="null"/>
+              <set_value name="$sb_ba" exact="0"/>
+              <set_value name="$sb_bn" exact="null"/>
+              <do_all exact="$sb_npc.count" counter="$sbnj">
+                <set_value name="$sbnpc" exact="$sb_npc.{$sbnj}"/>
+                <do_if value="not $sbnpc.exists"><continue/></do_if>
+                <find_buy_offer buyer="$sbnpc" wares="$sbw2" result="$sb_bo"/>
+                <do_if value="$sb_bo == null or not @$sb_bo.price"><continue/></do_if>
+                <do_if value="$sb_bp == null or @$sb_bo.price gt $sb_bp">
+                  <set_value name="$sb_bp" exact="@$sb_bo.price"/>
+                  <set_value name="$sb_ba" exact="if @$sb_bo.amount then $sb_bo.amount else 0"/>
+                  <set_value name="$sb_bn" exact="$sbnpc"/>
+                </do_if>
+              </do_all>
+              <do_if value="$sb_bp != null and $sb_bn != null">
+                <set_value name="global.$dn_sell_best.{$sbdc}.{$sbw2}"
+                           exact="table[$price=$sb_bp, $amount=$sb_ba, $npc=$sb_bn]"/>
+              </do_if>
+            </do_all>
+          </do_all>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellcache] best-buyer Cache gebaut: ' + $sb_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
+        </do_if>
+
+        <!-- ══════════════════════════════════════════════════════════════
              DEMAND-PHASE: Verbrauchs-Bedarf der Spieler-Fabriken erfassen
              ══════════════════════════════════════════════════════════════
              Pro Spieler-Fabrik (factory/wharf/shipyard/buildmodule, optional
