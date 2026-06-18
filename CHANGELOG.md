@@ -30,6 +30,15 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
   high priority **and** short distance — so small amounts are only fetched directly
   when the detour is negligible; farther targets accumulate and ride along as
   secondary wares on a fuller multi-ware trip.
+- **Network-wide best-price selling.** Surplus is now sold at the best
+  price-after-distance across the DC network. The sync loop caches each DC's best
+  reachable NPC buyer (price + amount); a per-inter-DC-hop price discount
+  (`$dn_sell_relay_discount`, default 10 %/hop) decides when moving a ware to a
+  better-paying DC is worth the transport, and the existing collect loop performs
+  the move (amount-capped by the buyer's appetite, ranked below consumption demand).
+  The sell loop then reads the cached best buyer and re-validates the live offer at
+  execution. Fixes surplus selling far below reachable prices (e.g. medicine at
+  58 Cr while 88–89 Cr buyers were in range) and removes the per-cycle NPC rescan.
 
 ---
 

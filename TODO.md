@@ -42,9 +42,40 @@ Open verifications and known issues. Planned features live in the
   with `tradepartner=$ship` honours per-ware sell-limit overrides on NPC stations
   (i.e. an NPC will not sell below its configured reserve).
 
+- [ ] **Network best-price selling** — verify surplus sells at the network-best price
+  (`$dn_sell_best` cache, look for `[DN][INF][sellcache]` + the chosen buyer price in
+  `[DN][INF][sell] SELL`), that `$dn_sell_pull` (`[DN][INF][sellpull]`) routes wares to
+  the best-paying DC without thrashing, transported amount ≤ buyer appetite, and that
+  consumption demand still outranks sell-pull (urg ≤ 0.49). Tune
+  `$dn_sell_relay_discount` if relays reach too far / too short. Note: sell-pull only
+  works if the target DC already has the ware allocated (NetTrade wares via auto-config).
+
 - [ ] **Multi-ware-trip stress test** with > 3 wares — is the cargo-room estimate
   `cargo.capacity.{transport}` accurate when secondary wares share the same physical
   bay but have different volumes?
+
+---
+
+## Future Suggestions (not scheduled)
+
+- [ ] **Multi-stop collect trips (consolidation / distribution runs)** — the secondary
+  "Beiladung" loop (`dn_core.xml:4448-4478`) only adds wares that the **same** source
+  sells *and* the **same** destination buys (strict 1-src → 1-dst, Phase-1 buys /
+  Phase-2 sells queue). This rarely triggers for single-product factories, so it mainly
+  helps multi-ware hubs/warehouses. The high-value distribution-network case the current
+  model cannot do:
+  - **Same destination, multiple sources** (consolidation run): a build storage needing
+    N wares from N different suppliers — one ship visits several sources, then unloads
+    once. This is what would actually help build-storage supply.
+  - **Same source, multiple destinations** (distribution run from a hub).
+
+  Both need a **multi-stop queue** (>1 buy- or sell-station per trip) — a bigger change
+  than the current scheme.
+- [ ] **Demand-driven Beiladware selection** (cheaper incremental win, stays
+  point-to-point) — when the source is a build storage/warehouse, let Beiladung also
+  consider wares the **destination demands** (via the demand table) instead of only
+  iterating the source's `tradewares.list`; i.e. intersect "what dst needs" with "what
+  src has".
 
 ---
 
