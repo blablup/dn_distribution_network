@@ -4093,6 +4093,20 @@
                           <set_value name="$src_dc_demand" exact="global.$dn_dc_demand.{$src}.{$w}"/>
                         </do_if>
                       </do_if>
+                      <!-- SELL-PULL: Ziel-DC ist profitabler Verkaufsort fuer diese Ware.
+                           Effektives Ziel-Target um die Kaeufer-Menge anheben (damit ein
+                           bereits "voller" DC weiter beliefert wird) und Demand mindestens
+                           auf die Pull-Urgency heben (≤0.49 → echter Verbrauch dominiert). -->
+                      <do_if value="global.$dn_sell_pull? and global.$dn_sell_pull.{$dst}? and global.$dn_sell_pull.{$dst}.{$w}?">
+                        <set_value name="$sp_pull_amt" exact="global.$dn_sell_pull.{$dst}.{$w}.$amt"/>
+                        <do_if value="$sp_pull_amt gt 0">
+                          <set_value name="$dst_target" exact="$dst_target + $sp_pull_amt"/>
+                          <set_value name="$dst_fill" exact="$dst_cur_w * 1.0f / $dst_target"/>
+                        </do_if>
+                        <do_if value="global.$dn_sell_pull.{$dst}.{$w}.$urg gt $dst_dc_demand">
+                          <set_value name="$dst_dc_demand" exact="global.$dn_sell_pull.{$dst}.{$w}.$urg"/>
+                        </do_if>
+                      </do_if>
                       <set_value name="$dst_pulls_demand" exact="$dst_dc_demand gt $src_dc_demand"/>
 
                       <!-- Quelle muss ausreichend voller sein als Ziel.
