@@ -1054,6 +1054,69 @@
         </do_if>
 
         <!-- ══════════════════════════════════════════════════════════════
+             SELL-PULL: fuer jede verkaufbare Ware ueber dem sell_pct-Aggregat
+             pruefen, ob der Ueberschuss eines DCs anderswo (nach Sprung-Abschlag)
+             besser verkauft wird. Falls ja → Pull am Ziel-DC registrieren.
+        ══════════════════════════════════════════════════════════════════ -->
+        <set_value name="global.$dn_sell_pull" exact="table[]"/>
+        <do_if value="global.$dn_sell_best? and $dc_list.count gt 1 and global.$dn_network_trade?">
+          <set_value name="$sp_disc" exact="if global.$dn_sell_relay_discount? then global.$dn_sell_relay_discount else 0.10f"/>
+          <set_value name="$sp_keys" exact="global.$dn_network_trade.keys.list"/>
+          <do_all exact="$sp_keys.count" counter="$spk">
+            <set_value name="$spw" exact="$sp_keys.{$spk}"/>
+            <do_if value="not global.$dn_network_trade.{$spw}? or not @global.$dn_network_trade.{$spw}.$sell_pct
+                          or global.$dn_network_trade.{$spw}.$sell_pct le 0.0f"><continue/></do_if>
+            <!-- Aggregat-Gate: nur echter Netz-Ueberschuss -->
+            <set_value name="$sp_pct" exact="global.$dn_network_trade.{$spw}.$sell_pct"/>
+            <do_if value="not global.$dn_sell_net.{$spw}?"><continue/></do_if>
+            <set_value name="$sp_nt" exact="global.$dn_sell_net.{$spw}.$t"/>
+            <set_value name="$sp_nc" exact="global.$dn_sell_net.{$spw}.$c"/>
+            <do_if value="$sp_nt le 0 or ($sp_nc * 1.0f / $sp_nt) lt $sp_pct"><continue/></do_if>
+
+            <!-- geordnete Paare (A=Quelle mit Ueberschuss, B=besseres Ziel) -->
+            <do_all exact="$dc_list.count" counter="$spai">
+              <set_value name="$spA" exact="$dc_list.{$spai}"/>
+              <do_if value="not $spA.exists or not global.$dn_sell_best.{$spA}? or not global.$dn_sell_best.{$spA}.{$spw}?"><continue/></do_if>
+              <!-- A muss Ueberschuss haben (Bestand vorhanden) -->
+              <set_value name="$spA_cnt" exact="@$spA.cargo.{$spw}.count"/>
+              <do_if value="not $spA_cnt? or $spA_cnt le 0"><continue/></do_if>
+              <set_value name="$spA_loc" exact="global.$dn_sell_best.{$spA}.{$spw}.$price"/>
+
+              <do_all exact="$dc_list.count" counter="$spbi">
+                <set_value name="$spB" exact="$dc_list.{$spbi}"/>
+                <do_if value="$spB == $spA or not $spB.exists or not global.$dn_sell_best.{$spB}? or not global.$dn_sell_best.{$spB}.{$spw}?"><continue/></do_if>
+                <set_value name="$spB_price" exact="global.$dn_sell_best.{$spB}.{$spw}.$price"/>
+                <do_if value="$spB_price le $spA_loc"><continue/></do_if>
+                <!-- Sprung-Abschlag A->B (lokale DC->NPC-Spruenge zaehlen nicht) -->
+                <set_value name="$sp_hops" exact="@$spA.sector.gatedistance.{$spB.sector}"/>
+                <do_if value="not $sp_hops?"><set_value name="$sp_hops" exact="0"/></do_if>
+                <set_value name="$sp_eff" exact="$spB_price * 1.0f"/>
+                <do_all exact="$sp_hops" counter="$sph">
+                  <set_value name="$sp_eff" exact="$sp_eff * (1.0f - $sp_disc)"/>
+                </do_all>
+                <do_if value="$sp_eff le $spA_loc"><continue/></do_if>
+
+                <!-- Pull am Ziel B: Menge = Kaeufer-Appetit - B-Bestand, Urgency aus Preisvorteil -->
+                <set_value name="$spB_amt" exact="global.$dn_sell_best.{$spB}.{$spw}.$amount"/>
+                <set_value name="$spB_cnt" exact="@$spB.cargo.{$spw}.count"/>
+                <do_if value="not $spB_cnt?"><set_value name="$spB_cnt" exact="0"/></do_if>
+                <set_value name="$sp_amt" exact="[$spB_amt - $spB_cnt, 0].max"/>
+                <do_if value="$sp_amt le 0"><continue/></do_if>
+                <set_value name="$sp_urg" exact="[($sp_eff - $spA_loc) / $spA_loc, 0.49f].min"/>
+
+                <do_if value="not global.$dn_sell_pull.{$spB}?">
+                  <set_value name="global.$dn_sell_pull.{$spB}" exact="table[]"/>
+                </do_if>
+                <do_if value="not global.$dn_sell_pull.{$spB}.{$spw}? or global.$dn_sell_pull.{$spB}.{$spw}.$urg lt $sp_urg">
+                  <set_value name="global.$dn_sell_pull.{$spB}.{$spw}" exact="table[$urg=$sp_urg, $amt=$sp_amt]"/>
+                  <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellpull] ' + $spw.id + ': ' + $spA.name + ' (' + $spA_loc + ') -> ' + $spB.name + ' eff=' + $sp_eff + ' urg=' + $sp_urg + ' amt=' + $sp_amt" filter="error"/></do_if>
+                </do_if>
+              </do_all>
+            </do_all>
+          </do_all>
+        </do_if>
+
+        <!-- ══════════════════════════════════════════════════════════════
              DEMAND-PHASE: Verbrauchs-Bedarf der Spieler-Fabriken erfassen
              ══════════════════════════════════════════════════════════════
              Pro Spieler-Fabrik (factory/wharf/shipyard/buildmodule, optional
