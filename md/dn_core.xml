@@ -81,6 +81,12 @@
              Default 100 = Baulager (Prio 100) im selben Sektor; weiter weg oder
              niedrigere Prio → erst sammeln. -->
         <set_value name="global.$dn_collect_min_fill_score" exact="100"/>
+        <!-- Verkaufs-Relay: Preis-Abschlag pro Inter-DC-Sprung beim Vergleich, ob ein
+             weiter entfernter DC trotz Transportweg den besseren Verkaufspreis bietet.
+             effPreis_B = preis_B * (1 - discount)^Spruenge(A->B). Ein entfernterer DC
+             gewinnt nur, wenn sein abgezinster Preis den lokalen schlaegt. Lokale
+             DC->NPC-Spruenge zaehlen NICHT. Default 0.10 = 10% pro Sprung. -->
+        <set_value name="global.$dn_sell_relay_discount" exact="0.10f"/>
         <!-- Konfigurierbare Basis-Prioritäten + Stufen-Delta für 5-Stufen-Schema:
              Kritisch (base + 2δ) | Niedrig (base + δ) | Normal (base) | Gut (base - δ) | FastVoll (base - 2δ)
              Baulager hat KEINE Stufen (feste Prio).
