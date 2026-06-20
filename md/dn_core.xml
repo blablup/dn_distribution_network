@@ -3316,7 +3316,14 @@
                     <set_value name="$snpc_dist" exact="@$dc.sector.gatedistance.{$snpc_sell_st.sector}"/>
                     <do_if value="not $snpc_dist?"><set_value name="$snpc_dist" exact="0"/></do_if>
                     <set_value name="$btotal_dist" exact="$snpc_dist + $spl_dist"/>
-                    <set_value name="$bscore" exact="[$npc_sell_avail, $spl_buy_avail].min * 1.0f / ($btotal_dist + 1)"/>
+                    <!-- Preis-Bias: guenstiger als Ware-Durchschnitt → hoeherer Score.
+                         Spiegelbild des Verkaufs-Bias (dort hoher Preis besser), begrenzt [0.5,2.0]. -->
+                    <set_value name="$b_avg" exact="(@$spware.minprice + @$spware.maxprice) / 2"/>
+                    <set_value name="$b_pbias" exact="1.0f"/>
+                    <do_if value="$b_avg? and $b_avg gt 0 and @$npc_sell.price and @$npc_sell.price gt 0">
+                      <set_value name="$b_pbias" exact="[[$b_avg * 1.0f / $npc_sell.price, 0.5f].max, 2.0f].min"/>
+                    </do_if>
+                    <set_value name="$bscore" exact="[$npc_sell_avail, $spl_buy_avail].min * 1.0f * $b_pbias / ($btotal_dist + 1)"/>
                     <append_to_list name="$buy_opps"
                       exact="table[$ware=$spware, $src=$snpc_sell_st, $dst=$spl_st,
                                    $src_offer=$npc_sell, $dst_offer=$spl_buy,
