@@ -3282,6 +3282,37 @@
                     <set_value name="$npc_sell_avail" exact="@$npc_sell.offeramount.{$ship}"/>
                     <do_if value="$npc_sell_avail == null"><set_value name="$npc_sell_avail" exact="@$npc_sell.amount"/></do_if>
                     <do_if value="$npc_sell_avail == null or $npc_sell_avail le 0"><continue/></do_if>
+                    <!-- Netzwerk-Guenstigkeits-Gate: lokalen Kauf unterdruecken, wenn ein
+                         anderer DC die Ware (nach Sprung-Aufschlag) guenstiger beziehen und
+                         per Collect-Loop hierher umlagern kann. Strikt < ⇒ kein Pendeln,
+                         und der einzige/guenstigste Quell-DC kauft weiterhin selbst. -->
+                    <do_if value="global.$dn_buy_best? and @$npc_sell.price">
+                      <set_value name="$b_loc_price" exact="@$npc_sell.price"/>
+                      <set_value name="$b_disc" exact="if global.$dn_sell_relay_discount? then global.$dn_sell_relay_discount else 0.10f"/>
+                      <set_value name="$b_min_eff" exact="null"/>
+                      <set_value name="$b_min_dc" exact="null"/>
+                      <do_all exact="global.$dn_dc_list.count" counter="$bsupi">
+                        <set_value name="$b_oth" exact="global.$dn_dc_list.{$bsupi}"/>
+                        <do_if value="$b_oth == $dc or not $b_oth.exists"><continue/></do_if>
+                        <do_if value="not global.$dn_buy_best.{$b_oth}? or not global.$dn_buy_best.{$b_oth}.{$spware}?"><continue/></do_if>
+                        <!-- Spruenge B->hier; null = nicht verbunden → ueberspringen -->
+                        <set_value name="$b_hops" exact="@$b_oth.sector.gatedistance.{$dc.sector}"/>
+                        <do_if value="not $b_hops?"><continue/></do_if>
+                        <set_value name="$b_eff" exact="global.$dn_buy_best.{$b_oth}.{$spware}.$price * 1.0f"/>
+                        <do_all exact="$b_hops" counter="$bsh">
+                          <set_value name="$b_eff" exact="$b_eff * (1.0f + $b_disc)"/>
+                        </do_all>
+                        <do_if value="$b_min_eff == null or $b_eff lt $b_min_eff">
+                          <set_value name="$b_min_eff" exact="$b_eff"/>
+                          <set_value name="$b_min_dc" exact="$b_oth"/>
+                        </do_if>
+                      </do_all>
+                      <do_if value="$b_min_eff != null and $b_min_eff lt $b_loc_price">
+                        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][buy] SUPPRESS ' + $spware.id + ' @' + $dc.name + ': lokal ' + $b_loc_price + ' > netz ' + $b_min_eff + ' @' + $b_min_dc.name" filter="error"/></do_if>
+                        <continue/>
+                      </do_if>
+                    </do_if>
+
                     <set_value name="$snpc_dist" exact="@$dc.sector.gatedistance.{$snpc_sell_st.sector}"/>
                     <do_if value="not $snpc_dist?"><set_value name="$snpc_dist" exact="0"/></do_if>
                     <set_value name="$btotal_dist" exact="$snpc_dist + $spl_dist"/>
