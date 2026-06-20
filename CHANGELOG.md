@@ -7,6 +7,18 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ## [Unreleased]
 
+### Added
+- **Temporary priority boost (right-click).** A build storage or factory can be
+  given a temporary priority boost via *Distribution Network → DN: Boost priority
+  temporarily* in its interact menu. While active it adds `$dn_prio_boost_amount`
+  (default +20) to the destination priority in the Collector loop, so the network
+  routes more wares there. The boost auto-expires after a configurable duration
+  (`$dn_prio_boost_minutes`, default 30 min) — stored as an expiry timestamp on the
+  station, so it survives save/load and needs no cleanup. The menu entry now also
+  appears on **dock-less build storages**, which previously had no DN actions at all.
+- **Finer DC↔DC minimum-delta steps.** The `dn_dc_delta_min` slider is now
+  adjustable in 1 % steps instead of 5 %.
+
 ### Fixed
 - **Ship roles now survive captain changes.** A ship's DN role (transport/sell) was
   persisted only as a tag on its *captain* (`pilot.$dn_role`). Re-crewing or swapping
@@ -49,6 +61,15 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
   The sell loop then reads the cached best buyer and re-validates the live offer at
   execution. Fixes surplus selling far below reachable prices (e.g. medicine at
   58 Cr while 88–89 Cr buyers were in range) and removes the per-cycle NPC rescan.
+- **Network-wide best-price buying.** Surplus traders now buy at the network's
+  cheapest price-after-relay. The sync loop caches each DC's cheapest reachable
+  NPC seller (`$dn_buy_best`, built in the same scan pass as the sell cache). A
+  DC suppresses a local buy when another connected DC can source the ware cheaper
+  — its cached price marked up per inter-DC hop (reusing `$dn_sell_relay_discount`,
+  default 10 %/hop) — and the existing collect loop relays it over. The buy score
+  also gains a price bias so the cheaper local seller wins among the rest. Fixes
+  buying far above reachable prices (e.g. field coils at 554 Cr while 350 Cr
+  sellers were reachable from another DC).
 
 ---
 

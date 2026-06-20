@@ -7,6 +7,15 @@ Open verifications and known issues. Planned features live in the
 
 ## Open Verifications (need in-game testing)
 
+- [ ] **Temporary priority boost** — right-click a build storage or factory →
+  *Distribution Network → DN: Boost priority temporarily*. Verify: the action appears
+  on a **dock-less build storage** (previously had no DN menu); the chosen target
+  receives more deliveries (look for `[DN][INF][collect] PRIO-BOOST +N` at debug level
+  3); the boost auto-expires after `$dn_prio_boost_minutes` (default 30); the expiry
+  timestamp survives save/load; *Clear priority boost* removes it immediately; and a DC
+  correctly shows **no** boost action. Confirm the time math `player.age + N * 60s`
+  resolves to the expected wall-clock duration.
+
 - [ ] **Default trade rule auto-creation** — *"Do not trade with others"* is created
   lazily on the first DC assignment (`ui/dn_sync.lua`,
   `ensureClosedTradeRule` / `getEnsuredClosedRuleId`).
@@ -49,6 +58,14 @@ Open verifications and known issues. Planned features live in the
   consumption demand still outranks sell-pull (urg ≤ 0.49). Tune
   `$dn_sell_relay_discount` if relays reach too far / too short. Note: sell-pull only
   works if the target DC already has the ware allocated (NetTrade wares via auto-config).
+
+- [ ] **Network best-price buying** — verify surplus traders buy at the network-cheapest
+  price (`$dn_buy_best` cache, look for `[DN][INF][buycache]`), that a DC with only an
+  expensive local seller is suppressed (`[DN][INF][buy] SUPPRESS …`) when another
+  connected DC can source cheaper after the per-hop markup, and that the goods then
+  reach the suppressed DC via the collect loop. Confirm the 350-vs-554 field-coils
+  spread no longer occurs and that the cheapest/only source DC still buys. Tune
+  `$dn_sell_relay_discount` if suppression reaches too far / too short.
 
 - [ ] **Multi-ware-trip stress test** with > 3 wares — is the cargo-room estimate
   `cargo.capacity.{transport}` accurate when secondary wares share the same physical
