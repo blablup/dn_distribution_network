@@ -8,6 +8,16 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 ## [Unreleased]
 
 ### Fixed
+- **Ship roles now survive captain changes.** A ship's DN role (transport/sell) was
+  persisted only as a tag on its *captain* (`pilot.$dn_role`). Re-crewing or swapping
+  the captain dropped the tag, so on the next reload the ship silently fell out of the
+  network — it kept the *DN: Park mode* default order (looked managed) but was never
+  gathered into any DC's collector pool again. This stranded large haulers (e.g. a
+  63 000 m³ gas freighter sitting idle while liquids piled up unmoved at the mines).
+  The role is now anchored directly on the **ship** (`$ship.$dn_role`, same pattern as
+  `$ship.$dn_park`) and survives captain changes. Old savegames migrate automatically
+  on load (pilot tag → ship tag). Ships that already lost their role need a one-time
+  re-assignment.
 - **Produced-and-consumed surplus is now collected.** The intermediate-product
   filter only blocked *pure inputs* now (ware is a resource AND not produced);
   previously any ware a station both produced and consumed was dropped as a

@@ -1447,8 +1447,8 @@
         <find_ship name="$tag_ships" space="player.galaxy" multiple="true"/>
         <do_all exact="$tag_ships.count" counter="$tgi">
           <set_value name="$tgs" exact="$tag_ships.{$tgi}"/>
-          <do_if value="not $tgs.isplayerowned or not $tgs.pilot? or not $tgs.pilot.$dn_role?"><continue/></do_if>
-          <set_value name="$tgrole" exact="$tgs.pilot.$dn_role"/>
+          <do_if value="not $tgs.isplayerowned or not ($tgs.$dn_role? or ($tgs.pilot? and $tgs.pilot.$dn_role?))"><continue/></do_if>
+          <set_value name="$tgrole" exact="if $tgs.$dn_role? then $tgs.$dn_role else $tgs.pilot.$dn_role"/>
           <substitute_text source="$tgs.knownname" text="$tg_base">
             <replace string="'\033#FFA95908#DN-C\033X - '" with="''"/>
             <replace string="'\033#FFA95908#DN-T\033X - '" with="''"/>

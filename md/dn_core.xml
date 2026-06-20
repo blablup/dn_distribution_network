@@ -10,6 +10,8 @@
     $station.manager.$dn_is_dc    Persistent (ueber Manager-NPC)
     $station.manager.$dn_is_ref   Persistent
     $station.manager.$dn_ht_*     Persistent
+    $ship.$dn_role                Persistent (schiffsgebunden, ueberlebt Captain-Wechsel;
+                                  Alt-Savegames: Migration aus pilot.$dn_role bei Init)
 
     WICHTIG: $component.blackboard ist in MD-Scripts NICHT verfuegbar.
     Nur aiscripts koennen direkt auf blackboard zugreifen.
@@ -346,13 +348,23 @@
           </do_all>
         </do_if>
 
-        <!-- ═══ Schiffsrollen aus pilot.blackboard rekonstruieren ═══ -->
+        <!-- ═══ Schiffsrollen aus Persistenz rekonstruieren ═══
+             Primaerer Anker: $ship.$dn_role (schiffsgebunden, ueberlebt
+             Captain-Wechsel). Fallback: alter pilot.$dn_role-Tag → wird auf
+             das Schiff migriert und vom Piloten entfernt (Alt-Savegames). -->
         <find_ship name="$all_pl_ships" space="player.galaxy" multiple="true"/>
         <set_value name="$role_count" exact="0"/>
         <do_all exact="$all_pl_ships.count" counter="$rsi">
           <set_value name="$rs" exact="$all_pl_ships.{$rsi}"/>
-          <do_if value="$rs.isplayerowned and $rs.pilot? and $rs.pilot.$dn_role?">
-            <set_value name="$pers_role" exact="$rs.pilot.$dn_role"/>
+          <do_if value="$rs.isplayerowned and ($rs.$dn_role? or ($rs.pilot? and $rs.pilot.$dn_role?))">
+            <set_value name="$pers_role" exact="if $rs.$dn_role? then $rs.$dn_role else $rs.pilot.$dn_role"/>
+            <!-- Migration aus altem Piloten-Tag -->
+            <do_if value="not $rs.$dn_role?">
+              <set_value name="$rs.$dn_role" exact="$pers_role"/>
+            </do_if>
+            <do_if value="$rs.pilot? and $rs.pilot.$dn_role?">
+              <remove_value name="$rs.pilot.$dn_role"/>
+            </do_if>
             <set_value name="global.$dn_ship_roles.{$rs}" exact="$pers_role"/>
             <set_value name="$role_count" exact="$role_count + 1"/>
             <!-- Bei transport- ODER sell-Rolle: dn_collect Park-Order sicherstellen -->
@@ -1840,9 +1852,20 @@
             <set_value name="global.$dn_ship_roles" exact="table[]"/>
           </do_if>
           <set_value name="global.$dn_ship_roles.{$ship}" exact="$role"/>
-          <!-- Persistenz: Rolle ins pilot.blackboard schreiben (bleibt im Savegame) -->
-          <do_if value="$ship.pilot?">
-            <set_value name="$ship.pilot.$dn_role" exact="$role"/>
+          <!-- Persistenz: Rolle direkt am SCHIFF verankern (ueberlebt Captain-
+               Wechsel/Re-Crew, bleibt im Savegame). Vorbild: $ship.$dn_park.
+               Frueher lag der Tag auf dem Piloten (pilot.$dn_role) → bei
+               Captain-Tausch ging die Rolle verloren und das Schiff fiel
+               lautlos aus DN heraus. -->
+          <do_if value="$role == 'transport' or $role == 'sell'">
+            <set_value name="$ship.$dn_role" exact="$role"/>
+          </do_if>
+          <do_else>
+            <do_if value="$ship.$dn_role?"><remove_value name="$ship.$dn_role"/></do_if>
+          </do_else>
+          <!-- Migration: evtl. alten Piloten-Tag aufraeumen (Alt-Savegames) -->
+          <do_if value="$ship.pilot? and $ship.pilot.$dn_role?">
+            <remove_value name="$ship.pilot.$dn_role"/>
           </do_if>
           <do_if value="$dnl ge 2"><debug_text
             text="'[DN][INF][core] Schiff-Rolle: ' + $ship.idcode + ' -> ' + $role"
@@ -1897,7 +1920,10 @@
         <set_value name="$ship" exact="event.param"/>
         <do_if value="$ship.isclass.ship and global.$dn_ship_roles?">
           <set_value name="global.$dn_ship_roles.{$ship}" exact="null"/>
-          <!-- Persistenz: Rolle aus pilot.blackboard entfernen -->
+          <!-- Persistenz: schiffsgebundene Rolle entfernen (+ Legacy-Piloten-Tag) -->
+          <do_if value="$ship.$dn_role?">
+            <remove_value name="$ship.$dn_role"/>
+          </do_if>
           <do_if value="$ship.pilot? and $ship.pilot.$dn_role?">
             <remove_value name="$ship.pilot.$dn_role"/>
           </do_if>
@@ -1925,7 +1951,7 @@
          RE-TAG: Farbiges Rollen-Tag auf bestehende DN-Schiffe anwenden
          ══════════════════════════════════════════════════════════════
          Manueller Aufruf aus dem Optionsmenue. Geht alle spielereigenen
-         Schiffe mit Rolle (pilot.$dn_role) durch und setzt das passende
+         Schiffe mit Rolle ($ship.$dn_role, Fallback pilot.$dn_role) durch und setzt das passende
          Tag — ABER nur wenn das Schiff das korrekte Tag noch NICHT hat.
          Ein Schiff das bereits richtig getaggt ist (knownname == Soll-Name)
          wird uebersprungen → kein Doppel-Tag, kein unnoetiges Umbenennen. -->
@@ -1939,10 +1965,10 @@
         <do_all exact="$rt_ships.count" counter="$rti">
           <set_value name="$rts" exact="$rt_ships.{$rti}"/>
           <do_if value="not $rts.exists or not $rts.isplayerowned
-                        or not $rts.pilot? or not $rts.pilot.$dn_role?">
+                        or not ($rts.$dn_role? or ($rts.pilot? and $rts.pilot.$dn_role?))">
             <continue/>
           </do_if>
-          <set_value name="$rt_role" exact="$rts.pilot.$dn_role"/>
+          <set_value name="$rt_role" exact="if $rts.$dn_role? then $rts.$dn_role else $rts.pilot.$dn_role"/>
           <do_if value="$rt_role != 'transport' and $rt_role != 'sell'"><continue/></do_if>
           <set_value name="$rt_total" exact="$rt_total + 1"/>
 
