@@ -97,6 +97,14 @@
         <set_value name="global.$dn_prio_base_factory"      exact="45"/>
         <set_value name="global.$dn_prio_base_dc"           exact="40"/>
         <set_value name="global.$dn_prio_stage_delta"       exact="20"/>
+        <!-- Manueller temporaerer Prio-Boost (Interact-Menue): ein Baulager/eine
+             Fabrik kann per Rechtsklick fuer eine begrenzte Zeit hoehere Prioritaet
+             erhalten, damit das DC-Netz dorthin mehr Waren liefert. Der Boost addiert
+             $dn_prio_boost_amount zur berechneten Ziel-Prioritaet und laeuft nach
+             $dn_prio_boost_minutes Spielminuten automatisch ab (Zeitstempel auf der
+             Station: $dn_prio_boost_until). -->
+        <set_value name="global.$dn_prio_boost_amount"      exact="20"/>
+        <set_value name="global.$dn_prio_boost_minutes"     exact="30"/>
         <!-- Idle-Park-Modus: 'near' (in DC-Sektor halten) oder 'docked' (am DC andocken) -->
         <set_value name="global.$dn_park_mode"             exact="'near'"/>
         <!-- Schiffe mit farbigem Rollen-Tag umbenennen (0 = aus, 1 = an):
@@ -180,6 +188,9 @@
         </do_if>
         <do_if value="player.entity.$dn_saved_prio_stage_delta?">
           <set_value name="global.$dn_prio_stage_delta" exact="player.entity.$dn_saved_prio_stage_delta"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_prio_boost_minutes?">
+          <set_value name="global.$dn_prio_boost_minutes" exact="player.entity.$dn_saved_prio_boost_minutes"/>
         </do_if>
         <do_if value="player.entity.$dn_saved_debug_level?">
           <set_value name="global.$dn_debug_level" exact="player.entity.$dn_saved_debug_level"/>
@@ -987,6 +998,7 @@
         ══════════════════════════════════════════════════════════════════ -->
         <set_value name="global.$dn_sell_best" exact="table[]"/>
         <set_value name="global.$dn_sell_net"  exact="table[]"/>
+        <set_value name="global.$dn_buy_best"  exact="table[]"/>
         <do_if value="global.$dn_network_trade? and @global.$dn_network_trade.keys.count and $dc_list.count gt 0">
           <set_value name="$sb_keys" exact="global.$dn_network_trade.keys.list"/>
           <!-- Verkaufbare Waren vorab herausfiltern -->
@@ -996,6 +1008,16 @@
             <do_if value="global.$dn_network_trade.{$sbw}? and @global.$dn_network_trade.{$sbw}.$sell_pct
                           and global.$dn_network_trade.{$sbw}.$sell_pct gt 0.0f">
               <append_to_list name="$sb_wares" exact="$sbw"/>
+            </do_if>
+          </do_all>
+
+          <!-- Kaufbare Waren (buy_pct>0) fuer den Guenstigster-Verkaeufer-Cache -->
+          <set_value name="$bb_wares" exact="[]"/>
+          <do_all exact="$sb_keys.count" counter="$bbk">
+            <set_value name="$bbw" exact="$sb_keys.{$bbk}"/>
+            <do_if value="global.$dn_network_trade.{$bbw}? and @global.$dn_network_trade.{$bbw}.$buy_pct
+                          and global.$dn_network_trade.{$bbw}.$buy_pct gt 0.0f">
+              <append_to_list name="$bb_wares" exact="$bbw"/>
             </do_if>
           </do_all>
 
@@ -1023,6 +1045,7 @@
             <set_value name="$sbdc" exact="$dc_list.{$sbdci}"/>
             <do_if value="not $sbdc.exists"><continue/></do_if>
             <set_value name="global.$dn_sell_best.{$sbdc}" exact="table[]"/>
+            <set_value name="global.$dn_buy_best.{$sbdc}" exact="table[]"/>
 
             <set_value name="$sb_mgr" exact="0"/>
             <do_if value="@$sbdc.tradenpc.skill.management">
@@ -1061,8 +1084,32 @@
                            exact="table[$price=$sb_bp, $amount=$sb_ba, $npc=$sb_bn]"/>
               </do_if>
             </do_all>
+
+            <!-- Guenstigsten NPC-Verkaeufer je kaufbarer Ware in DC-Reichweite ($sb_npc) -->
+            <do_all exact="$bb_wares.count" counter="$bbwj">
+              <set_value name="$bbw2" exact="$bb_wares.{$bbwj}"/>
+              <set_value name="$bb_cp" exact="null"/>
+              <set_value name="$bb_ca" exact="0"/>
+              <set_value name="$bb_cn" exact="null"/>
+              <do_all exact="$sb_npc.count" counter="$bbnj">
+                <set_value name="$bbnpc" exact="$sb_npc.{$bbnj}"/>
+                <do_if value="not $bbnpc.exists"><continue/></do_if>
+                <find_sell_offer seller="$bbnpc" wares="$bbw2" result="$bb_so"/>
+                <do_if value="$bb_so == null or not @$bb_so.price"><continue/></do_if>
+                <do_if value="$bb_cp == null or @$bb_so.price lt $bb_cp">
+                  <set_value name="$bb_cp" exact="@$bb_so.price"/>
+                  <set_value name="$bb_ca" exact="if @$bb_so.amount then $bb_so.amount else 0"/>
+                  <set_value name="$bb_cn" exact="$bbnpc"/>
+                </do_if>
+              </do_all>
+              <do_if value="$bb_cp != null and $bb_cn != null">
+                <set_value name="global.$dn_buy_best.{$sbdc}.{$bbw2}"
+                           exact="table[$price=$bb_cp, $amount=$bb_ca, $npc=$bb_cn]"/>
+              </do_if>
+            </do_all>
           </do_all>
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellcache] best-buyer Cache gebaut: ' + $sb_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][buycache] cheapest-seller Cache gebaut: ' + $bb_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
         </do_if>
 
         <!-- ══════════════════════════════════════════════════════════════
@@ -3779,6 +3826,13 @@
                 </do_if>
                 <do_if value="$cand_prio le 0"><continue/></do_if>
 
+                <!-- Manueller temporaerer Prio-Boost (Interact-Menue), konsistent zur
+                     Fetch-Zuweisung: solange aktiv, bevorzugt auch ein bereits beladenes
+                     Schiff das geboostete Ziel beim Abladen. -->
+                <do_if value="@$cand.$dn_prio_boost_until? and player.age lt $cand.$dn_prio_boost_until">
+                  <set_value name="$cand_prio" exact="$cand_prio + global.$dn_prio_boost_amount"/>
+                </do_if>
+
                 <set_value name="$cand_dist" exact="@$ship.sector.gatedistance.{$cand.sector}"/>
                 <do_if value="not $cand_dist?"><set_value name="$cand_dist" exact="0"/></do_if>
                 <set_value name="$cand_score" exact="$cand_prio * 1.0f / ($cand_dist + 1)"/>
@@ -4274,6 +4328,15 @@
                   </do_else>
 
                   <do_if value="$skip_dst or $prio le 0"><continue/></do_if>
+
+                  <!-- Manueller temporaerer Prio-Boost (Interact-Menue): solange der
+                       Zeitstempel auf der Ziel-Station in der Zukunft liegt, erhaelt
+                       das Ziel (Baulager/Fabrik) zusaetzliche Prioritaet. Laeuft durch
+                       den reinen Zeitvergleich automatisch ab — kein Cleanup noetig. -->
+                  <do_if value="@$dst.$dn_prio_boost_until? and player.age lt $dst.$dn_prio_boost_until">
+                    <set_value name="$prio" exact="$prio + global.$dn_prio_boost_amount"/>
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     PRIO-BOOST +' + global.$dn_prio_boost_amount + ' fuer ' + $dst.name + ' (' + $w.id + ') -> prio=' + $prio" filter="error"/></do_if>
+                  </do_if>
 
                   <!-- Score: Priorität / Distanz-Faktor + Random-Jitter für Tiebreaker.
                        Distanz src→dst aus dem statischen Cache (Blattwert lazy
