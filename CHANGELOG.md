@@ -7,6 +7,10 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ## [Unreleased]
 
+---
+
+## [1.2.0] — 2026-06-23
+
 ### Added
 - **Temporary priority boost (right-click).** A build storage or factory can be
   given a temporary priority boost via *Distribution Network → DN: Boost priority
