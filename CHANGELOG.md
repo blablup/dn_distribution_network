@@ -26,10 +26,35 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
   network — it kept the *DN: Park mode* default order (looked managed) but was never
   gathered into any DC's collector pool again. This stranded large haulers (e.g. a
   63 000 m³ gas freighter sitting idle while liquids piled up unmoved at the mines).
-  The role is now anchored directly on the **ship** (`$ship.$dn_role`, same pattern as
-  `$ship.$dn_park`) and survives captain changes. Old savegames migrate automatically
-  on load (pilot tag → ship tag). Ships that already lost their role need a one-time
-  re-assignment.
+  The role is now anchored on the **ship** (`$ship.$dn_role`) for within-session
+  captain-change robustness; the durable cross-save store is the player-entity list
+  pair (`$dn_saved_role_ships` / `$dn_saved_role_kinds`, see next entry). Ships that
+  already lost their role need a one-time re-assignment.
+- **All ship roles no longer vanish on reload.** Two compounding bugs: (1) Init
+  reconstructed roles only from the ship/captain tag (`$ship.$dn_role` /
+  `pilot.$dn_role`), and the captain-anchor change additionally *deleted* the old
+  working `pilot.$dn_role` tag during migration — yet `$ship.$dn_role` does **not**
+  persist reliably across save/load (reproduced: 10 roles before saving → 0 after
+  loading). (2) The durable player-entity list pair (`$dn_saved_role_ships` /
+  `$dn_saved_role_kinds`) was *never written on role assignment* — `DN_Set_Ship_Role`
+  / `DN_Remove_Ship_Role` and their callers never signalled `DN_Save_State`, so those
+  lists stayed empty and were saved empty (verified in the savegame: `dn_saved_dcs`
+  held 6 components, `dn_saved_role_ships` was an empty list). Net effect: assigning
+  roles worked live (status showed the correct counts) but every collector/trader
+  silently lost its role on the next load. Fix: role assignment/removal now signals
+  `DN_Save_State` (in the core cues, so every path — options menu and interact mass
+  assign — is covered), and Init reconstructs primarily from those player-entity
+  lists (persist reliably, same mechanism as the DC list). The ship/captain tags
+  remain as a fallback/migration path for old saves.
+- **Collector count no longer flickers low right after a mass (re)assignment.** All
+  per-DC ship counts (Collector loop, options-menu *Network status*, overview tab)
+  derived a ship's home DC live from the `commander` chain every scan. Assigning a
+  role does `cancel_all_orders`, which transiently breaks that chain for grouped
+  subordinates — so freshly assigned ships dropped out of their DC for a few cycles
+  (e.g. status showed *9* of *13* collectors, climbing back over ~20 s) and were not
+  dispatched during that window. A sticky per-ship DC cache (`$dn_ship_dc`, updated
+  whenever the chain resolves) is now used as a fallback while the commander link is
+  momentarily unresolvable, keeping the count and the dispatch stable.
 - **Produced-and-consumed surplus is now collected.** The intermediate-product
   filter only blocked *pure inputs* now (ware is a resource AND not produced);
   previously any ware a station both produced and consumed was dropped as a

@@ -554,7 +554,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=50, $start=global.$dn_dc_delta_min * 100,
-                       $step=5, $suffix='%', $echo='slider_dc_delta',
+                       $step=1, $suffix='%', $echo='slider_dc_delta',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -617,6 +617,18 @@
           param="table[$col=2, $colspan=2,
                        $min=5, $max=50, $start=global.$dn_prio_stage_delta,
                        $step=1, $echo='slider_prio_delta',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <!-- Dauer des manuellen Prio-Boosts (Interact-Menü) in Minuten -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1045},
+                       $mouseOverText='Wie lange der per Rechtsklick gesetzte temporäre Prioritäts-Boost (+' + global.$dn_prio_boost_amount + ') für ein Baulager/eine Fabrik wirkt, bevor er automatisch zurückgesetzt wird.']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=5, $max=120, $start=global.$dn_prio_boost_minutes,
+                       $step=5, $suffix=' min', $echo='slider_boost_dur',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1289,15 +1301,26 @@
             <do_all exact="$status_ships.count" counter="$stsk">
               <set_value name="$stship" exact="$status_ships.{$stsk}"/>
               <do_if value="not @$stship.isplayerowned"><continue/></do_if>
-              <do_if value="not @$stship.commander"><continue/></do_if>
-              <!-- Top-Commander finden -->
-              <set_value name="$sttop" exact="$stship.commander"/>
-              <do_all exact="5" counter="$stlvl">
-                <do_if value="$sttop.isclass.station"><break/></do_if>
-                <do_if value="not @$sttop.commander"><break/></do_if>
-                <set_value name="$sttop" exact="$sttop.commander"/>
-              </do_all>
-              <do_if value="$sttop != $stdc"><continue/></do_if>
+              <!-- DC-Zuordnung wie im Collector: zuerst live ueber die Commander-
+                   Kette, sonst sticky-Cache (global.$dn_ship_dc) als Fallback bei
+                   transient fehlendem Commander (nach Massen-Zuweisung). Haelt die
+                   Anzeige stabil mit der tatsaechlichen Disposition — sonst zeigte
+                   der Status kurzzeitig 9 statt 13 Sammler. -->
+              <set_value name="$sttop" exact="null"/>
+              <do_if value="@$stship.commander">
+                <set_value name="$sttop" exact="$stship.commander"/>
+                <do_all exact="5" counter="$stlvl">
+                  <do_if value="$sttop.isclass.station"><break/></do_if>
+                  <do_if value="not @$sttop.commander"><break/></do_if>
+                  <set_value name="$sttop" exact="$sttop.commander"/>
+                </do_all>
+                <do_if value="not $sttop.isclass.station"><set_value name="$sttop" exact="null"/></do_if>
+              </do_if>
+              <do_if value="not $sttop? and global.$dn_ship_dc? and global.$dn_ship_dc.{$stship}?
+                            and global.$dn_ship_dc.{$stship}.exists">
+                <set_value name="$sttop" exact="global.$dn_ship_dc.{$stship}"/>
+              </do_if>
+              <do_if value="not $sttop? or $sttop != $stdc"><continue/></do_if>
 
               <set_value name="$strole" exact="@global.$dn_ship_roles.{$stship}"/>
               <set_value name="$stidle" exact="false"/>
@@ -1527,6 +1550,11 @@
           <set_value name="global.$dn_dc_delta_min"              exact="$val / 100.0f"/>
           <set_value name="player.entity.$dn_saved_dc_delta_min" exact="$val / 100.0f"/>
           <debug_text text="'[DN][INF][menu] DC delta: ' + $val + '%'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_boost_dur'">
+          <set_value name="global.$dn_prio_boost_minutes"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_prio_boost_minutes" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] Prio-Boost Dauer: ' + $val + ' min'" filter="error"/>
         </do_elseif>
         <do_elseif value="$echo == 'slider_price_margin'">
           <set_value name="global.$dn_price_margin"              exact="$val / 100.0f"/>

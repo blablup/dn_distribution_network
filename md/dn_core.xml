@@ -360,34 +360,67 @@
         </do_if>
 
         <!-- ═══ Schiffsrollen aus Persistenz rekonstruieren ═══
-             Primaerer Anker: $ship.$dn_role (schiffsgebunden, ueberlebt
-             Captain-Wechsel). Fallback: alter pilot.$dn_role-Tag → wird auf
-             das Schiff migriert und vom Piloten entfernt (Alt-Savegames). -->
+             PRIMAER & ZUVERLAESSIG: die beiden parallelen Flach-Listen auf der
+             player.entity ($dn_saved_role_ships + $dn_saved_role_kinds), die
+             DN_Save_State nach jeder Zuweisung schreibt. Sie ueberleben
+             Save/Load sicher (gleiches Muster wie $dn_saved_dcs, das hier oben
+             ebenfalls aus player.entity rekonstruiert wird) und sind
+             unabhaengig vom Captain.
+
+             WICHTIG (Bugfix): Der frueher als Primaeranker genutzte
+             $ship.$dn_role-Tag persistiert NICHT zuverlaessig — reproduziert:
+             10 Rollen vor dem Speichern, 0 nach dem Laden. Die Migration
+             (1f0ed34) hatte zudem den funktionierenden pilot.$dn_role-Tag
+             entfernt → bei Reload waren ALLE Rollen weg. Daher jetzt: Save-
+             Listen sind die Quelle der Wahrheit; $ship.$dn_role / pilot.$dn_role
+             nur noch Fallback/Migration fuer Alt-Saves. -->
+        <do_if value="player.entity.$dn_saved_role_ships? and player.entity.$dn_saved_role_kinds?
+                      and player.entity.$dn_saved_role_ships.count == player.entity.$dn_saved_role_kinds.count">
+          <do_all exact="player.entity.$dn_saved_role_ships.count" counter="$sri">
+            <set_value name="$srs" exact="player.entity.$dn_saved_role_ships.{$sri}"/>
+            <set_value name="$srk" exact="player.entity.$dn_saved_role_kinds.{$sri}"/>
+            <do_if value="$srs? and $srs.exists and $srs.isplayerowned and $srs.isclass.ship
+                          and ($srk == 'transport' or $srk == 'sell')">
+              <set_value name="global.$dn_ship_roles.{$srs}" exact="$srk"/>
+              <!-- Schiffs-Anker fuer Captain-Wechsel-Robustheit innerhalb der Session -->
+              <set_value name="$srs.$dn_role" exact="$srk"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <!-- Fallback/Migration + Park-Order-Sicherstellung ueber alle Schiffe.
+             Rollenquelle pro Schiff: zuerst global (aus den Save-Listen oben),
+             sonst der schiffs- bzw. (Alt-Save) piloten-gebundene Tag. -->
         <find_ship name="$all_pl_ships" space="player.galaxy" multiple="true"/>
-        <set_value name="$role_count" exact="0"/>
         <do_all exact="$all_pl_ships.count" counter="$rsi">
           <set_value name="$rs" exact="$all_pl_ships.{$rsi}"/>
-          <do_if value="$rs.isplayerowned and ($rs.$dn_role? or ($rs.pilot? and $rs.pilot.$dn_role?))">
-            <set_value name="$pers_role" exact="if $rs.$dn_role? then $rs.$dn_role else $rs.pilot.$dn_role"/>
-            <!-- Migration aus altem Piloten-Tag -->
-            <do_if value="not $rs.$dn_role?">
-              <set_value name="$rs.$dn_role" exact="$pers_role"/>
-            </do_if>
-            <do_if value="$rs.pilot? and $rs.pilot.$dn_role?">
-              <remove_value name="$rs.pilot.$dn_role"/>
-            </do_if>
-            <set_value name="global.$dn_ship_roles.{$rs}" exact="$pers_role"/>
-            <set_value name="$role_count" exact="$role_count + 1"/>
-            <!-- Bei transport- ODER sell-Rolle: dn_collect Park-Order sicherstellen -->
-            <do_if value="$pers_role == 'transport' or $pers_role == 'sell'">
-              <do_if value="$rs.$dn_busy?"><remove_value name="$rs.$dn_busy"/></do_if>
-              <do_if value="$rs.orders.count == 0 or $rs.orders.{1}.id != 'dn_collect'">
-                <cancel_all_orders object="$rs"/>
-                <create_order object="$rs" id="'dn_collect'" default="true"/>
-              </do_if>
-            </do_if>
+          <do_if value="not $rs.isplayerowned"><continue/></do_if>
+          <set_value name="$pers_role" exact="null"/>
+          <do_if value="global.$dn_ship_roles.{$rs}?">
+            <set_value name="$pers_role" exact="global.$dn_ship_roles.{$rs}"/>
+          </do_if>
+          <do_elseif value="$rs.$dn_role?">
+            <set_value name="$pers_role" exact="$rs.$dn_role"/>
+          </do_elseif>
+          <do_elseif value="$rs.pilot? and $rs.pilot.$dn_role?">
+            <set_value name="$pers_role" exact="$rs.pilot.$dn_role"/>
+          </do_elseif>
+          <do_if value="$pers_role != 'transport' and $pers_role != 'sell'"><continue/></do_if>
+          <!-- in global eintragen + Schiffs-Anker erneuern, Alt-Piloten-Tag aufraeumen -->
+          <set_value name="global.$dn_ship_roles.{$rs}" exact="$pers_role"/>
+          <set_value name="$rs.$dn_role" exact="$pers_role"/>
+          <do_if value="$rs.pilot? and $rs.pilot.$dn_role?">
+            <remove_value name="$rs.pilot.$dn_role"/>
+          </do_if>
+          <!-- dn_collect Park-Order sicherstellen -->
+          <do_if value="$rs.$dn_busy?"><remove_value name="$rs.$dn_busy"/></do_if>
+          <do_if value="$rs.orders.count == 0 or $rs.orders.{1}.id != 'dn_collect'">
+            <cancel_all_orders object="$rs"/>
+            <create_order object="$rs" id="'dn_collect'" default="true"/>
           </do_if>
         </do_all>
+        <!-- Rollen-Gesamtzahl aus der autoritativen Map (keys.list = nur Live-Eintraege) -->
+        <set_value name="$role_count" exact="global.$dn_ship_roles.keys.list.count"/>
 
         <set_value name="$ref_name" exact="'NICHT GESETZT'"/>
         <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc.exists">
@@ -1956,6 +1989,13 @@
               <cancel_all_orders object="$ship"/>
             </do_if>
           </do_if>
+          <!-- Persistenz: Rollen-Aenderung sofort in die player.entity-Flachlisten
+               schreiben. KRITISCH — ohne dies bleiben $dn_saved_role_ships/_kinds
+               leer und ALLE Rollen sind nach dem naechsten Save/Load weg (die
+               Live-Tabelle global.$dn_ship_roles persistiert NICHT). Hier statt im
+               Aufrufer, damit jeder Pfad (Options-Menue, Interact-Massenzuweisung)
+               abgedeckt ist. -->
+          <signal_cue_instantly cue="DN_Save_State"/>
         </do_if>
       </actions>
     </cue>
@@ -1967,6 +2007,10 @@
         <set_value name="$ship" exact="event.param"/>
         <do_if value="$ship.isclass.ship and global.$dn_ship_roles?">
           <set_value name="global.$dn_ship_roles.{$ship}" exact="null"/>
+          <!-- sticky DC-Zuordnung verwerfen (sonst Karteileiche) -->
+          <do_if value="global.$dn_ship_dc? and global.$dn_ship_dc.{$ship}?">
+            <remove_value name="global.$dn_ship_dc.{$ship}"/>
+          </do_if>
           <!-- Persistenz: schiffsgebundene Rolle entfernen (+ Legacy-Piloten-Tag) -->
           <do_if value="$ship.$dn_role?">
             <remove_value name="$ship.$dn_role"/>
@@ -1990,6 +2034,9 @@
             <set_object_name object="$ship" name="$dn_basename"/>
           </do_if>
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Schiff-Rolle entfernt: ' + $ship.idcode" filter="error"/></do_if>
+          <!-- Persistenz: Entfernung sofort in die player.entity-Flachlisten schreiben
+               (siehe DN_Set_Ship_Role). -->
+          <signal_cue_instantly cue="DN_Save_State"/>
         </do_if>
       </actions>
     </cue>
@@ -3645,39 +3692,66 @@
                commander-Kette bis zu 5 Ebenen hoch, um die Top-Station zu finden. ── -->
           <find_ship name="$all_galaxy_ships" space="player.galaxy" multiple="true"/>
           <set_value name="$transport_ships_by_dc" exact="table[]"/>
+
+          <!-- DC-Mitgliedschafts-Set (stations-ref-keyed) ZUERST bauen: wird im
+               Gather schon fuer die Gueltigkeitspruefung des sticky-DC-Fallbacks
+               gebraucht und danach im Hot-Loop fuer O(1)-Lookups (Z. 3373/3400/
+               3504). Robust gegen Managerwechsel (Stations-Ref als Key). -->
+          <set_value name="global.$dn_collect_dcset" exact="table[]"/>
+          <do_all exact="global.$dn_dc_list.count" counter="$dcseti">
+            <set_value name="global.$dn_collect_dcset.{global.$dn_dc_list.{$dcseti}}" exact="true"/>
+          </do_all>
+          <do_if value="not global.$dn_ship_dc?"><set_value name="global.$dn_ship_dc" exact="table[]"/></do_if>
+
           <do_all exact="$all_galaxy_ships.count" counter="$gci">
             <set_value name="$gcs" exact="$all_galaxy_ships.{$gci}"/>
-            <do_if value="not $gcs.isplayerowned or not $gcs.commander?
+            <!-- Nur spielereigene Schiffe mit transport-Rolle. Commander-Existenz
+                 wird NICHT mehr vorab gefiltert: die Verknuepfung flackert nach
+                 einer Massen-Zuweisung (cancel_all_orders) kurzzeitig weg → sonst
+                 fielen Schiffe transient aus DC-Zaehlung UND Disposition (9 statt
+                 13 angezeigt, und die 4 wurden in dem Fenster nicht disponiert). -->
+            <do_if value="not $gcs.isplayerowned
                           or not global.$dn_ship_roles.{$gcs}?
                           or global.$dn_ship_roles.{$gcs} != 'transport'">
               <continue/>
             </do_if>
-            <!-- Commander-Kette hochlaufen bis Station-Klasse erreicht ist -->
-            <set_value name="$top_cmd_c" exact="$gcs.commander"/>
-            <do_all exact="5" counter="$lvl_c">
-              <do_if value="$top_cmd_c.isclass.station"><break/></do_if>
-              <do_if value="not @$top_cmd_c.commander"><break/></do_if>
-              <set_value name="$top_cmd_c" exact="$top_cmd_c.commander"/>
-            </do_all>
-            <do_if value="not $top_cmd_c.isclass.station"><continue/></do_if>
-            <do_if value="not $transport_ships_by_dc.{$top_cmd_c}?">
-              <set_value name="$transport_ships_by_dc.{$top_cmd_c}" exact="[]"/>
+            <!-- DC-Zuordnung: zuerst live ueber die Commander-Kette aufloesen. -->
+            <set_value name="$dc_home_c" exact="null"/>
+            <do_if value="$gcs.commander?">
+              <set_value name="$top_cmd_c" exact="$gcs.commander"/>
+              <do_all exact="5" counter="$lvl_c">
+                <do_if value="$top_cmd_c.isclass.station"><break/></do_if>
+                <do_if value="not @$top_cmd_c.commander"><break/></do_if>
+                <set_value name="$top_cmd_c" exact="$top_cmd_c.commander"/>
+              </do_all>
+              <do_if value="$top_cmd_c.isclass.station">
+                <set_value name="$dc_home_c" exact="$top_cmd_c"/>
+              </do_if>
             </do_if>
-            <append_to_list name="$transport_ships_by_dc.{$top_cmd_c}" exact="$gcs"/>
+            <do_if value="$dc_home_c?">
+              <!-- Live aufgeloest → sticky-Cache aktualisieren (autoritativ). -->
+              <set_value name="global.$dn_ship_dc.{$gcs}" exact="$dc_home_c"/>
+            </do_if>
+            <do_else>
+              <!-- Commander transient nicht aufloesbar → letzte bekannte DC nutzen,
+                   sofern sie noch existiert und ein aktueller DC ist. Verhindert
+                   das Heraus-/Hereinflackern frisch zugewiesener Sammler. -->
+              <do_if value="global.$dn_ship_dc.{$gcs}? and global.$dn_ship_dc.{$gcs}.exists
+                            and global.$dn_collect_dcset.{global.$dn_ship_dc.{$gcs}}?">
+                <set_value name="$dc_home_c" exact="global.$dn_ship_dc.{$gcs}"/>
+              </do_if>
+            </do_else>
+            <do_if value="not $dc_home_c?"><continue/></do_if>
+            <do_if value="not $transport_ships_by_dc.{$dc_home_c}?">
+              <set_value name="$transport_ships_by_dc.{$dc_home_c}" exact="[]"/>
+            </do_if>
+            <append_to_list name="$transport_ships_by_dc.{$dc_home_c}" exact="$gcs"/>
           </do_all>
 
             <!-- Snapshot für die Folge-Frames dieses Zyklus -->
             <set_value name="global.$dn_collect_stations"    exact="$all_pl_st"/>
             <set_value name="global.$dn_collect_ships_by_dc"  exact="$transport_ships_by_dc"/>
             <set_value name="global.$dn_collect_dclist"       exact="global.$dn_dc_list"/>
-            <!-- DC-Mitgliedschafts-Set (stations-ref-keyed) einmal pro Zyklus aus
-                 der autoritativen Liste ableiten → im Hot-Loop O(1) statt 3×
-                 O(D)-Schleifen (Z. 3373/3400/3504). Robust gegen Managerwechsel
-                 (Stations-Ref als Key), immer konsistent mit der Liste. -->
-            <set_value name="global.$dn_collect_dcset" exact="table[]"/>
-            <do_all exact="global.$dn_dc_list.count" counter="$dcseti">
-              <set_value name="global.$dn_collect_dcset.{global.$dn_dc_list.{$dcseti}}" exact="true"/>
-            </do_all>
           </do_if>
           <do_else>
             <!-- Folge-Frame: gecachten Snapshot laden statt neu zu scannen.
