@@ -471,15 +471,32 @@ end
 local function stockDeltaByWare(station64, windowSec)
     local delta = {}
     if not station64 or station64 == 0 then return delta end
+    -- TEMP-DIAGNOSE (entfernen wenn Delta-Spalte verifiziert): zaehlt rohe
+    -- Log-Eintraege vs. zugeordnete (buyer/seller == Station), um zu klaeren ob
+    -- (a) das Transaktions-Log leer ist (interne Trades nicht erfasst) oder
+    -- (b) der ID-Abgleich fehlschlaegt. Siehe Log-Tag [DN][nov].
+    local rawN, matchN, wareN = 0, 0, 0
+    local sampleBuyer, sampleSeller = nil, nil
     for _, e in ipairs(readTransactionLog(station64, windowSec)) do
+        rawN = rawN + 1
+        if sampleBuyer == nil and e.ware ~= "" then
+            sampleBuyer, sampleSeller = e.buyer, e.seller
+        end
         if e.ware ~= "" and e.amount ~= 0 then
+            wareN = wareN + 1
             if e.buyer == station64 then
+                matchN = matchN + 1
                 delta[e.ware] = (delta[e.ware] or 0) + e.amount
             elseif e.seller == station64 then
+                matchN = matchN + 1
                 delta[e.ware] = (delta[e.ware] or 0) - e.amount
             end
         end
     end
+    log(string.format(
+        "Delta-Diag Station=%.0f win=%ds: roh=%d waren-eintraege=%d zugeordnet=%d | station64=%.0f sampleBuyer=%s sampleSeller=%s",
+        station64, windowSec or 0, rawN, wareN, matchN, station64,
+        tostring(sampleBuyer), tostring(sampleSeller)))
     return delta
 end
 
