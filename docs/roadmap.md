@@ -8,19 +8,22 @@ tracked in the [TODO](../TODO.md); released changes in the
 
 ## Planned Features
 
-- [ ] **Build-storage donor list** — allow a Prio-DC to temporarily serve a named
-  build storage at higher priority while a specific module is queued.
-
-- [ ] **Auto-detect manager skill changes** — re-log the new jump radius when the
-  Management skill of a DC's manager increases, so the player notices star-up events
-  that affect ship range.
-
-- [ ] **Finer DC ↔ DC minimum-delta steps** — make the `dn_dc_delta_min` slider
-  adjustable in 1 % steps instead of 5 % steps.
+*(none currently scheduled)*
 
 ---
 
 ## Completed
+
+- [x] **Temporary priority boost (right-click)** — instead of the originally planned
+  Prio-DC→build-storage donor list, a simpler, more flexible mechanism: right-click a
+  build storage or factory → *Distribution Network → Boost priority temporarily* adds
+  `$dn_prio_boost_amount` (default +20) to that destination's Collector priority for a
+  configurable duration (`$dn_prio_boost_minutes`, default 30 min), then auto-resets.
+  The DN menu now also appears on dock-less build storages.
+  See [Configuration](configuration.md).
+
+- [x] **Finer DC ↔ DC minimum-delta steps** — the `dn_dc_delta_min` slider is now
+  adjustable in 1 % steps instead of 5 % steps.
 
 - [x] **Mod-managed buy/sell prices on DCs** — scan NPC stations reachable from any DC
   and set per-ware DC prices to the best market prices ± a configurable margin

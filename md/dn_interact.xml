@@ -183,6 +183,45 @@
             </do_if>
           </do_if>
 
+          <!-- ══ TEMPORÄRER PRIO-BOOST (Baulager + Nicht-DC-Fabriken) ══
+               Hebt die Ziel-Priorität einer Verbraucher-Station für eine begrenzte
+               Zeit an, damit das DC-Netz dorthin mehr Waren liefert. Bewusst eigener
+               Block, weil reine Baulager NICHT isclass.station sind und so im
+               Stations-Block oben gar kein DN-Menü bekommen (s. Roadmap). -->
+          <do_if value="$obj.isplayerowned and $sel_count == 0
+                        and ($obj.isclass.buildstorage or $obj.isclass.station)">
+            <!-- DCs sind Netzwerk-Quellen, kein Boost-Ziel → ausschließen. -->
+            <set_value name="$boost_is_dc" exact="false"/>
+            <do_if value="global.$dn_dc_list?">
+              <do_all exact="global.$dn_dc_list.count" counter="$bdci">
+                <do_if value="global.$dn_dc_list.{$bdci} == $obj">
+                  <set_value name="$boost_is_dc" exact="true"/>
+                </do_if>
+              </do_all>
+            </do_if>
+
+            <do_if value="not $boost_is_dc">
+              <set_value name="$boost_active" exact="false"/>
+              <do_if value="@$obj.$dn_prio_boost_until? and player.age lt $obj.$dn_prio_boost_until">
+                <set_value name="$boost_active" exact="true"/>
+              </do_if>
+
+              <do_if value="$boost_active">
+                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                  param="table[$id='dn_boost_off', $text={55701, 131} + {55701, 119},
+                               $section='dn_actions', $active=true,
+                               $callback=DN_CB_Boost_Off, $echo=$obj]"/>
+              </do_if>
+              <do_else>
+                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                  param="table[$id='dn_boost_on',
+                               $text={55701, 130} + ' (+' + global.$dn_prio_boost_amount + ')',
+                               $section='dn_actions', $active=true,
+                               $callback=DN_CB_Boost_On, $echo=$obj]"/>
+              </do_else>
+            </do_if>
+          </do_if>
+
           <!-- ══ SCHIFFSAKTIONEN ══ -->
           <do_if value="$obj.isclass.ship and $obj.isplayerowned">
 
@@ -359,6 +398,34 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <signal_cue_instantly cue="md.dn_core.DN_Unassign_From_Template" param="event.param.$echo"/>
+      </actions>
+    </cue>
+
+
+    <!-- ══ PRIO-BOOST-CALLBACKS ══
+         Setzen/loeschen einen Ablauf-Zeitstempel direkt auf der Ziel-Station. Der
+         Collector-Loop liest $dn_prio_boost_until und addiert solange den Boost.
+    ══════════════════════════════════════════════════════════════ -->
+    <cue name="DN_CB_Boost_On" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$o" exact="event.param.$echo"/>
+        <do_if value="$o? and $o.exists">
+          <set_value name="$mins" exact="if global.$dn_prio_boost_minutes? then global.$dn_prio_boost_minutes else 30"/>
+          <set_value name="$o.$dn_prio_boost_until" exact="player.age + $mins * 60s"/>
+          <debug_text text="'[DN][INF][interact] Prio-Boost +' + global.$dn_prio_boost_amount + ' fuer ' + $o.name + ' fuer ' + $mins + ' min gesetzt.'" filter="error"/>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="DN_CB_Boost_Off" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$o" exact="event.param.$echo"/>
+        <do_if value="$o? and $o.exists">
+          <set_value name="$o.$dn_prio_boost_until" exact="null"/>
+          <debug_text text="'[DN][INF][interact] Prio-Boost fuer ' + $o.name + ' aufgehoben.'" filter="error"/>
+        </do_if>
       </actions>
     </cue>
 

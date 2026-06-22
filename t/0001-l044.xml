@@ -46,6 +46,8 @@
     <t id="120"> ships</t>
     <t id="122">DN: Local prices (own range only)</t>
     <t id="123">DN: Local prices OFF (use network price)</t>
+    <t id="130">DN: Boost priority temporarily</t>
+    <t id="131">DN: Clear priority boost</t>
 
     <!-- Ship Roles -->
     <t id="200">Role → Collector / Distributor</t>
@@ -96,6 +98,7 @@
     <t id="1042">All wares</t>
     <t id="1043">Economy + drones + build parts</t>
     <t id="1044">(Manual: right-click Ref-DC → Actions → Apply Auto-Config)</t>
+    <t id="1045">Priority boost duration (min):</t>
 
     <!-- Settings Labels – Factory supply / demand -->
     <t id="1050">Factory supply (player stations)</t>

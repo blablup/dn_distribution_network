@@ -53,6 +53,22 @@ These settings control the [five-stage priority system](priority-system.md).
 | **Factory priority** | 65 | 0–200 | Base priority score for trades to player factories (resource wares). |
 | **DC priority** | 40 | 0–200 | Base priority score for trades to Distribution Centers. |
 | **Stage delta (δ)** | 30 | 0–100 | Per-stage adjustment value. Added/subtracted from the base priority depending on the destination's fill stage. See [Priority System](priority-system.md) for the full formula. |
+| **Priority boost duration** | 30 min | 5–120 min | How long a manual right-click priority boost stays active before it auto-resets. |
+
+---
+
+## Temporary Priority Boost (right-click)
+
+Right-click a **build storage** or **factory** → *Distribution Network →
+**DN: Boost priority temporarily***. While active, the destination's Collector
+priority gains a flat **+20** (`$dn_prio_boost_amount`), so the network routes more
+wares there — useful to rush-supply a specific build storage while a module is queued.
+
+- Auto-expires after the configured *Priority boost duration* (default 30 min); the
+  expiry timestamp lives on the station and survives save/load.
+- Clear it early via *DN: Clear priority boost* (shown while a boost is active).
+- The action also appears on **dock-less build storages**, and is intentionally hidden
+  on DCs (which are network sources, not delivery targets).
 
 ---
 

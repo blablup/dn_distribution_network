@@ -46,6 +46,8 @@
     <t id="120"> Schiffe</t>
     <t id="122">DN: Lokale Preise (nur eigene Reichweite)</t>
     <t id="123">DN: Lokale Preise AUS (Netzwerk-Preis nutzen)</t>
+    <t id="130">DN: Priorität temporär erhöhen</t>
+    <t id="131">DN: Prioritäts-Boost aufheben</t>
 
     <!-- Schiffsrollen -->
     <t id="200">Rolle → Sammler / Verteiler</t>
@@ -96,6 +98,7 @@
     <t id="1042">Alle Waren handeln</t>
     <t id="1043">Wirtschaft + Drohnen + Bauteile</t>
     <t id="1044">(Manuell: Ref-DC anklicken → Aktionen → DN: Auto-Konfiguration anwenden)</t>
+    <t id="1045">Prioritäts-Boost Dauer (Min):</t>
 
     <!-- Einstellungen Labels – Bedarfssteuerung -->
     <t id="1050">Bedarfssteuerung Spieler-Fabriken</t>
