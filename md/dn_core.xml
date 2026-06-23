@@ -3941,7 +3941,7 @@
                 <!-- Manueller temporaerer Prio-Boost (Interact-Menue), konsistent zur
                      Fetch-Zuweisung: solange aktiv, bevorzugt auch ein bereits beladenes
                      Schiff das geboostete Ziel beim Abladen. -->
-                <do_if value="@$cand.$dn_prio_boost_until? and player.age lt $cand.$dn_prio_boost_until">
+                <do_if value="$cand.$dn_prio_boost_until? and player.age lt $cand.$dn_prio_boost_until">
                   <set_value name="$cand_prio" exact="$cand_prio + global.$dn_prio_boost_amount"/>
                 </do_if>
 
@@ -4445,7 +4445,7 @@
                        Zeitstempel auf der Ziel-Station in der Zukunft liegt, erhaelt
                        das Ziel (Baulager/Fabrik) zusaetzliche Prioritaet. Laeuft durch
                        den reinen Zeitvergleich automatisch ab — kein Cleanup noetig. -->
-                  <do_if value="@$dst.$dn_prio_boost_until? and player.age lt $dst.$dn_prio_boost_until">
+                  <do_if value="$dst.$dn_prio_boost_until? and player.age lt $dst.$dn_prio_boost_until">
                     <set_value name="$prio" exact="$prio + global.$dn_prio_boost_amount"/>
                     <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     PRIO-BOOST +' + global.$dn_prio_boost_amount + ' fuer ' + $dst.name + ' (' + $w.id + ') -> prio=' + $prio" filter="error"/></do_if>
                   </do_if>
