@@ -420,7 +420,7 @@
           </do_if>
         </do_all>
         <!-- Rollen-Gesamtzahl aus der autoritativen Map (keys.list = nur Live-Eintraege) -->
-        <set_value name="$role_count" exact="global.$dn_ship_roles.keys.list.count"/>
+        <set_value name="$role_count" exact="global.$dn_ship_roles.keys.count"/>
 
         <set_value name="$ref_name" exact="'NICHT GESETZT'"/>
         <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc.exists">
