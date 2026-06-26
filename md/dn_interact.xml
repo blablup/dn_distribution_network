@@ -44,20 +44,6 @@
 
         <do_if value="$obj?">
 
-          <!-- TEMP-DIAGNOSE (entfernen wenn Baulager-Boost verifiziert): zeigt fuer
-               jedes rechtsgeklickte Objekt die Klasse + Ownership, um zu klaeren ob
-               die kuertee-API fuer buildstorage ueberhaupt Get_Actions ausloest und
-               ob isclass.buildstorage/isplayerowned greifen. -->
-          <set_value name="$dnl_ia" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-          <do_if value="$dnl_ia ge 2"><debug_text
-            text="'[DN][INF][interact] Get_Actions obj=' + $obj.name
-                  + ' class=' + $obj.class
-                  + ' playerowned=' + $obj.isplayerowned
-                  + ' station=' + $obj.isclass.station
-                  + ' buildstorage=' + $obj.isclass.buildstorage
-                  + ' sel=' + $sel_count"
-            filter="error"/></do_if>
-
           <!-- ══ STATIONSAKTIONEN (nur ohne Schiffsauswahl) ══ -->
           <do_if value="$obj.isclass.station and $obj.isplayerowned and $sel_count == 0">
             <set_value name="$is_dc"  exact="false"/>
@@ -199,16 +185,38 @@
 
           <!-- ══ TEMPORÄRER PRIO-BOOST (Baulager + Nicht-DC-Fabriken) ══
                Hebt die Ziel-Priorität einer Verbraucher-Station für eine begrenzte
-               Zeit an, damit das DC-Netz dorthin mehr Waren liefert. Bewusst eigener
-               Block, weil reine Baulager NICHT isclass.station sind und so im
-               Stations-Block oben gar kein DN-Menü bekommen (s. Roadmap). -->
-          <do_if value="$obj.isplayerowned and $sel_count == 0
-                        and ($obj.isclass.buildstorage or $obj.isclass.station)">
+               Zeit an, damit das DC-Netz dorthin mehr Waren liefert.
+
+               Wichtig: Bei reinen Baulagern (Bau-Plot / Claim) liefert das Interact-
+               Menü NICHT die buildstorage-Komponente, sondern einen class.object-
+               Marker (verifiziert: name="MISS|…", class=object, eqobj=0). Der Collect-
+               Loop liest den Boost aber von der echten buildstorage-Komponente
+               (find_object class.buildstorage). Darum wird der Marker hier auf das
+               buildstorage in DERSELBEN Zone abgebildet → Boost landet am Loop-Ziel. -->
+          <set_value name="$boost_target" exact="null"/>
+          <do_if value="$obj.isplayerowned and ($obj.isclass.buildstorage or $obj.isclass.station)">
+            <set_value name="$boost_target" exact="$obj"/>
+          </do_if>
+          <do_elseif value="$obj.isplayerowned and $obj.isclass.object
+                            and not $obj.isclass.ship and $obj.zone?">
+            <!-- Zonen-lokales find_object: nur die eine Bau-Komponente, kein
+                 galaxieweiter Scan über alle Baulager. -->
+            <find_object name="$bs_in_zone" class="class.buildstorage"
+                         space="$obj.zone" multiple="true"/>
+            <do_all exact="$bs_in_zone.count" counter="$bzi">
+              <do_if value="$bs_in_zone.{$bzi}.isplayerowned">
+                <set_value name="$boost_target" exact="$bs_in_zone.{$bzi}"/>
+                <break/>
+              </do_if>
+            </do_all>
+          </do_elseif>
+
+          <do_if value="$boost_target? and $sel_count == 0">
             <!-- DCs sind Netzwerk-Quellen, kein Boost-Ziel → ausschließen. -->
             <set_value name="$boost_is_dc" exact="false"/>
             <do_if value="global.$dn_dc_list?">
               <do_all exact="global.$dn_dc_list.count" counter="$bdci">
-                <do_if value="global.$dn_dc_list.{$bdci} == $obj">
+                <do_if value="global.$dn_dc_list.{$bdci} == $boost_target">
                   <set_value name="$boost_is_dc" exact="true"/>
                 </do_if>
               </do_all>
@@ -216,7 +224,7 @@
 
             <do_if value="not $boost_is_dc">
               <set_value name="$boost_active" exact="false"/>
-              <do_if value="$obj.$dn_prio_boost_until? and player.age lt $obj.$dn_prio_boost_until">
+              <do_if value="$boost_target.$dn_prio_boost_until? and player.age lt $boost_target.$dn_prio_boost_until">
                 <set_value name="$boost_active" exact="true"/>
               </do_if>
 
@@ -224,14 +232,14 @@
                 <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
                   param="table[$id='dn_boost_off', $text={55701, 131} + {55701, 119},
                                $section='dn_actions', $active=true,
-                               $callback=DN_CB_Boost_Off, $echo=$obj]"/>
+                               $callback=DN_CB_Boost_Off, $echo=$boost_target]"/>
               </do_if>
               <do_else>
                 <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
                   param="table[$id='dn_boost_on',
                                $text={55701, 130} + ' (+' + global.$dn_prio_boost_amount + ')',
                                $section='dn_actions', $active=true,
-                               $callback=DN_CB_Boost_On, $echo=$obj]"/>
+                               $callback=DN_CB_Boost_On, $echo=$boost_target]"/>
               </do_else>
             </do_if>
           </do_if>
