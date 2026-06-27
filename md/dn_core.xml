@@ -135,6 +135,13 @@
         <set_value name="global.$dn_price_boost_magnitude" exact="8"/>
         <!-- Auto-Konfig: max Volumen-Anteil pro Ware (Default 15%) -->
         <set_value name="global.$dn_autoconfig_max_pct"    exact="0.15f"/>
+        <!-- Auto-Konfig: Mindest-Lagerziel pro Ware in m³ (~1 S-Frachter-Ladung).
+             Greift nur, wenn die Transportgruppe noch Platz hat. Default 5000. -->
+        <set_value name="global.$dn_autoconfig_min_vol"    exact="5000"/>
+        <!-- Auto-Konfig: Bedarf-Reservefaktor (0.5-3.0). Waren MIT eigenem Verbraucher
+             bekommen das demandFactor-fache an reserviertem Lager ggue. gleich-
+             produzierten Waren OHNE Verbraucher. Default 2.0 (= doppelt soviel). -->
+        <set_value name="global.$dn_autoconfig_demand_factor" exact="2.0f"/>
         <!-- Auto-Konfig im Sync-Loop aktivieren (0 = aus, 1 = an) -->
         <set_value name="global.$dn_autoconfig_in_loop"    exact="0"/>
         <!-- Auto-Konfig Ware-Auswahl:
@@ -215,6 +222,12 @@
         </do_if>
         <do_if value="player.entity.$dn_saved_autoconfig_max_pct?">
           <set_value name="global.$dn_autoconfig_max_pct" exact="player.entity.$dn_saved_autoconfig_max_pct"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_autoconfig_min_vol?">
+          <set_value name="global.$dn_autoconfig_min_vol" exact="player.entity.$dn_saved_autoconfig_min_vol"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_autoconfig_demand_factor?">
+          <set_value name="global.$dn_autoconfig_demand_factor" exact="player.entity.$dn_saved_autoconfig_demand_factor"/>
         </do_if>
         <do_if value="player.entity.$dn_saved_autoconfig_in_loop?">
           <set_value name="global.$dn_autoconfig_in_loop" exact="player.entity.$dn_saved_autoconfig_in_loop"/>
@@ -1720,6 +1733,39 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nt] Handelsregel geaendert - Per-Ware-Regeln neu anwenden'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
+      </actions>
+    </cue>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         DN_Refresh_Idle — Live-Neuberechnung der frei/untaetigen Rollen-Schiffe.
+         ══════════════════════════════════════════════════════════════
+         Der Overview-Tab triggert UI-Event "DN"/"RefreshIdle" bei jedem
+         Daten-Refresh. Der Snapshot $dn_saved_idle_ships wird sonst nur beim
+         Sync/bei Zuweisungen geschrieben und war im Tab veraltet (beschaeftigte
+         Sammler als frei, parkende Haendler als belegt). Hier wird NUR die
+         Idle-Liste neu berechnet (leichtgewichtig), gleiche Definition wie in
+         DN_Save_State: frei = keine Trade-Orders (Park-/Rueckflug zaehlt als frei).
+    ══════════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Refresh_Idle" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'DN'" control="'RefreshIdle'"/>
+      </conditions>
+      <actions>
+        <set_value name="player.entity.$dn_saved_idle_ships" exact="[]"/>
+        <do_if value="global.$dn_ship_roles?">
+          <set_value name="$ri_keys" exact="global.$dn_ship_roles.keys.list"/>
+          <do_all exact="$ri_keys.count" counter="$ri_ki">
+            <set_value name="$rish" exact="$ri_keys.{$ri_ki}"/>
+            <do_if value="$rish? and $rish.exists and $rish.isplayerowned">
+              <set_value name="$rirole" exact="global.$dn_ship_roles.{$rish}"/>
+              <do_if value="$rirole == 'transport' or $rirole == 'sell'">
+                <do_if value="not $rish.tradeorders? or $rish.tradeorders.count == 0">
+                  <append_to_list name="player.entity.$dn_saved_idle_ships" exact="$rish"/>
+                </do_if>
+              </do_if>
+            </do_if>
+          </do_all>
+        </do_if>
       </actions>
     </cue>
 
@@ -5177,6 +5223,8 @@
             <set_value name="player.entity.$DN_AutoConfigRequest"
               exact="table[$station=$target,
                            $maxPct=global.$dn_autoconfig_max_pct,
+                           $minVol=global.$dn_autoconfig_min_vol,
+                           $demandFactor=global.$dn_autoconfig_demand_factor,
                            $mode=$ac_mode,
                            $wares=$ac_wares]"/>
             <raise_lua_event name="'DN.AutoConfigure'"/>

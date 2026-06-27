@@ -102,14 +102,50 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.5 (v125):
+    - Interact-Aktion "DN: Priorität temporär erhöhen" erschien fälschlich auch bei
+      Schiffen (wenn in deren Zone ein Baulager lag). Der Bau-Plot-Marker-Zweig
+      schliesst jetzt steuerbare Objekte aus (not isclass.controllable) → Boost nur
+      noch bei Baulagern/Stationen.
+
+  Stand 1.2.4 (v124):
+    - DN-Netzwerk-Übersicht (Transporter-Aufschlüsselung): die freie-Schiffe-Zahl
+      war veraltet (nur beim Sync/bei Zuweisungen aktualisiert) — zeigte beschäftigte
+      Sammler als frei und parkende Händler als belegt. Jetzt wird die Frei-Zählung
+      live beim Tab-Refresh neu berechnet (frei = ohne Trade-Order; Park-/Rückflug
+      zählt als frei). Klammer-Zahl in den Frachttyp-Spalten ist jetzt als "(frei)"
+      beschriftet (Legende ergänzt).
+
+  Stand 1.2.3 (v123):
+    - Neue Einstellung "Bedarf-Reservefaktor" (50–300%, Default 200%): Waren MIT eigenem
+      Verbraucher bekommen das N-fache an reserviertem Lager ggü. gleich-produzierten
+      Waren ohne Verbraucher. Ersetzt den alten Surplus-Bonus in der Gewichtsformel.
+    - Optionsmenü-Überarbeitung: Text-ID-Kollisionen behoben (NPC-Zugriffs-Puffer zeigte
+      fälschlich "Spieler-Marge"; Temp-Boost-Dauer war ohne/falsches Label). Sektionen
+      umbenannt (DC-Netzwerk, DC-Lager Auto-Konfiguration, Preisermittlung), Zeilen in
+      passende Sektionen verschoben (Temp-Boost-Dauer → Intervalle, NPC-Puffer →
+      Preisermittlung). Voll-Versorgt-Dauer jetzt in Minuten. Klarere Tooltips
+      (Bedarf-Weitergabe/Sprung, Preisverwaltung, Verkaufs-Boost). Ware-Auswahl:
+      "Alle Waren" steht jetzt am Ende. NPC-Puffer-Stufen als ca. S/M/L-Frachter benannt.
+    - Netzwerk-Status: Füllungs-Tooltip schlüsselt nach Container/Fest/Flüssig auf.
+
+  Stand 1.2.2 (v122):
+    - Auto-Konfig Fix: Überschuss-Produkte (prod>0, cons==0, z.B. Antimateriewandler)
+      bekommen jetzt die volle gewichts-basierte Allokation. Vorher fielen sie auf
+      "aktueller Bestand + 2%" zurück → Henne-Ei-Deadlock (Limit≈Bestand → kein
+      Einsammeln → Fabrik stoppt bei vollem Frachtraum, Überschuss strandete).
+    - Neuer Mindest-Schwellwert pro Ware (~1 S-Frachter-Ladung, Default 5000 m³,
+      konfigurierbar im Optionsmenü). Greift nur, wenn die Transportgruppe noch
+      Platz hat (gedeckelt auf den Per-Ware-Cap). Behebt unsinnig kleine Limits (6–11).
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="121"
-  date="2026-06-27"
+  version="125"
+  date="2026-06-28"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

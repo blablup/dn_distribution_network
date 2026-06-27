@@ -596,6 +596,14 @@ end
 -- *** Datensammlung (gecacht) ***
 
 local function buildData()
+    -- Frische Idle-Berechnung anstossen: der Blackboard-Snapshot $dn_saved_idle_ships
+    -- wird sonst nur beim Sync/bei Zuweisungen aktualisiert und ist hier veraltet
+    -- (zeigte z.B. beschaeftigte Sammler als frei und parkende Haendler als belegt).
+    -- MD rechnet live neu; das Ergebnis greift beim naechsten Refresh dieses Tabs.
+    if type(AddUITriggeredEvent) == "function" then
+        pcall(function() AddUITriggeredEvent("DN", "RefreshIdle") end)
+    end
+
     local dcs       = getDCList()
     local roles     = getShipRoles()
 
@@ -1006,20 +1014,27 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                 if sExp then
                     local counts = collectStationShips(dc.luaId, data.roleById, data.idleSet)
                     local sh = tblOrGroup:addRow(true, Helper.headerRowProperties)
-                    sh[2]:createText("Rolle (Gesamt)", Helper.headerRowCenteredProperties)
+                    sh[2]:createText("Rolle (gesamt)", Helper.headerRowCenteredProperties)
                     sh[3]:createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
                     sh[4]:createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
                     sh[5]:setColSpan(WIDE):createText(TRANSPORT_NAME.liquid, Helper.headerRowCenteredProperties)
                     numDisplayed = numDisplayed + 1
 
-                    -- Pro Frachttyp-Spalte: "Anzahl (untaetig)".
+                    -- Legende: erklaert die Klammer-Zahl in den Frachttyp-Spalten.
+                    local lg = tblOrGroup:addRow(false, {})
+                    lg[2]:setColSpan(totalCols - 1):createText(
+                        "je Frachttyp: zugewiesen (frei) - frei = ohne Handelsauftrag bzw. unterwegs zur Parkposition",
+                        { color = Color["text_inactive"] })
+                    numDisplayed = numDisplayed + 1
+
+                    -- Pro Frachttyp-Spalte: "zugewiesen (frei)".
                     local function shipRow(label, bucket)
                         local idleT = bucket.idleByType or {}
                         local function cell(n, idle)
                             return tostring(n or 0) .. " (" .. tostring(idle or 0) .. ")"
                         end
                         local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
-                        dr[2]:createText(label .. " (" .. tostring(bucket.total or 0) .. ")")
+                        dr[2]:createText(label .. ": " .. tostring(bucket.total or 0))
                         dr[3]:createText(cell(bucket.container, idleT.container), { halign = "right" })
                         dr[4]:createText(cell(bucket.solid,     idleT.solid),     { halign = "right" })
                         -- Fluessig + Kondensat in den breiten Block.

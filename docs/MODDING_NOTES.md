@@ -99,11 +99,20 @@ gehen verloren.
 - **Auto-Konfig „Max-Anteil pro Ware" gilt nur für Container.** Feststoff = fest
   50 %/Ware, Flüssigkeit = fest 60 %/Ware (überlappende Per-Ware-Caps; X4 teilt den
   physischen Platz auf). Sonst erreichen Lager mit wenigen Waren nie 100 %.
-- **Bedarfsgesteuert:** Nur Waren mit Verbrauch (`cons > 0`, d.h. ein Spieler-
-  Modul/Bautask verbraucht sie) bekommen den großen Headroom. Waren ohne Verbrauch
-  (Produkte/Mining-Output/Überschuss wie Medikamente/Nividium) bekommen nur
-  `ceil(stock · 1.02)` — also aktueller Bestand + 2 %. Verhindert sinnloses
-  Reservieren von Platz für ungenutzte Waren.
+- **Wirtschafts-getrieben (v1.2.2+):** Jede Ware, die die Spieler-Wirtschaft als
+  **Produzent ODER Verbraucher** berührt (`prod > 0` **oder** `cons > 0`), bekommt
+  die volle gewichts-basierte Allokation (`allocVol`). **Wichtig:** Überschuss-
+  Produkte sind typ. `prod>0, cons==0` — sie sind das Haupt-Frachtgut des Netzwerks
+  und MÜSSEN Headroom bekommen. Die frühere Bedingung `cons > 0` ALLEIN war ein Bug:
+  Überschuss-Produkte (Antimateriewandler etc.) fielen auf `ceil(stock·1.02)` zurück →
+  Henne-Ei-Deadlock (Limit≈Bestand → kein Einsammeln → Fabrik stoppt, Bild „Frachtraum
+  voll"). Reine Tag-Extras (`prod==0 && cons==0`, z.B. Drohnen im „alle Waren"-Modus)
+  bekommen kein gewichts-Headroom, aber den Min-Floor (s.u.).
+- **Min-Floor (~1 S-Frachter):** `global.$dn_autoconfig_min_vol` (Default 5000 m³,
+  konfigurierbar im Menü). Jede Ware bekommt mindestens `floor(min(minVol, capVol)/vol)`
+  Einheiten — gedeckelt auf den Per-Ware-Cap der Transportgruppe (`capVol`), d.h. greift
+  nur „sofern Platz da ist". Verhindert unsinnig kleine Limits (6–11 Einheiten).
+  Finale Allokation = `max(allocVol-Units, minFloor-Units, ceil(stock·1.02), 1)`.
 - Buy-/Sell-Limits bleiben zusätzlich für die dynamische, bedarfsbasierte Verteilung.
 
 ## 7. UX-Muster: Aktivierung gehört ins Interact-Menü

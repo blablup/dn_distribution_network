@@ -198,8 +198,13 @@
             <set_value name="$boost_target" exact="$obj"/>
           </do_if>
           <do_elseif value="$obj.isplayerowned and $obj.isclass.object
-                            and not $obj.isclass.ship and $obj.zone?">
-            <!-- Zonen-lokales find_object: nur die eine Bau-Komponente, kein
+                            and not $obj.isclass.ship and not $obj.isclass.controllable
+                            and $obj.zone?">
+            <!-- Nur Bau-Plot-Marker (class.object, NICHT steuerbar) auf das
+                 buildstorage der Zone abbilden. 'not isclass.controllable' schliesst
+                 Schiffe UND Stationen sicher aus (Schiffe tauchten sonst faelschlich
+                 mit der Boost-Aktion auf, wenn in ihrer Zone ein Baulager lag).
+                 Zonen-lokales find_object: nur die eine Bau-Komponente, kein
                  galaxieweiter Scan über alle Baulager. -->
             <find_object name="$bs_in_zone" class="class.buildstorage"
                          space="$obj.zone" multiple="true"/>

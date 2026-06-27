@@ -65,7 +65,7 @@
 
     <!-- Settings section headers -->
     <t id="1010">Intervals</t>
-    <t id="1011">Priority DC Thresholds</t>
+    <t id="1011">DC Network</t>
     <t id="1012">Miscellaneous</t>
 
     <!-- Settings Labels – Intervals -->
@@ -73,8 +73,8 @@
     <t id="1021">Freighter Loop:</t>
 
     <!-- Settings Labels – Priority thresholds -->
-    <t id="1022">Min Fill:</t>
-    <t id="1023">Max Fill (Priority):</t>
+    <t id="1022">Prio-DC Min Fill:</t>
+    <t id="1023">Prio-DC Max Fill:</t>
     <t id="1026">DC-DC min delta:</t>
     <t id="1027">(Transfer between DCs only when fill difference exceeds this)</t>
 
@@ -87,7 +87,7 @@
     <t id="1033">(Critical=base+2δ, Low=base+δ, Normal=base, Good=base-δ, Full=base-2δ)</t>
 
     <!-- Settings Labels – Auto-Configure -->
-    <t id="1034">Auto-Configure (Smart Defaults)</t>
+    <t id="1034">DC Storage Auto-Configure</t>
     <t id="1035">Max share per ware (container):</t>
     <t id="1036">Sync-loop:</t>
     <t id="1037">Off (manual trigger)</t>
@@ -98,7 +98,9 @@
     <t id="1042">All wares</t>
     <t id="1043">Economy + drones + build parts</t>
     <t id="1044">(Manual: right-click Ref-DC → Actions → Apply Auto-Config)</t>
-    <t id="1045">Priority boost duration (min):</t>
+    <t id="1045">Temp boost duration (min):</t>
+    <t id="1090">Min per ware (S-freighter):</t>
+    <t id="1097">Demand reserve factor:</t>
 
     <!-- Settings Labels – Factory supply / demand -->
     <t id="1050">Factory supply (player stations)</t>
@@ -106,8 +108,8 @@
     <t id="1052">Off (classic scheme)</t>
     <t id="1053">On (consumption-based)</t>
     <t id="1054">Boost strength:</t>
-    <t id="1055">Cascade decay/hop:</t>
-    <t id="1056">Storage range (full):</t>
+    <t id="1055">Demand carry per hop:</t>
+    <t id="1056">Fully-supplied duration:</t>
     <t id="1057">Include build-storage:</t>
     <t id="1058">No</t>
     <t id="1059">Yes</t>
@@ -129,8 +131,8 @@
     <t id="1071">(Applies coloured role tags to all existing DN ships; missing tags are added)</t>
 
     <!-- Settings Labels – Managed prices -->
-    <t id="1072">Managed prices (DC trade prices)</t>
-    <t id="1073">Set managed prices:</t>
+    <t id="1072">Price determination</t>
+    <t id="1073">Manage DC prices centrally:</t>
     <t id="1074">Off</t>
     <t id="1075">On (DCs = best prices)</t>
     <t id="1076">Price margin:</t>
@@ -143,13 +145,19 @@
     <t id="1083">Mixed (attract sells, cheap buys)</t>
     <t id="1084">(Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer — NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller — best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.)</t>
 
-    <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule) -->
-    <t id="1081">NetTrade NPC rule loop:</t>
-    <t id="1082">NPC access buffer:</t>
-    <t id="1083">Small (~2000 m³)</t>
-    <t id="1084">Medium (~10000 m³)</t>
-    <t id="1085">Large (~30000 m³)</t>
-    <t id="1086">(How far above/below the configured threshold NPC trade opens/closes. ~average cargo of one S/M/L transporter, so your own freighters get first pick. Reservations of planned transfers are included.)</t>
+    <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule); renumbered 1091+ to avoid ID collisions -->
+    <t id="1091">NetTrade NPC rule loop:</t>
+    <t id="1092">NPC access buffer:</t>
+    <t id="1093">approx. S-freighter (~2000 m³)</t>
+    <t id="1094">approx. M-freighter (~10000 m³)</t>
+    <t id="1095">approx. L-freighter (~30000 m³)</t>
+    <t id="1096">(How far above/below the configured threshold NPC trade opens/closes. ~average cargo of one S/M/L transporter, so your own freighters get first pick. Reservations of planned transfers are included.)</t>
+
+    <!-- Status page – fill breakdown tooltip -->
+    <t id="1520">Storage fill (stock/target):</t>
+    <t id="1521">Container</t>
+    <t id="1522">Solid</t>
+    <t id="1523">Liquid</t>
 
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>

@@ -482,7 +482,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1081},
+          param="table[$col=1, $text={55701, 1091},
                        $mouseOverText='Takt der bestandsgesteuerten NPC-Handelsfreigabe (Netzwerk-Handel-Tab). Bestimmt, wie schnell OFFEN/ZU umschaltet.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
@@ -490,33 +490,25 @@
                        $step=30, $suffix='s', $echo='slider_traderule_int',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
-        <!-- NPC-Zugriffs-Puffer (S/M/L = ~Frachtmenge einer Transporter-Klasse) -->
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1082},
-                       $mouseOverText='Reservepuffer an Ware über dem Verkaufs-Schwellwert, bevor NPCs einkaufen dürfen. S/M/L entspricht etwa der Frachtmenge einer Transporter-Klasse.']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
-          param="table[$col=2, $colspan=2,
-                       $options=[
-                         table[$text={55701, 1083}],
-                         table[$text={55701, 1084}],
-                         table[$text={55701, 1085}]
-                       ],
-                       $startOption=(if global.$dn_traderule_buffer_size == 'S' then 1 else if global.$dn_traderule_buffer_size == 'L' then 3 else 2),
-                       $echo='dropdown_traderule_buffer',
-                       $onDropDownConfirmed=DN_TradeRule_Buffer_Confirm]"/>
+        <!-- Dauer des manuellen Prio-Boosts (Interact-Menü) in Minuten. Gehoert
+             thematisch zu den Intervallen (Zeitdauer). -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1086}]"/>
+          param="table[$col=1, $text={55701, 1045},
+                       $mouseOverText='Wie lange der per Rechtsklick gesetzte temporäre Prioritäts-Boost (+' + global.$dn_prio_boost_amount + ') für ein Baulager/eine Fabrik wirkt, bevor er automatisch zurückgesetzt wird.']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=5, $max=120, $start=global.$dn_prio_boost_minutes,
+                       $step=5, $suffix=' min', $echo='slider_boost_dur',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
-        <!-- ─ Abschnitt: Prioritäts-Schwellwerte ─ -->
+        <!-- ─ Abschnitt: DC-Netzwerk ─ -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
@@ -619,18 +611,6 @@
                        $step=1, $echo='slider_prio_delta',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
-        <!-- Dauer des manuellen Prio-Boosts (Interact-Menü) in Minuten -->
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1045},
-                       $mouseOverText='Wie lange der per Rechtsklick gesetzte temporäre Prioritäts-Boost (+' + global.$dn_prio_boost_amount + ') für ein Baulager/eine Fabrik wirkt, bevor er automatisch zurückgesetzt wird.']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
-          param="table[$col=2, $colspan=2,
-                       $min=5, $max=120, $start=global.$dn_prio_boost_minutes,
-                       $step=5, $suffix=' min', $echo='slider_boost_dur',
-                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
-
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
@@ -660,6 +640,33 @@
                        $step=5, $suffix='%', $echo='slider_ac_maxpct',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
+        <!-- Mindest-Lagerziel pro Ware (~1 S-Frachter-Ladung). Greift nur, wenn
+             die Transportgruppe noch Platz hat (gedeckelt auf den Per-Ware-Cap). -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1090},
+                       $mouseOverText='Mindest-Lagerziel pro Ware (in m³), das die Auto-Konfiguration vergibt — sofern die Transportgruppe noch Platz hat. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=0, $max=20000, $start=global.$dn_autoconfig_min_vol,
+                       $step=1000, $suffix=' m³', $echo='slider_ac_minvol',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
+        <!-- Bedarf-Reservefaktor: Waren mit eigenem Verbraucher bekommen das
+             N-fache an reserviertem Lager ggue. gleich-produzierten Waren ohne
+             Verbraucher. Anzeige in % (200% = doppelt soviel), intern /100. -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1097},
+                       $mouseOverText='Wieviel mehr Lager die Auto-Konfiguration für Waren mit EIGENEM Verbraucher (Produktions-Input einer Fabrik/Bauteil) reserviert, im Vergleich zu gleich stark produzierten Waren OHNE eigenen Verbraucher (reiner Überschuss). 200% = doppelt soviel Lager. 100% = gleich viel.']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
+          param="table[$col=2, $colspan=2,
+                       $min=50, $max=300, $start=global.$dn_autoconfig_demand_factor * 100,
+                       $step=10, $suffix='%', $echo='slider_ac_demandfactor',
+                       $onSliderCellConfirm=DN_Slider_Confirm]"/>
+
         <!-- Hinweis: Die Aktivierung der Auto-Konfig (im Sync-Loop) erfolgt jetzt
              ueber das Interact-Menue der Ref-DC (Rechtsklick → "DN: Auto-Konfiguration").
              Der frueher hier befindliche "Im Sync-Loop"-Dropdown wurde entfernt. -->
@@ -669,16 +676,21 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1039},
-                       $mouseOverText='Welche Waren-Kategorien die Auto-Konfiguration berücksichtigt: nur Wirtschaftswaren, zusätzlich Drohnen, alle, oder zusätzlich Bauteile.']"/>
+                       $mouseOverText='Welche Waren-Kategorien die Auto-Konfiguration berücksichtigt: nur Wirtschaftswaren, zusätzlich Drohnen, zusätzlich Drohnen + Bauteile, oder alle Waren.']"/>
+        <!-- Anzeige-Reihenfolge: Nur Wirtschaft / +Drohnen / +Drohnen+Bauteile / Alle.
+             Display-Index → Mode-Wert: 1→0, 2→1, 3→3, 4→2 (siehe DN_AC_AllWares_Confirm). -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
                          table[$text={55701, 1040}],
                          table[$text={55701, 1041}],
-                         table[$text={55701, 1042}],
-                         table[$text={55701, 1043}]
+                         table[$text={55701, 1043}],
+                         table[$text={55701, 1042}]
                        ],
-                       $startOption=(global.$dn_autoconfig_all_wares + 1),
+                       $startOption=(if global.$dn_autoconfig_all_wares == 0 then 1
+                                     else if global.$dn_autoconfig_all_wares == 1 then 2
+                                     else if global.$dn_autoconfig_all_wares == 3 then 3
+                                     else 4),
                        $echo='dropdown_ac_allwares',
                        $onDropDownConfirmed=DN_AC_AllWares_Confirm]"/>
 
@@ -730,7 +742,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1055},
-                       $mouseOverText='Wie schnell ein erkannter Bedarf wieder abgebaut wird, wenn kein Verbrauch mehr stattfindet.']"/>
+                       $mouseOverText='Wieviel des Bedarfs einer Fabrik an die nächste verbundene DC weitergegeben wird — pro Tor-Sprung. 60% = jede um einen Sprung weiter entfernte DC bekommt 60% des Bedarfs der vorigen. Höher = Bedarf zieht weiter durchs Netz, niedriger = bleibt lokal.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=30, $max=90, $start=global.$dn_demand_decay * 100,
@@ -741,11 +753,11 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1056},
-                       $mouseOverText='Zeitspanne, die eine Ware als voll versorgt gilt, bevor erneut Bedarf angemeldet wird.']"/>
+                       $mouseOverText='Zeitspanne, die eine frisch aufgefüllte Ware als voll versorgt gilt, bevor das Netzwerk erneut Bedarf dafür anmeldet. Länger = ruhigeres Nachschub-Verhalten.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
-                       $min=600, $max=7200, $start=global.$dn_full_buffer_sec,
-                       $step=300, $suffix='s', $echo='slider_full_buffer',
+                       $min=10, $max=120, $start=global.$dn_full_buffer_sec / 60,
+                       $step=5, $suffix=' min', $echo='slider_full_buffer',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -845,7 +857,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1073},
-                       $mouseOverText='Ob der Mod die Kauf- und Verkaufspreise der DCs zentral verwaltet statt der Standard-Stationspreise.']"/>
+                       $mouseOverText='AUS: jede DC nutzt die normale, dynamische X4-Preisbildung (Preise schwanken automatisch mit Angebot/Nachfrage). AN: der Mod setzt auf allen DCs feste Kauf-/Verkaufspreise, ausgerichtet am besten erreichbaren NPC-Preis ± Marge — so werden die DCs für NPCs und eigene Händler zur attraktivsten Anlaufstelle.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -897,7 +909,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1078},
-                       $mouseOverText='Kleiner Collector-Tiebreaker: lenkt Ueberschuss zur DC, die dem teuersten erreichbaren NPC-Kaeufer am naechsten ist. Bleibt unter dem Bedarfs-Boost.']"/>
+                       $mouseOverText='Stärke des Tiebreakers in Prioritäts-Punkten: je höher der Wert, desto stärker wird Überschuss zur DC nahe dem teuersten erreichbaren NPC-Käufer gelenkt. Zum Größenvergleich: Bedarfs-Boost ~50, Stufen-Delta ~20 — Werte um 5–10 wirken als feiner Tiebreaker, ohne den echten Bedarf zu überstimmen (8 zieht etwas stärker als 6). 0 = aus. Benötigt aktive zentrale Preisverwaltung.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=20, $start=global.$dn_price_boost_magnitude,
@@ -908,6 +920,30 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $colSpan=3, $text={55701, 1079}]"/>
+
+        <!-- NPC-Zugriffs-Puffer (ehemals faelschlich als 'Spieler-Marge' angezeigt
+             wegen Text-ID-Kollision). Regelt, wieviel Reserve über dem Schwellwert
+             liegen muss, bevor NPCs an einer DC handeln dürfen. Gehoert zur
+             NPC-Handels-/Preis-Sektion, nicht zu den Intervallen. -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1092},
+                       $mouseOverText='Reservepuffer an Ware über dem Verkaufs-Schwellwert, bevor NPCs einkaufen dürfen. Größer = eigene Frachter greifen zuerst zu. Die Stufen entsprechen etwa der Frachtmenge einer Transporter-Klasse.']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+          param="table[$col=2, $colspan=2,
+                       $options=[
+                         table[$text={55701, 1093}],
+                         table[$text={55701, 1094}],
+                         table[$text={55701, 1095}]
+                       ],
+                       $startOption=(if global.$dn_traderule_buffer_size == 'S' then 1 else if global.$dn_traderule_buffer_size == 'L' then 3 else 2),
+                       $echo='dropdown_traderule_buffer',
+                       $onDropDownConfirmed=DN_TradeRule_Buffer_Confirm]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1096}]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -1345,6 +1381,10 @@
             <!-- Ø-Füllung dieses DC -->
             <set_value name="$dc_tcur" exact="0"/>
             <set_value name="$dc_ttgt" exact="0"/>
+            <!-- Aufschlüsselung nach Transport-Typ (für den Tooltip) -->
+            <set_value name="$dc_cont_c" exact="0"/><set_value name="$dc_cont_t" exact="0"/>
+            <set_value name="$dc_sol_c"  exact="0"/><set_value name="$dc_sol_t"  exact="0"/>
+            <set_value name="$dc_liq_c"  exact="0"/><set_value name="$dc_liq_t"  exact="0"/>
             <do_if value="@$stdc.tradewares.list.count">
               <do_all exact="$stdc.tradewares.list.count" counter="$sfwi">
                 <set_value name="$sfw"  exact="$stdc.tradewares.list.{$sfwi}"/>
@@ -1354,9 +1394,34 @@
                 <do_if value="not $sfwt?"><set_value name="$sfwt" exact="0"/></do_if>
                 <set_value name="$dc_tcur" exact="$dc_tcur + $sfwc"/>
                 <set_value name="$dc_ttgt" exact="$dc_ttgt + $sfwt"/>
+                <!-- Volumen-gewichtet pro Transport-Typ (Bestand·Volumen) -->
+                <set_value name="$sfwv" exact="if $sfw.volume? then $sfw.volume else 1"/>
+                <do_if value="$sfw.waretransport == waretransport.solid">
+                  <set_value name="$dc_sol_c" exact="$dc_sol_c + $sfwc * $sfwv"/>
+                  <set_value name="$dc_sol_t" exact="$dc_sol_t + $sfwt * $sfwv"/>
+                </do_if>
+                <do_elseif value="$sfw.waretransport == waretransport.liquid">
+                  <set_value name="$dc_liq_c" exact="$dc_liq_c + $sfwc * $sfwv"/>
+                  <set_value name="$dc_liq_t" exact="$dc_liq_t + $sfwt * $sfwv"/>
+                </do_elseif>
+                <do_else>
+                  <set_value name="$dc_cont_c" exact="$dc_cont_c + $sfwc * $sfwv"/>
+                  <set_value name="$dc_cont_t" exact="$dc_cont_t + $sfwt * $sfwv"/>
+                </do_else>
               </do_all>
             </do_if>
             <set_value name="$dc_fill" exact="if $dc_ttgt gt 0 then $dc_tcur * 100 / $dc_ttgt else 0"/>
+            <!-- Tooltip-Aufschlüsselung: nur vorhandene Typen anzeigen -->
+            <set_value name="$dc_fill_mo" exact="{55701, 1520} + ' ' + $dc_fill + '%'"/>
+            <do_if value="$dc_cont_t gt 0">
+              <set_value name="$dc_fill_mo" exact="$dc_fill_mo + '\n' + {55701, 1521} + ': ' + ($dc_cont_c * 100 / $dc_cont_t) + '%'"/>
+            </do_if>
+            <do_if value="$dc_sol_t gt 0">
+              <set_value name="$dc_fill_mo" exact="$dc_fill_mo + '\n' + {55701, 1522} + ': ' + ($dc_sol_c * 100 / $dc_sol_t) + '%'"/>
+            </do_if>
+            <do_if value="$dc_liq_t gt 0">
+              <set_value name="$dc_fill_mo" exact="$dc_fill_mo + '\n' + {55701, 1523} + ': ' + ($dc_liq_c * 100 / $dc_liq_t) + '%'"/>
+            </do_if>
 
             <!-- Netzwerk-Akkus aufaddieren -->
             <set_value name="$net_coll_total"  exact="$net_coll_total  + $dc_coll"/>
@@ -1383,7 +1448,7 @@
                                         + '   ' + {55701,1503} + ': ' + $dc_trade_idle + '/' + $dc_trade]"/>
             <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar"
               param="table[$col=3, $current=$dc_fill, $start=$dc_fill, $max=100,
-                           $width=150, $mouseOverText=$dc_fill + '%']"/>
+                           $width=150, $mouseOverText=$dc_fill_mo]"/>
           </do_all>
 
           <!-- Netzwerk-Gesamtzeile -->
@@ -1431,12 +1496,13 @@
       </actions>
     </cue>
 
-    <!-- option_index 1..4 → mode 0..3 -->
+    <!-- Display-Index → mode: 1→0 (Nur Wirtschaft), 2→1 (+Drohnen),
+         3→3 (+Drohnen+Bauteile), 4→2 (Alle Waren). Anzeige hat 'Alle' am Ende. -->
     <cue name="DN_AC_AllWares_Confirm" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="$idx"     exact="event.param.$option_index"/>
-        <set_value name="$new_val" exact="$idx - 1"/>
+        <set_value name="$new_val" exact="if $idx == 1 then 0 else if $idx == 2 then 1 else if $idx == 3 then 3 else 2"/>
         <set_value name="global.$dn_autoconfig_all_wares"             exact="$new_val"/>
         <set_value name="player.entity.$dn_saved_autoconfig_all_wares" exact="$new_val"/>
         <set_value name="$desc" exact="
@@ -1596,6 +1662,16 @@
           <set_value name="player.entity.$dn_saved_autoconfig_max_pct" exact="$val / 100.0f"/>
           <debug_text text="'[DN][INF][menu] AC max share: ' + $val + '%'" filter="error"/>
         </do_elseif>
+        <do_elseif value="$echo == 'slider_ac_minvol'">
+          <set_value name="global.$dn_autoconfig_min_vol"              exact="$val"/>
+          <set_value name="player.entity.$dn_saved_autoconfig_min_vol" exact="$val"/>
+          <debug_text text="'[DN][INF][menu] AC min vol: ' + $val + ' m³'" filter="error"/>
+        </do_elseif>
+        <do_elseif value="$echo == 'slider_ac_demandfactor'">
+          <set_value name="global.$dn_autoconfig_demand_factor"              exact="$val / 100.0f"/>
+          <set_value name="player.entity.$dn_saved_autoconfig_demand_factor" exact="$val / 100.0f"/>
+          <debug_text text="'[DN][INF][menu] AC demand factor: ' + $val + '%'" filter="error"/>
+        </do_elseif>
         <do_elseif value="$echo == 'slider_demand_boost'">
           <set_value name="global.$dn_demand_boost_magnitude"              exact="$val"/>
           <set_value name="player.entity.$dn_saved_demand_boost_magnitude" exact="$val"/>
@@ -1607,9 +1683,10 @@
           <debug_text text="'[DN][INF][menu] Demand decay: ' + $val + '%'" filter="error"/>
         </do_elseif>
         <do_elseif value="$echo == 'slider_full_buffer'">
-          <set_value name="global.$dn_full_buffer_sec"              exact="$val"/>
-          <set_value name="player.entity.$dn_saved_full_buffer_sec" exact="$val"/>
-          <debug_text text="'[DN][INF][menu] Full buffer: ' + $val + 's'" filter="error"/>
+          <!-- Anzeige in Minuten, intern in Sekunden gespeichert. -->
+          <set_value name="global.$dn_full_buffer_sec"              exact="$val * 60"/>
+          <set_value name="player.entity.$dn_saved_full_buffer_sec" exact="$val * 60"/>
+          <debug_text text="'[DN][INF][menu] Full buffer: ' + $val + ' min (' + ($val * 60) + 's)'" filter="error"/>
         </do_elseif>
       </actions>
     </cue>

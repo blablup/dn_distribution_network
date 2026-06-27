@@ -941,6 +941,12 @@ local function onAutoConfigure()
 
     local station   = req.station   or req["$station"]
     local maxPct    = req.maxPct    or req["$maxPct"] or 0.15
+    -- Mindest-Lagerziel pro Ware in m³ (~1 S-Frachter-Ladung). Greift nur, wenn
+    -- die Transportgruppe noch Platz hat (gedeckelt auf den Per-Ware-Cap).
+    local minVol    = req.minVol    or req["$minVol"] or 5000
+    -- Bedarf-Reservefaktor: Waren mit eigenem Verbraucher bekommen das demandFactor-
+    -- fache an reserviertem Lager ggue. gleich-produzierten Waren ohne Verbraucher.
+    local demandFactor = req.demandFactor or req["$demandFactor"] or 2.0
     local wares     = req.wares     or req["$wares"]
     -- Mode: 0=nur Wirtschaft, 1=+Drohnen-Tag, 2=Alle Waren
     local mode      = req.mode      or req["$mode"]
@@ -1068,13 +1074,17 @@ local function onAutoConfigure()
             end
             local prod = (stats and (stats.prod or stats["$prod"])) or 0
             local cons = (stats and (stats.cons or stats["$cons"])) or 0
+            -- Gewicht skaliert mit der Produktion; Waren MIT eigenem Verbraucher
+            -- bekommen demandFactor× soviel reserviertes Lager wie eine gleich-
+            -- produzierte Ware OHNE Verbraucher (Default 2). Ersetzt den frueheren
+            -- Surplus-Bonus, der das Gegenteil bewirkte.
             local entry = {
                 ware      = wname,
                 transport = transport,
                 volume    = math.max(1, volume),
                 prod      = prod,
                 cons      = cons,
-                weight    = 1 + prod * 2 + math.max(0, prod - cons) * 3,
+                weight    = (1 + prod * 2) * ((cons > 0) and demandFactor or 1),
             }
             groups[transport] = groups[transport] or {}
             table.insert(groups[transport], entry)
@@ -1099,7 +1109,10 @@ local function onAutoConfigure()
             -- erlauben, dass jede Ware genug Platz bekommt (X4 teilt physisch auf).
             if transport == "solid" or transport == "liquid" then
                 local frac = (transport == "solid") and 0.5 or 0.6
-                for _, e in ipairs(list) do e.allocVol = groupCap * frac end
+                for _, e in ipairs(list) do
+                    e.allocVol = groupCap * frac
+                    e.capVol   = groupCap * frac   -- Per-Ware-Cap (= Min-Floor-Obergrenze)
+                end
             else
                 local sumW = 0
                 for _, e in ipairs(list) do sumW = sumW + e.weight end
@@ -1112,6 +1125,7 @@ local function onAutoConfigure()
                     local share = (e.weight / sumW) * groupCap
                     if share > capVol then share = capVol end
                     e.allocVol = share
+                    e.capVol   = capVol   -- Per-Ware-Cap (= Min-Floor-Obergrenze)
                     usedVol = usedVol + share
                 end
 
@@ -1139,22 +1153,26 @@ local function onAutoConfigure()
             --    GESETZT (funktioniert im UI-Lua-Kontext). BuyLimit bleibt zusaetzlich
             --    fuer die dynamische bedarfsbasierte Verteilung.
             for _, e in ipairs(list) do
-                -- Bedarfsgesteuerte Allokation:
-                --   VERBRAUCHTE Ware (cons > 0): voller Headroom gemaess Allokation,
-                --     mindestens aber aktueller Bestand + 2% Puffer.
-                --   NICHT verbrauchte Ware (Produkt/Überschuss/Mining): NUR aktueller
-                --     Bestand + 2% (aufgerundet). Kein grosser Reserve-Platz fuer
-                --     Waren, die der Spieler nicht braucht (z.B. Medikamente/Nividium).
+                -- Allokation pro Ware = Maximum aus vier Untergrenzen:
+                --   1. Gewichts-Allokation (allocVol) — fuer jede Ware, die die
+                --      Spieler-Wirtschaft als PRODUZENT *oder* VERBRAUCHER beruehrt.
+                --      Ueberschuss-Produkte (prod>0, cons==0) sind das Haupt-Frachtgut
+                --      des Netzwerks; frueher fielen sie auf stockFloor zurueck und
+                --      blieben an der Fabrik liegen (Henne-Ei: Limit~Bestand -> kein
+                --      Einsammeln -> Bestand waechst nicht -> Fabrik stoppt).
+                --   2. Min-Floor (~1 S-Frachter-Ladung in m³), gedeckelt auf den
+                --      Per-Ware-Cap der Gruppe -> greift nur "wenn Platz da ist".
+                --   3. Aktueller Bestand + 2% (Ware steht sonst > 100%).
+                --   4. Hard-Min 1.
                 local stk        = stockMap[e.ware] or 0
                 local stockFloor = math.ceil(stk * 1.02)
-                local units
-                if (e.cons or 0) > 0 then
-                    units = math.floor(e.allocVol / e.volume)
-                    if units < stockFloor then units = stockFloor end
-                else
-                    units = stockFloor
+                local baseUnits  = 0
+                if (e.cons or 0) > 0 or (e.prod or 0) > 0 then
+                    baseUnits = math.floor(e.allocVol / e.volume)
                 end
-                if units < 1 then units = 1 end
+                local effMinVol  = math.min(minVol, e.capVol or 0)
+                local minUnits   = math.floor(effMinVol / e.volume)
+                local units = math.max(baseUnits, minUnits, stockFloor, 1)
                 pcall(function() C.AddTradeWare(stID64, e.ware) end)
                 local ok1 = pcall(function() C.SetContainerWareIsBuyable(stID64,  e.ware, true) end)
                 local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)

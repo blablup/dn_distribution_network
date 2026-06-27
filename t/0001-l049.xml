@@ -65,7 +65,7 @@
 
     <!-- Einstellungen Sektion-Header -->
     <t id="1010">Intervalle</t>
-    <t id="1011">Prio-DC Schwellwerte</t>
+    <t id="1011">DC-Netzwerk</t>
     <t id="1012">Sonstiges</t>
 
     <!-- Einstellungen Labels – Intervalle -->
@@ -73,8 +73,8 @@
     <t id="1021">Frachter-Loop:</t>
 
     <!-- Einstellungen Labels – Prioritäts-Schwellwerte -->
-    <t id="1022">Min-Füllung:</t>
-    <t id="1023">Max-Füllung (Prio):</t>
+    <t id="1022">Prio-DC Min-Füllung:</t>
+    <t id="1023">Prio-DC Max-Füllung:</t>
     <t id="1026">DC-DC Mindest-Delta:</t>
     <t id="1027">(Zwischen DCs erst transportieren wenn Füllstand-Differenz größer ist)</t>
 
@@ -87,7 +87,7 @@
     <t id="1033">(Kritisch=base+2δ, Niedrig=base+δ, Normal=base, Gut=base-δ, FastVoll=base-2δ)</t>
 
     <!-- Einstellungen Labels – Auto-Konfiguration -->
-    <t id="1034">Auto-Konfiguration (Smart Defaults)</t>
+    <t id="1034">DC-Lager Auto-Konfiguration</t>
     <t id="1035">Max-Anteil pro Ware (Container):</t>
     <t id="1036">Im Sync-Loop:</t>
     <t id="1037">Aus (manuell auslösen)</t>
@@ -98,7 +98,9 @@
     <t id="1042">Alle Waren handeln</t>
     <t id="1043">Wirtschaft + Drohnen + Bauteile</t>
     <t id="1044">(Manuell: Ref-DC anklicken → Aktionen → DN: Auto-Konfiguration anwenden)</t>
-    <t id="1045">Prioritäts-Boost Dauer (Min):</t>
+    <t id="1045">Temp Boost Dauer (Min):</t>
+    <t id="1090">Mindestmenge pro Ware (S-Frachter):</t>
+    <t id="1097">Bedarf-Reservefaktor:</t>
 
     <!-- Einstellungen Labels – Bedarfssteuerung -->
     <t id="1050">Bedarfssteuerung Spieler-Fabriken</t>
@@ -106,8 +108,8 @@
     <t id="1052">Aus (klassisches Schema)</t>
     <t id="1053">An (verbrauchsabhängig)</t>
     <t id="1054">Boost-Stärke:</t>
-    <t id="1055">Cascade-Decay/Hop:</t>
-    <t id="1056">Lager-Reichweite (voll):</t>
+    <t id="1055">Bedarf-Weitergabe/Sprung:</t>
+    <t id="1056">Voll-Versorgt-Dauer:</t>
     <t id="1057">Baulager einbeziehen:</t>
     <t id="1058">Nein</t>
     <t id="1059">Ja</t>
@@ -129,8 +131,8 @@
     <t id="1071">(Wendet farbige Rollen-Tags auf alle bestehenden DN-Schiffe an; fehlende Tags werden ergänzt)</t>
 
     <!-- Einstellungen Labels – Festpreise -->
-    <t id="1072">Festpreise (DC-Handelspreise)</t>
-    <t id="1073">Festpreise setzen:</t>
+    <t id="1072">Preisermittlung</t>
+    <t id="1073">DC-Preise zentral verwalten:</t>
     <t id="1074">Aus</t>
     <t id="1075">An (DCs = beste Preise)</t>
     <t id="1076">Preis-Marge:</t>
@@ -143,13 +145,19 @@
     <t id="1083">Gemischt (Verkauf anziehen, Einkauf günstig)</t>
     <t id="1084">(Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer — NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer — höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.)</t>
 
-    <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel) -->
-    <t id="1081">NetTrade NPC-Regel-Loop:</t>
-    <t id="1082">NPC-Zugriffs-Puffer:</t>
-    <t id="1083">Klein (~2000 m³)</t>
-    <t id="1084">Mittel (~10000 m³)</t>
-    <t id="1085">Groß (~30000 m³)</t>
-    <t id="1086">(Wie weit über/unter dem konfigurierten Schwellwert der NPC-Handel geöffnet/geschlossen wird. ~Durchschnitts-Frachtmenge eines S/M/L-Transporters, damit eigene Frachter zuerst zugreifen. Bereits angemeldete Transfers (Reservierungen) werden einbezogen.)</t>
+    <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel); umnummeriert ab 1091 wegen ID-Kollisionen -->
+    <t id="1091">NetTrade NPC-Regel-Loop:</t>
+    <t id="1092">NPC-Zugriffs-Puffer:</t>
+    <t id="1093">ca. S-Frachter (~2000 m³)</t>
+    <t id="1094">ca. M-Frachter (~10000 m³)</t>
+    <t id="1095">ca. L-Frachter (~30000 m³)</t>
+    <t id="1096">(Wie weit über/unter dem konfigurierten Schwellwert der NPC-Handel geöffnet/geschlossen wird. ~Durchschnitts-Frachtmenge eines S/M/L-Transporters, damit eigene Frachter zuerst zugreifen. Bereits angemeldete Transfers (Reservierungen) werden einbezogen.)</t>
+
+    <!-- Status-Seite – Füllungs-Aufschlüsselung (Tooltip) -->
+    <t id="1520">Lagerfüllung (Bestand/Ziel):</t>
+    <t id="1521">Container</t>
+    <t id="1522">Fest</t>
+    <t id="1523">Flüssig</t>
 
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>

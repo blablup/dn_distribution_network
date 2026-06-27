@@ -30,11 +30,12 @@ re-runs automatically at the start of every Ware-Sync cycle.
 
 3. **Weight calculation** — for every ware in the resulting set:
    ```
-   weight = 1 + prod_count * 2 + max(0, prod_count - cons_count) * 3
+   weight = (1 + prod_count * 2) * (has_consumer ? demand_factor : 1)
    ```
-   Surplus wares (more producers than consumers) receive the highest weight.
-   Wares from non-economy sources (drones, build parts) start with `prod=0, cons=0`
-   and get the base weight of 1.
+   Production scales the base weight; wares that have their **own consumer** in your
+   economy get `demand_factor`× as much reserved storage as an equally-produced ware
+   without one (default `demand_factor = 2`). Wares from non-economy sources (drones,
+   build parts) start with `prod=0, cons=0` and get the base weight of 1.
 
 4. **Storage allocation** — wares are grouped by transport type (solid / liquid /
    container) and the DC's storage is allocated proportionally to weight.
@@ -42,9 +43,15 @@ re-runs automatically at the start of every Ware-Sync cycle.
    transport group's total volume (default: 15 %) so no single ware can
    monopolise the warehouse.
 
-5. **Limit assignment** — buy-limit = full stock allocation, sell-limit = 0
-   (internal distribution only). The normal Ware-Sync then propagates these
-   settings to all other DCs, rescaled to each DC's storage capacity.
+5. **Limit assignment** — every ware the economy touches as **producer or
+   consumer** (`prod>0` or `cons>0`) gets its full weight-based allocation; this
+   includes **surplus products** (`prod>0, cons==0`), which are the network's main
+   cargo. Every ware additionally gets a **minimum floor** of roughly one S-freighter
+   load (`Min per ware`, default 5 000 m³), but only as far as the transport group
+   still has room (the floor is capped to the per-ware cap). Final per-ware target =
+   `max(weight allocation, min-floor, current stock + 2 %, 1)`. Buy-limit = stock
+   allocation, sell-limit = 0 (internal distribution only). The normal Ware-Sync then
+   propagates these settings to all other DCs, rescaled to each DC's storage capacity.
 
 6. **Cleanup** — any ware currently on the DC's trade list that is no longer
    in the new target set is removed. Switching from *All wares* back to
@@ -102,6 +109,8 @@ are picked up without any manual action.
 |---|---|---|
 | Ware selection | Economy + drones | Which wares to include (see table above) |
 | Max share per ware | 15 % | Upper cap on any single ware's share of its transport group |
+| Min per ware | 5 000 m³ | Lower floor (~1 S-freighter load) per ware, applied only where the transport group still has room |
+| Demand reserve factor | 200 % | How much more storage a ware **with** its own consumer gets vs an equally-produced ware **without** one (200 % = twice as much) |
 | Run in sync loop | Off | Re-run Auto-Configure on every Ware-Sync cycle |
 
 ---
