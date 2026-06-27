@@ -94,14 +94,22 @@
         gesperrt. Lösung: einmal mit dieser Version (save="false") laden und neu
         speichern — der neue Save ist anschließend auch ohne den Mod ladbar.
 
+  Stand 1.2.1 (v121):
+    - Prio-Boost erscheint jetzt tatsächlich auf reinen Baulagern (dock-lose
+      Bau-Plots): das angeklickte class.object wird auf die echte buildstorage-
+      Komponente derselben Zone abgebildet, damit der Boost am Sammler-Loop-Ziel
+      landet (1.2.0-Claim war noch wirkungslos).
+    - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
+    - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
+
   Abhängigkeit: sn_mod_support_apis (Steam Workshop ID: ws_2042901274)
 -->
 <content
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="120"
-  date="2026-06-23"
+  version="121"
+  date="2026-06-27"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

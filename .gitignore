@@ -10,3 +10,6 @@ desktop.ini
 # OpenCloud / Dropbox Konflikt-Kopien
 *conflicted copy*
 *(conflicted copy*
+
+# Release-Build-Artefakte (per Skript reproduzierbar)
+/dist/

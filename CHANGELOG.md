@@ -9,6 +9,26 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.1] — 2026-06-27
+
+### Fixed
+- **Priority boost now actually works on pure (dock-less) build storages.** The
+  1.2.0 entry claimed the menu entry appears on dock-less build storages, but the
+  interact menu hands over a `class.object` marker, not the `class.buildstorage`
+  container the Collector loop delivers to (verified `eqobj=0`, `samezone=1`). The
+  old entry was both missing *and* would have anchored the boost on the wrong
+  component. The marker is now resolved to the real build storage in the same zone
+  (zone-scoped `find_object`, no galaxy-wide scan), so the boost lands on the
+  component the loop reads.
+- **Role total count.** Use `keys.count` instead of `keys.list.count` for the
+  authoritative live ship-role total (the double indirection was redundant).
+
+### Changed
+- Removed temporary delta-column diagnostic logging in the network-overview tab
+  (it logged unconditionally per station per refresh).
+
+---
+
 ## [1.2.0] — 2026-06-23
 
 ### Added
