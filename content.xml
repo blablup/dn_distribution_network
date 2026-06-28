@@ -102,11 +102,16 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.6 (v126):
+    - Echte Ursache für die Boost-Aktion bei Schiffen gefunden: die Sichtbarkeit
+      hing an '$boost_target?', die Variable wird aber mit exact="null" initialisiert
+      und gilt für '?' weiterhin als vorhanden → die Aktion wurde bei JEDEM Objekt
+      hinzugefügt (Schiffe mit $echo=null). Jetzt steuert ein explizites Flag
+      $has_boost die Sichtbarkeit → Boost nur noch bei Baulagern/Stationen.
+
   Stand 1.2.5 (v125):
-    - Interact-Aktion "DN: Priorität temporär erhöhen" erschien fälschlich auch bei
-      Schiffen (wenn in deren Zone ein Baulager lag). Der Bau-Plot-Marker-Zweig
-      schliesst jetzt steuerbare Objekte aus (not isclass.controllable) → Boost nur
-      noch bei Baulagern/Stationen.
+    - (unvollständig) Bau-Plot-Marker-Zweig schliesst steuerbare Objekte aus
+      (not isclass.controllable). Behob nicht die eigentliche Ursache (siehe v126).
 
   Stand 1.2.4 (v124):
     - DN-Netzwerk-Übersicht (Transporter-Aufschlüsselung): die freie-Schiffe-Zahl
@@ -144,7 +149,7 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="125"
+  version="126"
   date="2026-06-28"
   author="Rumo von Zamonien"
   save="false"

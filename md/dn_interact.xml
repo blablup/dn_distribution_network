@@ -193,30 +193,35 @@
                Loop liest den Boost aber von der echten buildstorage-Komponente
                (find_object class.buildstorage). Darum wird der Marker hier auf das
                buildstorage in DERSELBEN Zone abgebildet → Boost landet am Loop-Ziel. -->
+          <!-- $has_boost ist die EINZIGE Wahrheit, ob ein echtes Boost-Ziel
+               gefunden wurde. NICHT '$boost_target?' verwenden: die Variable wird
+               oben mit exact="null" initialisiert und gilt fuer '?' weiterhin als
+               vorhanden -> die Aktion erschien sonst bei JEDEM Objekt (auch Schiffen)
+               mit $echo=null. (Im Log: 46x 'dn_boost_on ... $echo=null'.) -->
           <set_value name="$boost_target" exact="null"/>
+          <set_value name="$has_boost" exact="false"/>
           <do_if value="$obj.isplayerowned and ($obj.isclass.buildstorage or $obj.isclass.station)">
             <set_value name="$boost_target" exact="$obj"/>
+            <set_value name="$has_boost" exact="true"/>
           </do_if>
           <do_elseif value="$obj.isplayerowned and $obj.isclass.object
                             and not $obj.isclass.ship and not $obj.isclass.controllable
                             and $obj.zone?">
             <!-- Nur Bau-Plot-Marker (class.object, NICHT steuerbar) auf das
-                 buildstorage der Zone abbilden. 'not isclass.controllable' schliesst
-                 Schiffe UND Stationen sicher aus (Schiffe tauchten sonst faelschlich
-                 mit der Boost-Aktion auf, wenn in ihrer Zone ein Baulager lag).
-                 Zonen-lokales find_object: nur die eine Bau-Komponente, kein
-                 galaxieweiter Scan über alle Baulager. -->
+                 buildstorage der Zone abbilden. Zonen-lokales find_object: nur die
+                 eine Bau-Komponente, kein galaxieweiter Scan. -->
             <find_object name="$bs_in_zone" class="class.buildstorage"
                          space="$obj.zone" multiple="true"/>
             <do_all exact="$bs_in_zone.count" counter="$bzi">
               <do_if value="$bs_in_zone.{$bzi}.isplayerowned">
                 <set_value name="$boost_target" exact="$bs_in_zone.{$bzi}"/>
+                <set_value name="$has_boost" exact="true"/>
                 <break/>
               </do_if>
             </do_all>
           </do_elseif>
 
-          <do_if value="$boost_target? and $sel_count == 0">
+          <do_if value="$has_boost and $sel_count == 0">
             <!-- DCs sind Netzwerk-Quellen, kein Boost-Ziel → ausschließen. -->
             <set_value name="$boost_is_dc" exact="false"/>
             <do_if value="global.$dn_dc_list?">
