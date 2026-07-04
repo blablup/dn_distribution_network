@@ -9,6 +9,24 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.8] — 2026-07-05
+
+### Fixed
+- **Ship role leaked across vanilla unassign.** A ship removed from its DC via the
+  vanilla "unassign" button kept its DN role (collector/distributor) and its
+  `dn_collect` default order, so re-assigning it to a DC immediately put it back in
+  the role instead of giving it the standard command. The monitor loop now clears
+  orphaned roles: ships no longer subordinate to any registered DC (resolved live
+  via the commander chain) lose the role after 2 cycles (~120s; the sticky cache is
+  deliberately not treated as valid, since it survives a vanilla unassign).
+- **Stale open sell rule.** A ware no longer managed by the NetTrade rule loop
+  (`sell_pct=0`) could retain a per-ware "no restriction" sell rule from an earlier
+  `sell_pct>0` phase, so NPCs kept buying it from a DC (reproduced:
+  `advancedelectronics` on one DC). The sync now resets such orphaned per-ware sell
+  rules back to the closed station rule.
+
+---
+
 ## [1.2.7] — 2026-07-04
 
 ### Changed

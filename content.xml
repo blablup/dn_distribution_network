@@ -2,8 +2,8 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 127  (1.2.7 - Template-Feature in eigenständiges Mod `station_templates`
-                  ausgelagert; Rest unverändert. Siehe Changelog-Block unten.)
+  Version : 128  (1.2.8 - Zwei Bugfixes: verwaiste DN-Rolle nach Vanilla-Unassign,
+                  stale offene Sell-Regel nicht-verwalteter Waren. Siehe unten.)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -101,6 +101,20 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.8 (v128):
+    - Bugfix Schiffsrolle: Ein per VANILLA "Zuweisung aufheben" von seiner DC
+      entferntes Schiff behielt seine DN-Rolle (Sammler/Verteiler) samt
+      dn_collect-Default-Order und war beim erneuten Zuordnen sofort wieder in
+      der Rolle statt mit Standardbefehl. Der Monitor-Loop räumt jetzt verwaiste
+      Rollen auf: Schiffe, die über die Live-Commander-Kette keiner registrierten
+      DC mehr unterstellt sind, verlieren die Rolle (Anti-Flacker: erst nach 2
+      Zyklen/~120s; der sticky-Cache wird bewusst NICHT als gültig gewertet).
+    - Bugfix Handelsregel: Eine nicht (mehr) vom NetTrade-Regel-Loop verwaltete
+      Ware (sell_pct=0) konnte eine stale per-Ware-Sell-Regel "Keine Beschränkung"
+      behalten (aus einer früheren sell_pct>0-Phase) → NPCs kauften sie dauerhaft
+      von einer DC (reproduziert: advancedelectronics auf einer DC). Der Sync
+      setzt solche verwaisten per-Ware-Regeln jetzt auf die ZU-Regel zurück.
+
   Stand 1.2.7 (v127):
     - Template-Feature (Template-Quelle markieren / Stationen zuweisen /
       proportionaler Template-Sync) in das eigenständige Mod `station_templates`
@@ -157,8 +171,8 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="127"
-  date="2026-07-04"
+  version="128"
+  date="2026-07-05"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

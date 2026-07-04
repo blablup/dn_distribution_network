@@ -522,6 +522,67 @@
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] ' + $removed + ' DC(s) entfernt.'" filter="error"/></do_if>
         </do_if>
 
+        <!-- ── Verwaiste DN-Rollen aufräumen ──────────────────────────────────
+             Ein Schiff, das per VANILLA "Zuweisung aufheben" von seiner DC
+             genommen wurde, behält sonst seine Rolle ($ship.$dn_role) samt
+             dn_collect-Default-Order — DN sieht kein Vanilla-Unassign-Event.
+             Beim erneuten Zuordnen an eine DC wäre es dadurch sofort wieder
+             Sammler/Verteiler statt Standardbefehl.
+             Lösung: Rolle-tragende Schiffe prüfen; wer über die LIVE-Commander-
+             Kette KEINER registrierten DC (mehr) unterstellt ist, verliert die
+             Rolle (gleiche Aufräum-Logik wie DN_Remove_Ship_Role).
+             Anti-Flacker: NICHT den sticky-Cache ($dn_ship_dc) als "gültig"
+             werten (der bleibt beim Vanilla-Unassign stehen). Stattdessen erst
+             nach 2 aufeinanderfolgenden Zyklen (~120s) clearen — die Commander-
+             Verknüpfung flackert nach Massen-Zuweisung nur sekundenkurz weg,
+             kann also keine zwei 60s-Messungen überspannen. -->
+        <do_if value="global.$dn_ship_roles? and global.$dn_dc_list.count gt 0">
+          <!-- DC-Set (stations-ref-keyed) für O(1)-Lookup -->
+          <set_value name="$mon_dcset" exact="table[]"/>
+          <do_all exact="global.$dn_dc_list.count" counter="$mds">
+            <set_value name="$mon_dcset.{global.$dn_dc_list.{$mds}}" exact="true"/>
+          </do_all>
+          <set_value name="$orphans_cleared" exact="0"/>
+          <set_value name="$role_keys" exact="global.$dn_ship_roles.keys.list"/>
+          <do_all exact="$role_keys.count" counter="$rk">
+            <set_value name="$rsh" exact="$role_keys.{$rk}"/>
+            <!-- Zerstörte/fremde Schiffe: der Rollen-Restore/Save räumt die keys
+                 ohnehin; hier nur lebende Spielerschiffe prüfen. -->
+            <do_if value="not $rsh.exists or not $rsh.isplayerowned"><continue/></do_if>
+            <!-- DC über die Commander-Kette live auflösen (bis 5 Ebenen zur Station) -->
+            <set_value name="$mon_dc" exact="null"/>
+            <do_if value="$rsh.commander?">
+              <set_value name="$mon_top" exact="$rsh.commander"/>
+              <do_all exact="5" counter="$mlvl">
+                <do_if value="$mon_top.isclass.station"><break/></do_if>
+                <do_if value="not @$mon_top.commander"><break/></do_if>
+                <set_value name="$mon_top" exact="$mon_top.commander"/>
+              </do_all>
+              <do_if value="$mon_top.isclass.station and $mon_dcset.{$mon_top}?">
+                <set_value name="$mon_dc" exact="$mon_top"/>
+              </do_if>
+            </do_if>
+            <do_if value="$mon_dc?">
+              <!-- weiterhin einer DC unterstellt → Waisen-Zähler zurücksetzen -->
+              <do_if value="$rsh.$dn_orphan_ticks?"><remove_value name="$rsh.$dn_orphan_ticks"/></do_if>
+            </do_if>
+            <do_else>
+              <!-- nicht (mehr) unter einer registrierten DC → Zähler hoch;
+                   ab 2 Zyklen die verwaiste Rolle clearen. -->
+              <set_value name="$rsh.$dn_orphan_ticks"
+                         exact="(if $rsh.$dn_orphan_ticks? then $rsh.$dn_orphan_ticks else 0) + 1"/>
+              <do_if value="$rsh.$dn_orphan_ticks ge 2">
+                <signal_cue_instantly cue="DN_Remove_Ship_Role" param="$rsh"/>
+                <do_if value="$rsh.$dn_orphan_ticks?"><remove_value name="$rsh.$dn_orphan_ticks"/></do_if>
+                <set_value name="$orphans_cleared" exact="$orphans_cleared + 1"/>
+              </do_if>
+            </do_else>
+          </do_all>
+          <do_if value="$orphans_cleared gt 0 and $dnl ge 1">
+            <debug_text text="'[DN][INF][monitor] ' + $orphans_cleared + ' verwaiste DN-Rolle(n) aufgeräumt (nicht mehr einer DC unterstellt).'" filter="error"/>
+          </do_if>
+        </do_if>
+
         <reset_cue cue="DN_Monitor_Loop"/>
       </actions>
     </cue>

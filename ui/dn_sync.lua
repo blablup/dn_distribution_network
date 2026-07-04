@@ -265,7 +265,7 @@ local function isWareLocked(lockedWares, ware)
 end
 
 -- Sync eine Ziel-Station
-local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares)
+local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares, closedSellId)
     mgSell = mgSell or {}
     mgBuy  = mgBuy  or {}
     local capPct = isPrioDC and prioMaxPct or prioMinPct
@@ -442,7 +442,30 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                         C.SetContainerSellLimitOverride(tgtID64, ware, 0)
                         nSell = nSell + 1
                     end
-                    -- Sell TradeRule: ebenfalls globale Stationsregel wirken lassen
+                    -- Sell TradeRule: normalerweise die globale Stationsregel wirken lassen.
+                    -- FIX (stale offene Sell-Regel): Diese Ware ist mod-verwaltet und wird
+                    -- NICHT vom 60s-Regel-Loop betreut (nicht in mgSell). Trägt sie dennoch
+                    -- eine EIGENE per-Ware-Sell-Regel, stammt die aus einer früheren Konfig
+                    -- (sell_pct war einmal >0 → der Loop hatte sie auf OFFEN geschaltet) und
+                    -- wird danach nirgends zurückgesetzt → NPCs kaufen die Ware dauerhaft.
+                    -- Reproduziert: advancedelectronics blieb auf EINER DC "Keine Beschränkung".
+                    -- Reset auf die ZU-Regel (value=true, exakt wie der Loop beim Schließen,
+                    -- :SetContainerTradeRule closedSellId "sell" — NICHT das value=false-Clear,
+                    -- das laut Buy-Zweig-Kommentar früher eigene Schiffe blockiert hat).
+                    -- Nur schalten wenn wirklich eine abweichende eigene Regel anliegt
+                    -- (kein FFI-Spam, nach dem ersten Reset ist es ein No-Op).
+                    if closedSellId and closedSellId ~= 0 then
+                        local hasOwn, curRid = false, 0
+                        pcall(function() hasOwn = C.HasContainerOwnTradeRule(tgtID64, "sell", ware) end)
+                        pcall(function() curRid = tonumber(C.GetContainerTradeRuleID(tgtID64, "sell", ware)) or 0 end)
+                        if hasOwn and curRid ~= closedSellId then
+                            if pcall(function() C.SetContainerTradeRule(tgtID64, closedSellId, "sell", ware, true) end) then
+                                nRule = nRule + 1
+                                log(string.format("  sell-reset %s: stale per-Ware-Regel %s -> ZU (ruleID=%s)",
+                                    tostring(ware), tostring(curRid), tostring(closedSellId)))
+                            end
+                        end
+                    end
                 end
             end
         end
@@ -828,6 +851,11 @@ local function onSyncRequest(_, seq)
     -- Per-Ware-TradeRule NICHT fest setzt (der Loop ist alleiniger Besitzer).
     local mgSell, mgBuy = trManagedWareSets(pid)
 
+    -- ZU-Regel (Stations-Default) dieser Ziel-DC für den Sell-Typ. Wird an syncDC
+    -- durchgereicht, damit verwaiste per-Ware-Sell-Regeln nicht-verwalteter Waren
+    -- (frühere sell_pct>0, nie zurückgesetzt) wieder auf ZU gesetzt werden.
+    local closedSellId = resolveClosedRuleId(pid, tgtID64, "sell")
+
     -- Lokale Lager-Limit-Sperren DIESER Ziel-DC (NetTrade-Tab, Item: per-Ware-
     -- Override). Lua-eigene persistente Blackboard-Tabelle, keyed by Stations-ID
     -- mit "dc"-Prefix (numerische String-Keys wuerden von X4 beim Blackboard-
@@ -847,7 +875,7 @@ local function onSyncRequest(_, seq)
         tostring(seq), tostring(refID64), tostring(tgtID64),
         isPrioDC and " [PRIO]" or "", #srcData.wares))
 
-    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, tgtLocks)
+    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, tgtLocks, closedSellId)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 
