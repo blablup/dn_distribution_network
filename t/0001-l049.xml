@@ -27,9 +27,6 @@
     <t id="104">DN: Prio-DC/Werft deaktivieren</t>
     <t id="105">DN: Ware-Sync jetzt ausführen</t>
     <t id="106">DN: Auto-Konfiguration</t>
-    <t id="107">DN: Als Template-Quelle speichern</t>
-    <t id="108">DN: Template-Quelle entfernen</t>
-    <t id="109">DN: Template-Zuweisung entfernen</t>
 
     <!-- Stations-Status -->
     <t id="110">[REF-DC]</t>
@@ -38,7 +35,6 @@
     <t id="113">[─]</t>
 
     <!-- Interact Menu – dynamische Aktionstexte (Fragmente) -->
-    <t id="115">DN: Template zuweisen</t>
     <t id="116">DN: Sammler/Verteiler</t>
     <t id="117">DN: Überschuss-Händler</t>
     <t id="118">DN: Rolle entfernen</t>

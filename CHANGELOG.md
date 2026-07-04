@@ -9,6 +9,22 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.7] — 2026-07-04
+
+### Changed
+- **Template feature extracted** into the standalone mod `station_templates`.
+  Marking template sources, assigning member stations and the proportional
+  template sync are no longer part of Distribution Network. All remaining
+  functionality (DC sync, collector/distributor loops, NetTrade, options menu)
+  is unchanged.
+
+### Migration
+- The legacy save keys `$dn_saved_template_refs` / `$dn_saved_template_pairs`
+  are no longer written but are left intact in existing saves so that
+  `station_templates` can migrate them once on first run.
+
+---
+
 ## [1.2.1] — 2026-06-27
 
 ### Fixed

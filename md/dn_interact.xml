@@ -125,62 +125,6 @@
                              $callback=DN_CB_Auto_Configure, $echo=$obj]"/>
             </do_if>
 
-            <!-- ══ TEMPLATE-AKTIONEN (nur für Nicht-DC-Stationen) ══ -->
-            <do_if value="not $is_dc">
-              <!-- Status: Ist Station eine Template-Quelle? -->
-              <set_value name="$is_tref" exact="false"/>
-              <do_if value="global.$dn_template_refs?">
-                <do_all exact="global.$dn_template_refs.count" counter="$tci">
-                  <do_if value="global.$dn_template_refs.{$tci} == $obj">
-                    <set_value name="$is_tref" exact="true"/>
-                  </do_if>
-                </do_all>
-              </do_if>
-
-              <!-- Status: Ist Station einem Template zugewiesen? -->
-              <set_value name="$assigned_ref" exact="null"/>
-              <do_if value="global.$dn_template_assignments? and global.$dn_template_assignments.{$obj}?">
-                <set_value name="$assigned_ref" exact="global.$dn_template_assignments.{$obj}"/>
-              </do_if>
-
-              <!-- Action: mark / unmark as template source -->
-              <do_if value="$is_tref">
-                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
-                  param="table[$id='dn_unmark_tmpl', $text={55701, 108},
-                               $section='dn_actions', $active=true,
-                               $callback=DN_CB_Unmark_Template, $echo=$obj]"/>
-              </do_if>
-              <do_elseif value="$assigned_ref == null">
-                <!-- Not a member of another ref → template source allowed -->
-                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
-                  param="table[$id='dn_mark_tmpl', $text={55701, 107},
-                               $section='dn_actions', $active=true,
-                               $callback=DN_CB_Mark_Template, $echo=$obj]"/>
-              </do_elseif>
-
-              <!-- Action: detach from template assignment -->
-              <do_if value="$assigned_ref != null">
-                <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
-                  param="table[$id='dn_unassign_tmpl',
-                               $text={55701, 109} + ' (' + $assigned_ref.name + ')',
-                               $section='dn_actions', $active=true,
-                               $callback=DN_CB_Unassign_Template, $echo=$obj]"/>
-              </do_if>
-
-              <!-- Action: assign to a template — one action per existing ref -->
-              <do_if value="not $is_tref and global.$dn_template_refs?">
-                <do_all exact="global.$dn_template_refs.count" counter="$tai">
-                  <set_value name="$tmpl_ref" exact="global.$dn_template_refs.{$tai}"/>
-                  <do_if value="$tmpl_ref != $obj and $tmpl_ref.exists and $assigned_ref != $tmpl_ref">
-                    <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
-                      param="table[$id='dn_assign_tmpl_' + $tai,
-                                   $text={55701, 115} + ' &quot;' + $tmpl_ref.name + '&quot;',
-                                   $section='dn_actions', $active=true,
-                                   $callback=DN_CB_Assign_Template, $echo=$tmpl_ref]"/>
-                  </do_if>
-                </do_all>
-              </do_if>
-            </do_if>
           </do_if>
 
           <!-- ══ TEMPORÄRER PRIO-BOOST (Baulager + Nicht-DC-Fabriken) ══
@@ -357,7 +301,6 @@
       </actions>
     </cue>
 
-
     <!-- ══ STATION-CALLBACKS ══ -->
     <cue name="DN_CB_Mark_DC" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
@@ -401,39 +344,6 @@
       </actions>
     </cue>
 
-
-    <!-- ══ TEMPLATE-CALLBACKS ══ -->
-    <cue name="DN_CB_Mark_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <signal_cue_instantly cue="md.dn_core.DN_Mark_Template_Ref" param="event.param.$echo"/>
-      </actions>
-    </cue>
-
-    <cue name="DN_CB_Unmark_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <signal_cue_instantly cue="md.dn_core.DN_Unmark_Template_Ref" param="event.param.$echo"/>
-      </actions>
-    </cue>
-
-    <cue name="DN_CB_Assign_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <!-- event.param.$echo = Template-Ref, event.param.$object = die rechtsangeklickte Station -->
-        <signal_cue_instantly cue="md.dn_core.DN_Assign_To_Template"
-                              param="table[$station=event.param.$object, $ref=event.param.$echo]"/>
-      </actions>
-    </cue>
-
-    <cue name="DN_CB_Unassign_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <signal_cue_instantly cue="md.dn_core.DN_Unassign_From_Template" param="event.param.$echo"/>
-      </actions>
-    </cue>
-
-
     <!-- ══ PRIO-BOOST-CALLBACKS ══
          Setzen/loeschen einen Ablauf-Zeitstempel direkt auf der Ziel-Station. Der
          Collector-Loop liest $dn_prio_boost_until und addiert solange den Boost.
@@ -460,7 +370,6 @@
         </do_if>
       </actions>
     </cue>
-
 
     <!-- ══ SCHIFF-CALLBACKS ══
          Iterieren $object + $selectedplayerships, filtern nach DC-Untergebenen.

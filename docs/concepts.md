@@ -75,18 +75,16 @@ On every sync cycle (default: every 300 seconds) the mod:
 2. For each other DC: calculates rescaled buy/sell limits based on the DC's
    storage capacity.
 3. Writes the rescaled settings to each DC via Lua FFI.
-4. Applies the same process to [Template](templates.md) source/member pairs.
 
 See [Loops & Intervals](loops-and-intervals.md) for timing details and
 [Internals](internals.md) for the technical architecture.
 
 ---
 
-## Templates (non-DC stations)
-
-Templates let you sync trade settings between similar non-DC stations (e.g.
-several mining outposts) without pulling them into the DC network.
-See [Templates](templates.md) for the full workflow.
+> **Templates moved out.** Syncing trade settings between similar non-DC
+> stations (e.g. several mining outposts) is now handled by the standalone
+> `station_templates` mod. It also migrates any templates set up with an
+> earlier Distribution Network version.
 
 ---
 

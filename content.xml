@@ -2,9 +2,8 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 110  (1.1.0 - Sammler-/Verteiler-Loop repariert: Pre-Check-Regression entfernt,
-                  Sackgassen-Kandidaten (Baulager/Fabrik/DC ohne Bedarf) gefiltert,
-                  Division-by-Zero im Sell-Preis-Bias behoben)
+  Version : 127  (1.2.7 - Template-Feature in eigenständiges Mod `station_templates`
+                  ausgelagert; Rest unverändert. Siehe Changelog-Block unten.)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -102,6 +101,15 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.7 (v127):
+    - Template-Feature (Template-Quelle markieren / Stationen zuweisen /
+      proportionaler Template-Sync) in das eigenständige Mod `station_templates`
+      ausgelagert und hier vollständig entfernt. Die restliche Funktionalität
+      (DC-Sync, Sammler/Verteiler-Loops, NetTrade, Optionsmenü) bleibt unverändert.
+    - Die alten Persistenz-Keys $dn_saved_template_refs / $dn_saved_template_pairs
+      werden nicht mehr geschrieben, bleiben aber in bestehenden Saves erhalten,
+      damit `station_templates` sie einmalig migrieren kann.
+
   Stand 1.2.6 (v126):
     - Echte Ursache für die Boost-Aktion bei Schiffen gefunden: die Sichtbarkeit
       hing an '$boost_target?', die Variable wird aber mit exact="null" initialisiert
@@ -149,8 +157,8 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="126"
-  date="2026-06-28"
+  version="127"
+  date="2026-07-04"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

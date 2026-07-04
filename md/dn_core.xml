@@ -304,32 +304,12 @@
         <set_value name="global.$dn_ref_dc"     exact="null"/>
         <set_value name="global.$dn_ship_roles" exact="table[]"/>
 
-        <!-- Template-System (für Nicht-DC-Stationen, z.B. mehrere Mining-Outposts).
-             Drei parallele Strukturen:
-               $dn_template_refs        — Liste der Template-Quell-Stationen
-               $dn_template_pair_list   — Liste von table[$m=Member, $r=Ref] (für Persistenz/Iteration)
-               $dn_template_assignments — table[$m] -> $r (für schnellen Lookup) -->
-        <set_value name="global.$dn_template_refs"        exact="[]"/>
-        <set_value name="global.$dn_template_pair_list"   exact="[]"/>
-        <set_value name="global.$dn_template_assignments" exact="table[]"/>
-        <do_if value="player.entity.$dn_saved_template_refs?">
-          <do_all exact="player.entity.$dn_saved_template_refs.count" counter="$tri">
-            <set_value name="$trf" exact="player.entity.$dn_saved_template_refs.{$tri}"/>
-            <do_if value="$trf? and $trf.exists and $trf.isplayerowned">
-              <append_to_list name="global.$dn_template_refs" exact="$trf"/>
-            </do_if>
-          </do_all>
-        </do_if>
-        <do_if value="player.entity.$dn_saved_template_pairs?">
-          <do_all exact="player.entity.$dn_saved_template_pairs.count" counter="$tpi">
-            <set_value name="$tp" exact="player.entity.$dn_saved_template_pairs.{$tpi}"/>
-            <do_if value="$tp? and $tp.$m? and $tp.$r? and $tp.$m.exists and $tp.$r.exists
-                          and $tp.$m.isplayerowned and $tp.$r.isplayerowned">
-              <append_to_list name="global.$dn_template_pair_list" exact="table[$m=$tp.$m, $r=$tp.$r]"/>
-              <set_value name="global.$dn_template_assignments.{$tp.$m}" exact="$tp.$r"/>
-            </do_if>
-          </do_all>
-        </do_if>
+        <!-- HINWEIS: Das Template-System wurde nach v126 in das eigenständige
+             Mod `station_templates` ausgelagert. Die alten Persistenz-Keys
+             player.entity.$dn_saved_template_refs / $dn_saved_template_pairs
+             werden hier bewusst NICHT mehr gelesen oder geschrieben, bleiben
+             aber in bestehenden Savegames unangetastet, damit `station_templates`
+             sie einmalig migrieren kann. -->
 
         <!-- DC-Liste aus player.entity laden (persistent) -->
         <do_if value="player.entity.$dn_saved_dcs?">
@@ -542,46 +522,6 @@
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] ' + $removed + ' DC(s) entfernt.'" filter="error"/></do_if>
         </do_if>
 
-        <!-- Template-Refs und -Zuweisungen auf zerstörte Stationen prüfen -->
-        <set_value name="$tref_removed" exact="0"/>
-        <set_value name="$clean_trefs" exact="[]"/>
-        <do_all exact="global.$dn_template_refs.count" counter="$mtri">
-          <set_value name="$mtref" exact="global.$dn_template_refs.{$mtri}"/>
-          <do_if value="$mtref.exists">
-            <append_to_list name="$clean_trefs" exact="$mtref"/>
-          </do_if>
-          <do_else>
-            <set_value name="$tref_removed" exact="$tref_removed + 1"/>
-          </do_else>
-        </do_all>
-        <do_if value="$tref_removed gt 0">
-          <set_value name="global.$dn_template_refs" exact="$clean_trefs"/>
-        </do_if>
-
-        <set_value name="$tpair_removed" exact="0"/>
-        <set_value name="$clean_tpairs" exact="[]"/>
-        <do_all exact="global.$dn_template_pair_list.count" counter="$mtpi">
-          <set_value name="$mtpair" exact="global.$dn_template_pair_list.{$mtpi}"/>
-          <do_if value="$mtpair.$m.exists and $mtpair.$r.exists">
-            <append_to_list name="$clean_tpairs" exact="$mtpair"/>
-          </do_if>
-          <do_else>
-            <do_if value="global.$dn_template_assignments.{$mtpair.$m}?">
-              <remove_value name="global.$dn_template_assignments.{$mtpair.$m}"/>
-            </do_if>
-            <set_value name="$tpair_removed" exact="$tpair_removed + 1"/>
-          </do_else>
-        </do_all>
-        <do_if value="$tpair_removed gt 0">
-          <set_value name="global.$dn_template_pair_list" exact="$clean_tpairs"/>
-        </do_if>
-
-        <do_if value="$tref_removed gt 0 or $tpair_removed gt 0">
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] Templates aufgeräumt: ' + $tref_removed + ' Ref(s), '
-                            + $tpair_removed + ' Zuweisung(en).'" filter="error"/></do_if>
-          <signal_cue_instantly cue="DN_Save_State"/>
-        </do_if>
-
         <reset_cue cue="DN_Monitor_Loop"/>
       </actions>
     </cue>
@@ -671,7 +611,7 @@
                 wir die MD->Lua-Listen-Bridge komplett.
 
                 Jeder Job hat eine Sequence-ID, damit parallele Force-Calls
-                oder Template-Syncs sich nicht gegenseitig überschreiben.
+                sich nicht gegenseitig überschreiben.
            ─────────────────────────────────────────────────────────────── -->
            <set_value name="player.entity.$dn_prio_min_pct" exact="global.$dn_prio_min_pct"/>
            <set_value name="player.entity.$dn_prio_max_pct" exact="global.$dn_prio_max_pct"/>
@@ -1007,34 +947,6 @@
            </do_all>
            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] DC-Sync: ' + $jobs_sent + ' Einzel-Events gesendet (von ' + $dc_list.count + ' DCs).'" filter="error"/></do_if>
          </do_else>
-
-        <!-- ── TEMPLATE-SYNC ──────────────────────────────────────────────
-             Wie DC-Sync: pro Template-Mitglied ein Lua-Event mit
-             (refDC=Template-Source, tgt=Mitglied).
-        ────────────────────────────────────────────────────────────────── -->
-        <do_if value="global.$dn_template_refs.count gt 0">
-          <do_all exact="global.$dn_template_refs.count" counter="$tsri">
-            <set_value name="$tref" exact="global.$dn_template_refs.{$tsri}"/>
-            <do_if value="not $tref.exists"><continue/></do_if>
-
-            <set_value name="$tjobs_sent" exact="0"/>
-            <do_all exact="global.$dn_template_pair_list.count" counter="$tmi">
-              <set_value name="$tpair2" exact="global.$dn_template_pair_list.{$tmi}"/>
-              <do_if value="$tpair2.$r != $tref or not $tpair2.$m.exists"><continue/></do_if>
-
-              <set_value name="global.$dn_sync_seq" exact="global.$dn_sync_seq + 1"/>
-              <set_value name="$tseq" exact="global.$dn_sync_seq"/>
-              <set_value name="player.entity.$DN_SyncJobs.{$tseq}"
-                         exact="table[$ref=$tref, $tgt=$tpair2.$m, $prio=0]"/>
-              <raise_lua_event name="'DN.Sync'" param="$tseq"/>
-              <set_value name="$tjobs_sent" exact="$tjobs_sent + 1"/>
-            </do_all>
-
-            <do_if value="$tjobs_sent gt 0">
-              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Template-Sync: ' + $tref.name + ' → ' + $tjobs_sent + ' Einzel-Events gesendet.'" filter="error"/></do_if>
-            </do_if>
-          </do_all>
-        </do_if>
 
         <!-- ══════════════════════════════════════════════════════════════
              VERKAUFS-CACHE: pro DC den besten erreichbaren NPC-Kaeufer je
@@ -1791,13 +1703,6 @@
           <do_if value="not $found">
             <append_to_list name="global.$dn_dc_list" exact="$station"/>
           </do_if>
-          <!-- Falls Station vorher in Template-System war: entfernen -->
-          <do_if value="global.$dn_template_refs?">
-            <signal_cue_instantly cue="DN_Unmark_Template_Ref" param="$station"/>
-          </do_if>
-          <do_if value="global.$dn_template_assignments? and global.$dn_template_assignments.{$station}?">
-            <signal_cue_instantly cue="DN_Unassign_From_Template" param="$station"/>
-          </do_if>
           <!-- Stationshandel automatisch auf "Tausch nicht mit anderen" setzen -->
           <set_value name="player.entity.$dn_policy_station" exact="$station"/>
           <raise_lua_event name="'DN.SetTradePolicy'"/>
@@ -2136,144 +2041,6 @@
       </actions>
     </cue>
 
-    <!-- ══════════════════════════════════════════════════════════════
-         TEMPLATE-ACTIONS (Nicht-DC-Stationen)
-         ══════════════════════════════════════════════════════════════
-         Erlaubt das Kopieren von Handelseinstellungen zwischen ähnlichen
-         Nicht-DC-Stationen (z.B. mehreren Mining-Outposts) via Lua-Sync.
-
-         Anders als DCs werden Template-Mitglieder NICHT auf
-         "Tausch nicht mit anderen" gesetzt, sind keinen DC-Loops unterworfen
-         und bekommen keine Schiffsrollen-Logik. Sie sind reine Sync-Empfänger.
-    ══════════════════════════════════════════════════════════════════ -->
-
-    <cue name="DN_Mark_Template_Ref" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <set_value name="$station" exact="event.param"/>
-        <do_if value="$station? and $station.exists and $station.isplayerowned and $station.isclass.station">
-          <!-- Nicht-DC-Stationen können Template-Refs werden -->
-          <set_value name="$is_dc" exact="false"/>
-          <do_all exact="global.$dn_dc_list.count" counter="$tdi">
-            <do_if value="global.$dn_dc_list.{$tdi} == $station">
-              <set_value name="$is_dc" exact="true"/>
-            </do_if>
-          </do_all>
-          <do_if value="$is_dc">
-            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][core] ' + $station.name + ' ist bereits DC, Template-Ref übersprungen.'" filter="error"/></do_if>
-          </do_if>
-          <do_else>
-            <!-- Duplikate vermeiden -->
-            <set_value name="$already" exact="false"/>
-            <do_all exact="global.$dn_template_refs.count" counter="$tai">
-              <do_if value="global.$dn_template_refs.{$tai} == $station">
-                <set_value name="$already" exact="true"/>
-              </do_if>
-            </do_all>
-            <do_if value="not $already">
-              <append_to_list name="global.$dn_template_refs" exact="$station"/>
-              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Ref hinzugefügt: ' + $station.name" filter="error"/></do_if>
-              <signal_cue_instantly cue="DN_Save_State"/>
-            </do_if>
-          </do_else>
-        </do_if>
-      </actions>
-    </cue>
-
-    <cue name="DN_Unmark_Template_Ref" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <set_value name="$station" exact="event.param"/>
-        <!-- Aus Template-Ref-Liste entfernen -->
-        <set_value name="$new_refs" exact="[]"/>
-        <do_all exact="global.$dn_template_refs.count" counter="$uri">
-          <do_if value="global.$dn_template_refs.{$uri} != $station">
-            <append_to_list name="$new_refs" exact="global.$dn_template_refs.{$uri}"/>
-          </do_if>
-        </do_all>
-        <set_value name="global.$dn_template_refs" exact="$new_refs"/>
-
-        <!-- Alle Zuweisungen zu dieser Ref entfernen (sowohl Pair-Liste als auch Tabelle) -->
-        <set_value name="$new_pairs" exact="[]"/>
-        <do_all exact="global.$dn_template_pair_list.count" counter="$upi">
-          <set_value name="$pair" exact="global.$dn_template_pair_list.{$upi}"/>
-          <do_if value="$pair.$r == $station">
-            <do_if value="global.$dn_template_assignments.{$pair.$m}?">
-              <remove_value name="global.$dn_template_assignments.{$pair.$m}"/>
-            </do_if>
-            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core]   Zuweisung entfernt (Ref weg): ' + $pair.$m.name" filter="error"/></do_if>
-          </do_if>
-          <do_else>
-            <append_to_list name="$new_pairs" exact="$pair"/>
-          </do_else>
-        </do_all>
-        <set_value name="global.$dn_template_pair_list" exact="$new_pairs"/>
-
-        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Ref entfernt: ' + $station.name + '  Verbleibend: ' + global.$dn_template_refs.count" filter="error"/></do_if>
-        <signal_cue_instantly cue="DN_Save_State"/>
-      </actions>
-    </cue>
-
-    <cue name="DN_Assign_To_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <!-- event.param = table[$station=<Member>, $ref=<Template-Ref>] -->
-        <set_value name="$member" exact="event.param.$station"/>
-        <set_value name="$ref"    exact="event.param.$ref"/>
-        <do_if value="$member? and $ref? and $member.exists and $ref.exists
-                      and $member != $ref and $member.isplayerowned and $ref.isplayerowned">
-          <!-- Member darf kein DC sein -->
-          <set_value name="$is_dc" exact="false"/>
-          <do_all exact="global.$dn_dc_list.count" counter="$tdci">
-            <do_if value="global.$dn_dc_list.{$tdci} == $member">
-              <set_value name="$is_dc" exact="true"/>
-            </do_if>
-          </do_all>
-          <do_if value="$is_dc">
-            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][core] ' + $member.name + ' ist DC, kann nicht Template-Mitglied werden.'" filter="error"/></do_if>
-          </do_if>
-          <do_else>
-            <!-- Falls Member schon einer anderen Ref zugewiesen ist: alte Pair-Eintragung entfernen -->
-            <set_value name="$cleaned_pairs" exact="[]"/>
-            <do_all exact="global.$dn_template_pair_list.count" counter="$cpi">
-              <do_if value="global.$dn_template_pair_list.{$cpi}.$m != $member">
-                <append_to_list name="$cleaned_pairs" exact="global.$dn_template_pair_list.{$cpi}"/>
-              </do_if>
-            </do_all>
-            <append_to_list name="$cleaned_pairs" exact="table[$m=$member, $r=$ref]"/>
-            <set_value name="global.$dn_template_pair_list" exact="$cleaned_pairs"/>
-            <set_value name="global.$dn_template_assignments.{$member}" exact="$ref"/>
-            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Zuweisung: ' + $member.name + ' → ' + $ref.name" filter="error"/></do_if>
-            <signal_cue_instantly cue="DN_Save_State"/>
-          </do_else>
-        </do_if>
-      </actions>
-    </cue>
-
-    <cue name="DN_Unassign_From_Template" instantiate="true">
-      <conditions><event_cue_signalled/></conditions>
-      <actions>
-        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <set_value name="$member" exact="event.param"/>
-        <do_if value="global.$dn_template_assignments.{$member}?">
-          <remove_value name="global.$dn_template_assignments.{$member}"/>
-          <!-- Auch aus Pair-Liste entfernen -->
-          <set_value name="$ua_pairs" exact="[]"/>
-          <do_all exact="global.$dn_template_pair_list.count" counter="$uai">
-            <do_if value="global.$dn_template_pair_list.{$uai}.$m != $member">
-              <append_to_list name="$ua_pairs" exact="global.$dn_template_pair_list.{$uai}"/>
-            </do_if>
-          </do_all>
-          <set_value name="global.$dn_template_pair_list" exact="$ua_pairs"/>
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Template-Zuweisung entfernt: ' + $member.name" filter="error"/></do_if>
-          <signal_cue_instantly cue="DN_Save_State"/>
-        </do_if>
-      </actions>
-    </cue>
-
     <cue name="DN_Debug_Dump" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
@@ -2296,20 +2063,6 @@
                   + (if $dc == global.$dn_ref_dc then ' [REF]' else '')
                   + '  Manager-Skill: ' + $dmgr + '/15'"
             filter="error"/></do_if>
-        </do_all>
-        <!-- Template-Übersicht -->
-        <do_if value="$dnl ge 1"><debug_text text="'[DN] Template-Refs: ' + global.$dn_template_refs.count
-                          + ', Zuweisungen: ' + global.$dn_template_pair_list.count" filter="error"/></do_if>
-        <do_all exact="global.$dn_template_refs.count" counter="$dtri">
-          <set_value name="$dtref" exact="global.$dn_template_refs.{$dtri}"/>
-          <set_value name="$dmem_count" exact="0"/>
-          <do_all exact="global.$dn_template_pair_list.count" counter="$dtmi">
-            <do_if value="global.$dn_template_pair_list.{$dtmi}.$r == $dtref">
-              <set_value name="$dmem_count" exact="$dmem_count + 1"/>
-            </do_if>
-          </do_all>
-          <do_if value="$dnl ge 1"><debug_text text="'[DN]   Template[' + $dtri + '] ' + $dtref.name
-                            + ' → ' + $dmem_count + ' Mitglied(er)'" filter="error"/></do_if>
         </do_all>
         <do_if value="$dnl ge 1"><debug_text text="'[DN]================='" filter="error"/></do_if>
       </actions>
@@ -2350,7 +2103,6 @@
            suche weitere Waren an der Quellstation die irgendwo benötigt
            werden und nehme diese mit (bis Frachtraum voll).
     ══════════════════════════════════════════════════════════════════ -->
-
 
         <!-- Haupt-Loop -->
     <cue name="DN_Collector_Loop">
@@ -5071,8 +4823,6 @@
       </actions>
     </cue>
 
-
-  
     <!-- ══════════════════════════════════════════════════════════════
          AUTO-CONFIGURE  –  Smart-Defaults für eine (Ref-)DC
          ══════════════════════════════════════════════════════════════
@@ -5242,7 +4992,6 @@
       </actions>
     </cue>
 
-
     <!-- ══════════ PERSISTENZ-HELPER ══════════
          Speichert globale Listen in player.entity
          (player.entity ist im Savegame persistent)
@@ -5297,15 +5046,6 @@
           </do_if>
         </do_all>
 
-        <!-- Template-Refs persistent machen -->
-        <set_value name="player.entity.$dn_saved_template_refs" exact="[]"/>
-        <do_all exact="global.$dn_template_refs.count" counter="$tsi">
-          <set_value name="$trs" exact="global.$dn_template_refs.{$tsi}"/>
-          <do_if value="$trs? and $trs.exists">
-            <append_to_list name="player.entity.$dn_saved_template_refs" exact="$trs"/>
-          </do_if>
-        </do_all>
-
         <!-- Schiffsrollen persistent machen. -->
         <!-- Fuer den UI-Overview-Tab (dn_network_overview_tab.lua), der die -->
         <!-- aggregierte Belegung der Sammler/Verteiler ('transport') und -->
@@ -5344,14 +5084,6 @@
           </do_all>
         </do_if>
 
-        <!-- Template-Zuweisungen persistent machen (Liste von Paaren) -->
-        <set_value name="player.entity.$dn_saved_template_pairs" exact="[]"/>
-        <do_all exact="global.$dn_template_pair_list.count" counter="$tpsi">
-          <set_value name="$tpair" exact="global.$dn_template_pair_list.{$tpsi}"/>
-          <do_if value="$tpair.$m? and $tpair.$r? and $tpair.$m.exists and $tpair.$r.exists">
-            <append_to_list name="player.entity.$dn_saved_template_pairs" exact="$tpair"/>
-          </do_if>
-        </do_all>
       </actions>
     </cue>
 

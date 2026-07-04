@@ -27,9 +27,6 @@
     <t id="104">DN: Disable Priority DC/Wharf</t>
     <t id="105">DN: Run ware sync now</t>
     <t id="106">DN: Auto-Configure</t>
-    <t id="107">DN: Save as template source</t>
-    <t id="108">DN: Remove template source</t>
-    <t id="109">DN: Remove template assignment</t>
 
     <!-- Station Status -->
     <t id="110">[REF-DC]</t>
@@ -38,7 +35,6 @@
     <t id="113">[─]</t>
 
     <!-- Interact Menu – dynamic action text fragments -->
-    <t id="115">DN: Assign template</t>
     <t id="116">DN: Collector/Distributor</t>
     <t id="117">DN: Surplus Trader</t>
     <t id="118">DN: Remove Role</t>

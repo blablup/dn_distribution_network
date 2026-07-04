@@ -10,7 +10,7 @@ All settings are available under *Settings → Extension Options → Distributio
 
 | Setting | Default | Range | Description |
 |---|---|---|---|
-| **Sync interval** | 300 s | 30–3600 s | How often the Ware-Sync loop runs and copies Ref-DC settings to all DCs and templates. |
+| **Sync interval** | 300 s | 30–3600 s | How often the Ware-Sync loop runs and copies Ref-DC settings to all DCs. |
 | **Collector / Sell interval** | 90 s | 10–600 s | How often the Collector loop (internal trade) and Sell loop (NPC trade) run and assign orders to idle ships. Both loops share this interval. |
 | **NetTrade NPC rule loop** | 60 s | 30–600 s | How often the dedicated trade-rule loop runs. It does nothing but flip each Network-Trade ware's per-ware trade rule between *No restrictions* (NPCs may trade) and *Do not trade with others* (own freighters only), per DC, based on current stock vs. the configured threshold. |
 

@@ -115,4 +115,4 @@ are picked up without any manual action.
 
 ---
 
-*Next: [Templates](templates.md) — sync settings to non-DC stations.*
+*Templates for non-DC stations have moved to the standalone `station_templates` mod.*

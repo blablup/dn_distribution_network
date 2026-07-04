@@ -9,7 +9,7 @@ The mod runs four background loops that each serve a distinct purpose.
 | Loop | Default interval | What it does |
 |---|---|---|
 | **Monitor** | 60 s | Removes destroyed or sold DCs from the registry. Keeps the DC list clean without any manual action. |
-| **Ware-Sync** | 300 s | Copies the Reference DC's per-ware settings (buy/sell limits, trade rules) to all other DCs and Template members. Limits are rescaled to each target's storage capacity. |
+| **Ware-Sync** | 300 s | Copies the Reference DC's per-ware settings (buy/sell limits, trade rules) to all other DCs. Limits are rescaled to each target's storage capacity. |
 | **Collector** | 90 s | Assigns internal trade orders (DC ↔ DC, factory, mine, build-storage) to idle Collector/Distributor ships. |
 | **Sell** | 90 s | Assigns NPC trade orders to idle Surplus Trader ships. Shares the same interval slider as the Collector loop. |
 
@@ -51,7 +51,6 @@ On each Ware-Sync cycle the loop:
 4. For each ware on each target DC: calculates the rescaled buy and sell limits
    and writes them via `SetContainerBuyLimitOverride` / `SetContainerSellLimitOverride`.
 5. Copies per-ware trade rules via `SetContainerTradeRule`.
-6. Repeats the same process for all Template source/member pairs.
 
 See [Internals](internals.md) for the full technical architecture.
 

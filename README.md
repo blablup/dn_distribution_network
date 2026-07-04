@@ -14,7 +14,6 @@ from a single reference station, and let assigned freighters handle the rest.
 - **Move goods automatically** between your DCs, factories, mines and build storage using subordinated *Collector / Distributor* ships.
 - **Trade with NPCs** when you have surplus, using *Surplus Trader* ships.
 - **Respect station-manager range** — ships only operate within the Management-skill jump range of their DC.
-- **Templates** for non-DC stations — copy trade settings between similar stations without adding them to the DC network.
 - **Auto-configure** — let the mod analyse your economy and set up your Reference DC automatically.
 
 ---
@@ -51,7 +50,6 @@ See **[Getting Started](docs/getting-started.md)** for a step-by-step setup guid
 | [Ship Roles](docs/ship-roles.md) | Collector/Distributor, Surplus Trader, parking modes, manager range |
 | [Priority System](docs/priority-system.md) | 5-stage priority formula, thresholds, examples |
 | [Auto-Configure](docs/auto-configure.md) | Smart defaults for your Reference DC |
-| [Templates](docs/templates.md) | Sync trade settings to non-DC stations |
 | [Configuration Reference](docs/configuration.md) | Every setting and slider explained |
 | [Loops & Intervals](docs/loops-and-intervals.md) | Background loops, timings, manual triggers |
 | [Internals](docs/internals.md) | Architecture, MD/Lua bridge, persistence keys |

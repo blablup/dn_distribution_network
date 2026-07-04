@@ -79,8 +79,8 @@ save/load cycles.
 | `$dn_saved_dcs` | list | Full DC list |
 | `$dn_saved_ref_dc` | station | Reference DC |
 | `$dn_saved_prio_dcs` | list | Priority DCs |
-| `$dn_saved_template_refs` | list | Template source stations |
-| `$dn_saved_template_assignments` | map | Member station → template source |
+| `$dn_saved_template_refs` | list | *Legacy* — template source stations. No longer written since v127; kept in existing saves for one-time migration by the `station_templates` mod. |
+| `$dn_saved_template_pairs` | list | *Legacy* — member/source pairs. Same migration note as above. |
 | `$dn_saved_sync_interval` | number | Ware-Sync interval override (seconds) |
 | `$dn_saved_collect_interval` | number | Collector / Sell interval override (seconds) |
 | `$dn_saved_prio_min` | number | Min fill threshold override |
