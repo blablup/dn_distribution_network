@@ -612,8 +612,11 @@
                           and $ship.isplayerowned and $ship != $dc">
               <!-- Pilot-Gate wie Vanilla orderAssignCommander: assignedpilot (hat einen
                    Kapitän), NICHT pilot (sitzt gerade im Sitz). Ohne Kapitän kann das
-                   Schiff nicht unterstellt werden → überspringen. -->
-              <do_if value="$ship.assignedpilot?">
+                   Schiff nicht unterstellt werden → überspringen.
+                   .exists, NICHT ? : der ?-Operator prüft nur, ob der Lookup-Pfad gültig
+                   ist, und ist auch bei null-Wert wahr — deshalb übersprang v130 pilotlose
+                   Schiffe nicht. .exists ist das null-sichere Vanilla-Idiom (pilot.exists). -->
+              <do_if value="$ship.assignedpilot.exists">
                 <!-- (1) Zuverlässige Unterstellung (= "Für Kommandanten handeln"). -->
                 <set_object_commander object="$ship" commander="$dc" assignment="assignment.trade"/>
                 <!-- (2) Best-effort: in dedizierte Gruppe schieben. Schlägt dies fehl,

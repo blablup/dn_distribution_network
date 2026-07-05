@@ -2,10 +2,9 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 130  (1.2.10 - Bugfix zur Ein-Klick-Zuweisung: pilotlose Schiffe werden
-                  jetzt korrekt übersprungen (assignedpilot statt pilot); Schiffe
-                  hängen nicht mehr unzugewiesen (zuerst zuverlässige Unterstellung,
-                  dann best-effort Gruppen-Schub). Siehe unten.)
+  Version : 131  (1.2.11 - Nachtrag zu v130: pilotlose Schiffe wurden trotzdem nicht
+                  übersprungen. Ursache war der ?-Operator (auch bei null wahr); jetzt
+                  assignedpilot.exists (null-sicheres Vanilla-Idiom). Siehe unten.)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -102,6 +101,14 @@
       landet (1.2.0-Claim war noch wirkungslos).
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
+
+  Stand 1.2.11 (v131):
+    - Nachtrag zu v130: pilotlose Schiffe (z.B. crewlose Korvette) wurden weiterhin
+      zugewiesen. Ursache: $ship.assignedpilot? nutzt den ?-Operator, der nur prüft ob
+      der Lookup-Pfad gültig ist und auch bei null-Wert wahr ist. Fix:
+      $ship.assignedpilot.exists (null-sicheres Vanilla-Idiom, wie $ship.pilot.exists).
+      Pilotlose Schiffe werden jetzt tatsächlich übersprungen (Log: "übersprungen
+      (kein zugewiesener Pilot)"), kein "Failed to set $dn_role" mehr.
 
   Stand 1.2.10 (v130):
     - Bugfix Ein-Klick-Zuweisung (v129): pilotlose Schiffe wurden fälschlich zugewiesen
@@ -201,7 +208,7 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="130"
+  version="131"
   date="2026-07-05"
   author="Rumo von Zamonien"
   save="false"

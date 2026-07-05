@@ -9,6 +9,17 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.11] — 2026-07-06
+
+### Fixed
+- **Pilotless ships were still assigned** (v130 didn't skip them). `$ship.assignedpilot?`
+  used the `?` existence operator, which only checks the lookup path is valid and returns
+  true even when the value is null. Corrected to `$ship.assignedpilot.exists` — the
+  null-safe vanilla idiom (`$ship.pilot.exists`). Pilotless ships are now genuinely
+  skipped, eliminating the `Failed to set …$dn_role` error for them.
+
+---
+
 ## [1.2.10] — 2026-07-06
 
 ### Fixed
