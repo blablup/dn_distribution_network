@@ -2,8 +2,10 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 129  (1.2.9 - Ein-Klick-Rollenzuweisung an einer DC mit automatischer
-                  Untergruppen-Trennung (Sammler/Verteiler vs. Überschuss). Siehe unten.)
+  Version : 130  (1.2.10 - Bugfix zur Ein-Klick-Zuweisung: pilotlose Schiffe werden
+                  jetzt korrekt übersprungen (assignedpilot statt pilot); Schiffe
+                  hängen nicht mehr unzugewiesen (zuerst zuverlässige Unterstellung,
+                  dann best-effort Gruppen-Schub). Siehe unten.)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -101,6 +103,19 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.10 (v130):
+    - Bugfix Ein-Klick-Zuweisung (v129): pilotlose Schiffe wurden fälschlich zugewiesen
+      und blieben "hängen". Pilot-Gate nutzt jetzt assignedpilot (hat einen Kapitän)
+      statt pilot (sitzt gerade im Sitz) — exakt wie Vanilla orderAssignCommander.
+    - Bugfix Hänger: Schiffe (v.a. der erste Überschuss-Händler) wurden gar nicht
+      unterstellt und landeten in der allgemeinen Schiffsliste. Ursache: das Zuweisen
+      per subordinategroupid als EINZIGER Unterstellungs-Aufruf ist unzuverlässig
+      (kein Vanilla-MD-Vorbild). Fix: zuerst zuverlässig unterstellen (= "Für
+      Kommandanten handeln", assignment=trade), DANN best-effort in die dedizierte
+      Gruppe schieben; schlägt der Gruppen-Schub fehl, bleibt das Schiff korrekt in
+      der Handelsgruppe statt zu hängen. Fragiler set_subordinate_group_assignment-
+      Relabel-Schritt entfernt.
+
   Stand 1.2.9 (v129):
     - Ein-Klick-Rollenzuweisung: Frachter selektieren, Rechtsklick auf eine DC,
       "Distribution Network -> DN: Als Sammler/Verteiler zuweisen" bzw.
@@ -186,7 +201,7 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="129"
+  version="130"
   date="2026-07-05"
   author="Rumo von Zamonien"
   save="false"

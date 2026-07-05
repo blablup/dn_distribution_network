@@ -9,6 +9,22 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.10] — 2026-07-06
+
+### Fixed
+- **Pilotless ships were assigned instead of skipped** (v129 one-click assign). The pilot
+  guard used `pilot` (currently in the seat); it now uses `assignedpilot` (has a captain),
+  matching vanilla's own `orderAssignCommander` gate. Ships without a captain are skipped.
+- **Ships hung unassigned** — the first surplus trader (and others) ended up in the general
+  ship list with no commander and no group. Root cause: assigning via `subordinategroupid`
+  as the *only* subordination call is unreliable (no vanilla MD precedent). Ships are now
+  subordinated reliably first (`assignment=trade`, the "Trade for Commander" equivalent),
+  then best-effort moved into the dedicated group. If the group move fails, the ship stays
+  correctly in the trade group instead of hanging. Removed the fragile
+  `set_subordinate_group_assignment` relabel step.
+
+---
+
 ## [1.2.9] — 2026-07-05
 
 ### Added
