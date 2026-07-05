@@ -127,6 +127,30 @@
 
           </do_if>
 
+          <!-- ══ DC + selektierte Schiffe → Ein-Klick-Rollenzuweisung (v129) ══
+               Nur sichtbar wenn das rechtsgeklickte Ziel eine DC ist UND Schiffe
+               selektiert sind. Setzt Commander+Gruppe+DN-Rolle in einem Klick. -->
+          <do_if value="$obj.isclass.station and $obj.isplayerowned and $sel_count gt 0">
+            <set_value name="$is_dc_a" exact="false"/>
+            <do_if value="global.$dn_dc_list?">
+              <do_all exact="global.$dn_dc_list.count" counter="$da">
+                <do_if value="global.$dn_dc_list.{$da}.exists and global.$dn_dc_list.{$da} == $obj">
+                  <set_value name="$is_dc_a" exact="true"/>
+                </do_if>
+              </do_all>
+            </do_if>
+            <do_if value="$is_dc_a">
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_assign_collect', $text={55701, 132},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Assign_To_DC, $echo='transport']"/>
+              <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action"
+                param="table[$id='dn_assign_sell', $text={55701, 133},
+                             $section='dn_actions', $active=true,
+                             $callback=DN_CB_Assign_To_DC, $echo='sell']"/>
+            </do_if>
+          </do_if>
+
           <!-- ══ TEMPORÄRER PRIO-BOOST (Baulager + Nicht-DC-Fabriken) ══
                Hebt die Ziel-Priorität einer Verbraucher-Station für eine begrenzte
                Zeit an, damit das DC-Netz dorthin mehr Waren liefert.
@@ -520,6 +544,101 @@
         </do_all>
 
         <debug_text text="'[DN][INF][interact] Rolle entfernt von ' + $applied + ' Schiff(e).'" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- ══ EIN-KLICK-ZUWEISUNG AN DC (v129) ══
+         Rechtsklick auf DC + selektierte Schiffe → Commander+Gruppe+DN-Rolle in einem.
+         $echo trägt die Rolle ('transport' | 'sell'). Gruppenwahl:
+         1) bestehende Gruppe mit gleicher Rolle (g=5→1), 2) höchste freie Gruppe (g=5→1),
+         3) Fallback ohne Gruppe (assignment=trade, Engine gruppiert = "wie bisher").
+         set_object_commander (synchron) statt AssignCommander-Auftrag: kein Order-Queue-
+         Race mit cancel_all_orders in DN_Set_Ship_Role und kein getnewdefaultorder, das
+         dn_collect überschreiben würde. assignment/subordinategroupid sind gegenseitig
+         ausschließend → Gruppe per Id, Label danach per set_subordinate_group_assignment. -->
+    <cue name="DN_CB_Assign_To_DC" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dc"      exact="event.param.$object"/>
+        <set_value name="$role"    exact="event.param.$echo"/>
+        <set_value name="$applied" exact="0"/>
+
+        <!-- DC absichern -->
+        <set_value name="$is_dc" exact="false"/>
+        <do_if value="global.$dn_dc_list? and $dc? and $dc.exists">
+          <do_all exact="global.$dn_dc_list.count" counter="$d">
+            <do_if value="global.$dn_dc_list.{$d}.exists and global.$dn_dc_list.{$d} == $dc">
+              <set_value name="$is_dc" exact="true"/>
+            </do_if>
+          </do_all>
+        </do_if>
+
+        <do_if value="$is_dc and ($role == 'transport' or $role == 'sell')
+                      and @event.param.$selectedplayerships.count">
+
+          <!-- ── Gruppenwahl (einmal pro Callback) ── -->
+          <set_value name="$g" exact="0"/>
+          <!-- Regel 1: bestehende Gruppe mit gleicher Rolle, g=5→1 -->
+          <do_all exact="5" counter="$gi">
+            <set_value name="$grp" exact="6 - $gi"/>
+            <do_if value="$g == 0 and $dc.subordinatesingroup.{$grp}?">
+              <do_all exact="$dc.subordinatesingroup.{$grp}.count" counter="$mi">
+                <set_value name="$m" exact="$dc.subordinatesingroup.{$grp}.{$mi}"/>
+                <do_if value="$g == 0 and $m.exists and $m.$dn_role? and $m.$dn_role == $role">
+                  <set_value name="$g" exact="$grp"/>
+                </do_if>
+              </do_all>
+            </do_if>
+          </do_all>
+          <!-- Regel 2: höchste freie (leere) Gruppe, g=5→1 -->
+          <do_if value="$g == 0">
+            <do_all exact="5" counter="$gj">
+              <set_value name="$grp2" exact="6 - $gj"/>
+              <do_if value="$g == 0 and (not $dc.subordinatesingroup.{$grp2}?
+                            or $dc.subordinatesingroup.{$grp2}.count == 0)">
+                <set_value name="$g" exact="$grp2"/>
+              </do_if>
+            </do_all>
+          </do_if>
+
+          <!-- ── Schiffe zuweisen ── -->
+          <set_value name="$anchor" exact="null"/>
+          <do_all exact="event.param.$selectedplayerships.count" counter="$s">
+            <set_value name="$ship" exact="event.param.$selectedplayerships.{$s}"/>
+            <do_if value="$ship? and $ship.exists and $ship.isclass.ship
+                          and $ship.isplayerowned and $ship != $dc">
+              <do_if value="$ship.pilot?">
+                <!-- (1) Subordination + Gruppe (synchron, kein Order-Queue-Race) -->
+                <do_if value="$g gt 0">
+                  <set_object_commander object="$ship" commander="$dc" subordinategroupid="$g"/>
+                </do_if>
+                <do_else>
+                  <set_object_commander object="$ship" commander="$dc" assignment="assignment.trade"/>
+                </do_else>
+                <!-- (2) DN-Rolle + dn_collect Default-Order -->
+                <signal_cue_instantly cue="md.dn_core.DN_Set_Ship_Role"
+                  param="table[$ship=$ship, $role=$role]"/>
+                <set_value name="$anchor" exact="$ship"/>
+                <set_value name="$applied" exact="$applied + 1"/>
+              </do_if>
+              <do_else>
+                <debug_text text="'[DN][INF][interact] übersprungen (kein Pilot): ' + $ship.idcode"
+                  filter="error"/>
+              </do_else>
+            </do_if>
+          </do_all>
+
+          <!-- Gruppen-Label = trade (repliziert den bekannt-guten Laufzeitzustand:
+               Untergebener + trade + dn_collect). Nur wenn eine Gruppe gewählt wurde
+               und mindestens ein Schiff darin gelandet ist. -->
+          <do_if value="$g gt 0 and $anchor? and $anchor.exists">
+            <set_subordinate_group_assignment object="$anchor" commander="$dc"
+              subordinategroupid="$g" assignment="assignment.trade"/>
+          </do_if>
+
+          <debug_text text="'[DN][INF][interact] DC-Zuweisung: ' + $applied + ' Schiff(e) als '
+            + $role + ' in Gruppe ' + $g + ' (0=Fallback) auf ' + $dc.idcode" filter="error"/>
+        </do_if>
       </actions>
     </cue>
 

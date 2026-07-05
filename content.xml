@@ -2,8 +2,8 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 128  (1.2.8 - Zwei Bugfixes: verwaiste DN-Rolle nach Vanilla-Unassign,
-                  stale offene Sell-Regel nicht-verwalteter Waren. Siehe unten.)
+  Version : 129  (1.2.9 - Ein-Klick-Rollenzuweisung an einer DC mit automatischer
+                  Untergruppen-Trennung (Sammler/Verteiler vs. Überschuss). Siehe unten.)
   X4      : 9.x Beta
 
   Stand 1.0 (v100):
@@ -101,6 +101,21 @@
     - Rollen-Gesamtzahl nutzt keys.count statt keys.list.count.
     - Temporäre Delta-Spalten-Diagnose (UI-Log-Spam) entfernt.
 
+  Stand 1.2.9 (v129):
+    - Ein-Klick-Rollenzuweisung: Frachter selektieren, Rechtsklick auf eine DC,
+      "Distribution Network -> DN: Als Sammler/Verteiler zuweisen" bzw.
+      "... Als Überschuss-Händler zuweisen" setzt Kommandant + Untergruppe + DN-Rolle
+      in einem Schritt (ersetzt die bisherige 4-Schritt-Prozedur: "Für Kommandanten
+      handeln" + separater DN-Rollen-Rechtsklick auf das Schiff). Nur bei DCs sichtbar.
+    - Automatische Untergruppen-Trennung (Alpha…Epsilon): Sammler/Verteiler und
+      Überschuss-Händler kommen in getrennte Untergruppen der Station. Regel:
+      (1) bestehende Gruppe mit gleicher Rolle wiederverwenden, (2) sonst höchste
+      freie Gruppe belegen (Epsilon zuerst), (3) sind alle 5 Gruppen belegt →
+      Fallback in die Handelsgruppe wie bisher. Bestehende Schiffe werden nicht
+      umsortiert (gilt nur für neu zugewiesene). Technisch nativ via
+      set_object_commander (Beziehung, kein Auftrag) → kein Order-Race, dn_collect
+      bleibt aktive Default-Order.
+
   Stand 1.2.8 (v128):
     - Bugfix Schiffsrolle: Ein per VANILLA "Zuweisung aufheben" von seiner DC
       entferntes Schiff behielt seine DN-Rolle (Sammler/Verteiler) samt
@@ -171,7 +186,7 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="128"
+  version="129"
   date="2026-07-05"
   author="Rumo von Zamonien"
   save="false"

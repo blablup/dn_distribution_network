@@ -44,6 +44,8 @@
     <t id="123">DN: Local prices OFF (use network price)</t>
     <t id="130">DN: Boost priority temporarily</t>
     <t id="131">DN: Clear priority boost</t>
+    <t id="132">DN: Assign as Collector/Distributor</t>
+    <t id="133">DN: Assign as Surplus Trader</t>
 
     <!-- Ship Roles -->
     <t id="200">Role → Collector / Distributor</t>

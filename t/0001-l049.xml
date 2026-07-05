@@ -44,6 +44,8 @@
     <t id="123">DN: Lokale Preise AUS (Netzwerk-Preis nutzen)</t>
     <t id="130">DN: Priorität temporär erhöhen</t>
     <t id="131">DN: Prioritäts-Boost aufheben</t>
+    <t id="132">DN: Als Sammler/Verteiler zuweisen</t>
+    <t id="133">DN: Als Überschuss-Händler zuweisen</t>
 
     <!-- Schiffsrollen -->
     <t id="200">Rolle → Sammler / Verteiler</t>

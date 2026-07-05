@@ -9,6 +9,26 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.9] — 2026-07-05
+
+### Added
+- **One-click role assignment on a DC.** Select freighters, right-click a distribution
+  center, and use *Distribution Network → DN: Assign as Collector/Distributor* (or
+  *DN: Assign as Surplus Trader*) to set the commander, the subordinate group and the
+  DN role in a single step — replacing the previous four-step workflow (native "Trade
+  for Commander" followed by a separate DN-role right-click on the ship). The entries
+  only appear when the right-clicked target is a DC and ships are selected.
+- **Automatic subordinate-group separation (Alpha…Epsilon).** Collectors/distributors
+  and surplus traders are sorted into separate station subordinate groups for clarity.
+  Group selection: (1) reuse an existing group that already holds ships of the same
+  role, (2) otherwise take the highest free group (Epsilon first), (3) if all five
+  groups are occupied, fall back to the trade group as before. Existing ships are not
+  re-sorted (applies to newly assigned ships only). Implemented natively via
+  `set_object_commander` (a relationship, not a queued order), so there is no order
+  race and `dn_collect` stays the active default order.
+
+---
+
 ## [1.2.8] — 2026-07-05
 
 ### Fixed
