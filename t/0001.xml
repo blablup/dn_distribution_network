@@ -46,6 +46,8 @@
     <t id="131">DN: Clear priority boost</t>
     <t id="132">DN: Assign as Collector/Distributor</t>
     <t id="133">DN: Assign as Surplus Trader</t>
+    <t id="134">DN: Respect sector ware bans</t>
+    <t id="135">When enabled, distribution centers ignore wares that are illegal in their sector: no buy offer, no reserved storage (existing stock is kept), and their own collectors/surplus-traders won't handle them. Other centers may still drain existing stock to where the ware is legal. Off by default.</t>
 
     <!-- Ship Roles -->
     <t id="200">Role → Collector / Distributor</t>

@@ -111,6 +111,10 @@
              'DN-C - ' (blau) für Collector/Distributor (transport),
              'DN-T - ' (gold) für Surplus-Trader (sell). -->
         <set_value name="global.$dn_tag_ships"             exact="1"/>
+        <!-- Sektor-Warenverbote respektieren (0 = aus, 1 = an): DCs ignorieren
+             Waren, die in ihrem Sektor illegal sind (kein Kaufangebot, kein
+             reservierter Lagerplatz). Default aus. -->
+        <set_value name="global.$dn_respect_sector_bans"   exact="0"/>
         <!-- Mod-verwaltete Festpreise auf DCs (0 = aus, 1 = an): scannt im Sync-Loop
              die erreichbaren NPC-Stationen und setzt pro NetTrade-Ware den DC-Kauf-/
              Verkaufspreis auf billigster-Verkaeufer/teuerster-Kaeufer ± Marge, sodass
@@ -207,6 +211,9 @@
         </do_if>
         <do_if value="player.entity.$dn_saved_tag_ships?">
           <set_value name="global.$dn_tag_ships" exact="player.entity.$dn_saved_tag_ships"/>
+        </do_if>
+        <do_if value="player.entity.$dn_saved_respect_sector_bans?">
+          <set_value name="global.$dn_respect_sector_bans" exact="player.entity.$dn_saved_respect_sector_bans"/>
         </do_if>
         <do_if value="player.entity.$dn_saved_manage_prices?">
           <set_value name="global.$dn_manage_prices" exact="player.entity.$dn_saved_manage_prices"/>
@@ -1930,6 +1937,25 @@
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Lokale Festpreise ON: ' + $station.name" filter="error"/></do_if>
         </do_else>
         <signal_cue_instantly cue="DN_Save_State"/>
+      </actions>
+    </cue>
+
+    <!-- ── Sektor-Warenverbote respektieren umschalten (Optionen-Menue) ──
+         Globaler Schalter (0/1): flipt global.$dn_respect_sector_bans, persistiert
+         die Kopie in player.entity und stoesst einen sofortigen Sync an, damit
+         DCs die Ware-Sperren im Sektor sofort neu bewerten. Kein Param, analog
+         zu DN_Toggle_AutoConfig (reuse DN_Do_Sync als Force-Resync). -->
+    <cue name="DN_Toggle_Sector_Bans" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <set_value name="global.$dn_respect_sector_bans"
+                   exact="if global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1 then 0 else 1"/>
+        <set_value name="player.entity.$dn_saved_respect_sector_bans" exact="global.$dn_respect_sector_bans"/>
+        <do_if value="$dnl ge 1"><debug_text
+          text="'[DN][INF][ban] Sektor-Warenverbote: ' + (if global.$dn_respect_sector_bans == 1 then 'AN' else 'AUS')"
+          filter="error"/></do_if>
+        <signal_cue_instantly cue="DN_Do_Sync"/>
       </actions>
     </cue>
 
@@ -5060,6 +5086,11 @@
     <cue name="DN_Save_State" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <!-- Sektor-Warenverbote-Schalter erneut sichern (idempotent; der
+             eigentliche Schreibpunkt ist DN_Toggle_Sector_Bans). -->
+        <set_value name="player.entity.$dn_saved_respect_sector_bans"
+                   exact="if global.$dn_respect_sector_bans? then global.$dn_respect_sector_bans else 0"/>
+
         <!-- DC-Liste persistent machen -->
         <set_value name="player.entity.$dn_saved_dcs" exact="[]"/>
         <do_all exact="global.$dn_dc_list.count" counter="$si">

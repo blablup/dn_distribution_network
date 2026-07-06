@@ -549,6 +549,20 @@
                        $step=1, $suffix='%', $echo='slider_dc_delta',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
+        <!-- Sektor-Warenverbote respektieren: Checkbox-Zeile. Text links (col 1),
+             Checkbox rechts (col 3). Der Klick delegiert an
+             md.dn_core.DN_Toggle_Sector_Bans (globaler Schalter, Persistenz +
+             Force-Resync passieren dort). -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='sector_bans']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=2, $halign='left', $text={55701, 134},
+                       $mouseOverText={55701, 135}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_CheckBox"
+          param="table[$col=3, $colSpan=1, $halign='right', $echo='sector_bans', $onClick=DN_Sector_Bans_Set,
+                       $checked=(global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1),
+                       $width='Helper.standardButtonHeight', $height='Helper.standardButtonHeight']"/>
+
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
@@ -1566,6 +1580,19 @@
         <set_value name="global.$dn_manage_prices"             exact="$new_val"/>
         <set_value name="player.entity.$dn_saved_manage_prices" exact="$new_val"/>
         <debug_text text="'[DN][INF][menu] Festpreise: ' + $new_val" filter="error"/>
+      </actions>
+    </cue>
+
+    <!-- Checkbox-Klick "Sektor-Warenverbote respektieren": delegiert an den
+         globalen Schalter in dn_core.xml (Persistenz + Resync passieren dort)
+         und stoesst einen Menue-Refresh an, damit die Checkbox den neuen
+         Zustand zeigt. -->
+    <cue name="DN_Sector_Bans_Set" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.dn_core.DN_Toggle_Sector_Bans"/>
+        <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
       </actions>
     </cue>
 
