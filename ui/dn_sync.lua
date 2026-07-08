@@ -265,7 +265,7 @@ local function isWareLocked(lockedWares, ware)
 end
 
 -- Sync eine Ziel-Station
-local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares, closedSellId)
+local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares, closedSellId, respectBans)
     mgSell = mgSell or {}
     mgBuy  = mgBuy  or {}
     local capPct = isPrioDC and prioMaxPct or prioMinPct
@@ -275,6 +275,25 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
     if not tgtData then
         log("  Ziel nicht lesbar")
         return { added = 0, buy = 0, sell = 0, rules = 0 }
+    end
+
+    -- Sektor-Warenverbote: Polizei-Fraktion der Ziel-DC ueber ihre Zone ermitteln
+    -- (native Vanilla-Kette: station.zoneid -> zone.policefaction). Danach pro Ware
+    -- IsWareIllegalTo(ware,"player",pf) (lizenz-bewusst, exakt wie das Karten-Menue).
+    -- Alles defensiv: fehlt ein Feld/die Funktion, bleibt banPoliceFaction nil und
+    -- das Feature degradiert still zu "nichts verboten".
+    local banPoliceFaction
+    if respectBans then
+        if type(IsWareIllegalTo) ~= "function" then
+            log("WARN: IsWareIllegalTo nicht verfuegbar -> Sektor-Warenverbote inaktiv")
+        else
+            local ok, zoneid = pcall(GetComponentData, ConvertStringToLuaID(tostring(tgtID64)), "zoneid")
+            if ok and zoneid then
+                local ok2, pf = pcall(GetComponentData, zoneid, "policefaction")
+                if ok2 and pf and pf ~= "" then banPoliceFaction = pf end
+            end
+            log("  Sektor-Warenverbote aktiv, Polizei-Fraktion=" .. tostring(banPoliceFaction))
+        end
     end
 
     local nAdded, nBuy, nSell, nRule, nOvr = 0, 0, 0, 0, 0
@@ -292,6 +311,11 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
             if tgt then
                 local tgtCap = tgtData.caps[src.transport] or 0
 
+                -- Ist diese Ware in der Jurisdiktion dieser DC illegal? (nur wenn
+                -- Feature an UND Polizei-Fraktion ermittelbar). banPoliceFaction ist
+                -- sonst nil -> banned=false -> unveraendertes Verhalten.
+                local banned = banPoliceFaction and IsWareIllegalTo(ware, "player", banPoliceFaction)
+
                 -- ── Frachtraumzuweisung prozentual von der Ref-DC kopieren ──
                 -- Der zugewiesene Lager-Anteil (StockLimitOverride) soll auf ALLEN
                 -- DCs prozentual gleich sein. Ref-Anteil = refLimit_m³ / refCap_m³,
@@ -306,6 +330,19 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                 local locked = isWareLocked(lockedWares, ware)
                 if locked then
                     log("  Frachtraum lokal gesperrt -> nicht synchronisiert: " .. tostring(ware))
+                elseif banned then
+                    -- Verbotene Ware: KEINEN neuen Lagerplatz reservieren. Bereits
+                    -- vorhandenen Bestand halten (minimaler Floor +2%, damit andere
+                    -- DCs ihn noch ueber das Sell-Angebot abziehen koennen); bei
+                    -- Bestand 0 gar kein Override -> die DC baut keinen Vorrat auf.
+                    local keep = math.ceil((tgt.stock or 0) * 1.02)
+                    if keep >= 1 then
+                        if setStockOverride(tgtID64, ware, keep) then nOvr = nOvr + 1 end
+                        tgt.storageLimit = keep
+                    else
+                        tgt.storageLimit = 0
+                    end
+                    log("  verbotene Ware -> kein Lagerplatz reserviert: " .. tostring(ware))
                 else
                     local vol      = (src.volume and src.volume > 0) and src.volume or 1
                     local srcCapM3 = srcData.caps[src.transport] or 0
@@ -336,7 +373,15 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                 -- ──────────────────────────────────────────────────────
 
                 -- ─ Kauf ─
-                if mgBuy[ware] then
+                if banned then
+                    -- Verbotene Ware: kein Kaufangebot -> die DC fragt sie nicht an.
+                    -- Kauf-Limit-Override entfernen. Das Sell-Angebot bleibt unten
+                    -- UNANGETASTET, damit andere (legale) DCs vorhandenen Bestand
+                    -- noch abziehen koennen (gewollte Drainage).
+                    C.SetContainerWareIsBuyable(tgtID64, ware, false)
+                    C.ClearContainerBuyLimitOverride(tgtID64, ware)
+                    log("  verbotene Ware -> nicht kaufbar (kein Kaufangebot): " .. tostring(ware))
+                elseif mgBuy[ware] then
                     -- ── NetTrade-verwaltete Buy-Ware ──
                     -- Wie bei mgSell: die NetTrade-Config (buy_pct) ist die Quelle der
                     -- Wahrheit. Die Ware MUSS kaufbar sein, damit ein Kaufangebot
@@ -841,6 +886,11 @@ local function onSyncRequest(_, seq)
     if type(pmin) == "number" then prioMinPct = pmin end
     if type(pmax) == "number" then prioMaxPct = pmax end
 
+    -- Sektor-Warenverbote (global umschaltbar): MD spiegelt das Flag ins
+    -- Blackboard. syncDC ermittelt daraus pro DC die Polizei-Fraktion und
+    -- unterdrueckt Kauf/Lager fuer dort illegale Waren.
+    local respectBans = (tonumber(GetNPCBlackboard(pid, "$dn_respect_sector_bans")) == 1)
+
     local srcData = getSourceData(refID64)
     if not srcData then
         log("Job #" .. tostring(seq) .. ": Ref-DC " .. tostring(refID64) .. " nicht lesbar")
@@ -875,7 +925,7 @@ local function onSyncRequest(_, seq)
         tostring(seq), tostring(refID64), tostring(tgtID64),
         isPrioDC and " [PRIO]" or "", #srcData.wares))
 
-    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, tgtLocks, closedSellId)
+    local r = syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, tgtLocks, closedSellId, respectBans)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 

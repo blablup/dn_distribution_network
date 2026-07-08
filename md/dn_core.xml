@@ -683,6 +683,10 @@
            ─────────────────────────────────────────────────────────────── -->
            <set_value name="player.entity.$dn_prio_min_pct" exact="global.$dn_prio_min_pct"/>
            <set_value name="player.entity.$dn_prio_max_pct" exact="global.$dn_prio_max_pct"/>
+           <!-- Sektor-Warenverbote: Feature-Flag ins Blackboard spiegeln, damit
+                dn_sync.lua es pro Sync liest (Lua ermittelt Polizei-Fraktion +
+                Illegalitaet selbst nativ). Vgl. prio-Spiegelung oben. -->
+           <set_value name="player.entity.$dn_respect_sector_bans" exact="if global.$dn_respect_sector_bans? then global.$dn_respect_sector_bans else 0"/>
 
            <!-- ══════════════════════════════════════════════════════════════
                 FESTPREISE (Mod-managed buy/sell prices)
