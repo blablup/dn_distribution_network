@@ -2889,6 +2889,16 @@
                 <do_all exact="$dc.tradewares.list.count" counter="$sdwi">
                   <set_value name="$sware" exact="$dc.tradewares.list.{$sdwi}"/>
 
+                  <!-- Sektor-Warenverbote: die EIGENEN Überschusshändler dieser DC
+                       verkaufen keine Ware, die in der Jurisdiktion der DC illegal
+                       ist. Vorhandenen Bestand ziehen NUR Sammler anderer, legaler
+                       DCs ab (Drainage) — nicht die eigenen Händler. -->
+                  <do_if value="global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1
+                                and @$sware.illegalto.{$dc.zone.policefaction}.{faction.player}">
+                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sell]   SKIP ' + $sware.id + ': im Sektor verboten (' + $dc.name + ')'" filter="error"/></do_if>
+                    <continue/>
+                  </do_if>
+
                   <!-- Netzwerk-Handel: Ware bereits einem anderen DC zugewiesen → überspringen -->
                   <do_if value="$nt_claimed? and $nt_claimed.{$sware}?
                                 and $nt_claimed.{$sware} != $dc">
@@ -4060,6 +4070,16 @@
                 <set_value name="$src_cur" exact="$src.cargo.{$w}.count"/>
                 <do_if value="$src_cur le 0"><continue/></do_if>
 
+                <!-- Sektor-Warenverbote (Guard A – Heimat-DC): die Sammler DIESER DC
+                     transportieren keine Ware, die in der Jurisdiktion ihrer Heimat-DC
+                     illegal ist. So fassen die eigenen Sammler die Ware gar nicht an;
+                     die Drainage vorhandenen Bestands übernehmen Sammler anderer,
+                     legaler DCs (deren Heimat die Ware erlaubt) via Guard B unten. -->
+                <do_if value="global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1
+                              and @$w.illegalto.{$dc.zone.policefaction}.{faction.player}">
+                  <continue/>
+                </do_if>
+
                 <!-- Quelle hat aktiven Bauauftrag und Ware ist Bauressource:
                      NICHT wegtransportieren - die Quelle braucht das selbst zum Bauen -->
                 <do_if value="@$src.buildtasks.count and $src.buildtasks.count gt 0
@@ -4077,6 +4097,15 @@
                 <do_all exact="$all_pl_st.count" counter="$dst_i">
                   <set_value name="$dst" exact="$all_pl_st.{$dst_i}"/>
                   <do_if value="$dst == $src or not $dst.exists"><continue/></do_if>
+
+                  <!-- Sektor-Warenverbote (Guard B – Ziel-DC): diese Ware NICHT in ein
+                       Ziel liefern, in dessen Jurisdiktion sie illegal ist. Ein Ziel in
+                       legalem Sektor darf sie weiter aufnehmen und zieht damit Bestand
+                       aus einem Verbots-Quell-DC ab (gewollte Drainage). -->
+                  <do_if value="global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1
+                                and @$w.illegalto.{$dst.zone.policefaction}.{faction.player}">
+                    <continue/>
+                  </do_if>
 
                   <!-- Reichweiten-Check: Ziel muss in Reichweite des DC-Managers sein
                        (Distanz aus dem Per-Frame-Cache statt erneutem gatedistance). -->
