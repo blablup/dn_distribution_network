@@ -13,3 +13,6 @@ desktop.ini
 
 # Release-Build-Artefakte (per Skript reproduzierbar)
 /dist/
+
+# SDD-Prozess-Ledger (durable scratch, kein Mod-Inhalt)
+/.superpowers/
