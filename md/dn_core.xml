@@ -653,6 +653,49 @@
         <set_value name="$ref_dc"  exact="global.$dn_ref_dc"/>
         <set_value name="$dc_list" exact="global.$dn_dc_list"/>
 
+        <!-- ═══ (A) EIN Galaxy-Scan pro Sync ══════════════════════════════
+             Ersetzt die bisher 4 getrennten find_station-Scans (Festpreise,
+             lokale Festpreise PRO DC, Sellcache, Demand). NPC- und Spieler-
+             Stationen werden einmal getrennt eingesammelt; die Erreichbar-
+             keits-Listen (Manager-Skill-Reichweite) einmal pro DC berechnet
+             und von allen Phasen wiederverwendet. ═══ -->
+        <set_value name="$sync_npc_st"    exact="[]"/>
+        <set_value name="$sync_player_st" exact="[]"/>
+        <set_value name="$reach_by_dc"    exact="table[]"/>
+        <set_value name="$maxjumps_by_dc" exact="table[]"/>
+        <do_if value="global.$dn_dc_list? and global.$dn_dc_list.count gt 0">
+          <find_station name="$sync_all_st" space="player.galaxy" multiple="true"/>
+          <do_all exact="$sync_all_st.count" counter="$sasi">
+            <set_value name="$sast" exact="$sync_all_st.{$sasi}"/>
+            <do_if value="not $sast.exists"><continue/></do_if>
+            <do_if value="$sast.isplayerowned">
+              <append_to_list name="$sync_player_st" exact="$sast"/>
+            </do_if>
+            <do_else>
+              <append_to_list name="$sync_npc_st" exact="$sast"/>
+            </do_else>
+          </do_all>
+          <!-- Manager-Max-Jumps + erreichbare NPC-Stationen EINMAL pro DC -->
+          <do_all exact="$dc_list.count" counter="$rbi">
+            <set_value name="$rbdc" exact="$dc_list.{$rbi}"/>
+            <do_if value="not $rbdc.exists"><continue/></do_if>
+            <set_value name="$rbmgr" exact="0"/>
+            <do_if value="@$rbdc.tradenpc.skill.management">
+              <set_value name="$rbmgr" exact="$rbdc.tradenpc.skill.management"/>
+            </do_if>
+            <set_value name="$rbmax" exact="[1, $rbmgr / 3].max"/>
+            <set_value name="$maxjumps_by_dc.{$rbdc}" exact="$rbmax"/>
+            <set_value name="$rblist" exact="[]"/>
+            <do_all exact="$sync_npc_st.count" counter="$rbsi">
+              <set_value name="$rbst" exact="$sync_npc_st.{$rbsi}"/>
+              <set_value name="$rbd" exact="@$rbdc.sector.gatedistance.{$rbst.sector}"/>
+              <do_if value="not $rbd?"><set_value name="$rbd" exact="0"/></do_if>
+              <do_if value="$rbd le $rbmax"><append_to_list name="$rblist" exact="$rbst"/></do_if>
+            </do_all>
+            <set_value name="$reach_by_dc.{$rbdc}" exact="$rblist"/>
+          </do_all>
+        </do_if>
+
         <do_if value="not $ref_dc?">
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/></do_if>
         </do_if>
@@ -710,29 +753,22 @@
              <set_value name="$pr_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
              <set_value name="$pr_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
 
-             <!-- Erreichbare NPC-Stationen (Vereinigung ueber alle DCs) sammeln -->
-             <find_station name="$pr_all_st" space="player.galaxy" multiple="true"/>
-             <set_value name="$pr_npc" exact="[]"/>
-             <do_all exact="$pr_all_st.count" counter="$pr_ai">
-               <set_value name="$pr_st" exact="$pr_all_st.{$pr_ai}"/>
-               <do_if value="not $pr_st.exists or $pr_st.isplayerowned"><continue/></do_if>
-               <set_value name="$pr_reach" exact="false"/>
-               <do_all exact="$dc_list.count" counter="$pr_di">
-                 <set_value name="$pr_dc" exact="$dc_list.{$pr_di}"/>
-                 <do_if value="not $pr_dc.exists"><continue/></do_if>
-                 <set_value name="$pr_mgr" exact="0"/>
-                 <do_if value="@$pr_dc.tradenpc.skill.management">
-                   <set_value name="$pr_mgr" exact="$pr_dc.tradenpc.skill.management"/>
-                 </do_if>
-                 <set_value name="$pr_max" exact="[1, $pr_mgr / 3].max"/>
-                 <set_value name="$pr_d" exact="@$pr_dc.sector.gatedistance.{$pr_st.sector}"/>
-                 <do_if value="not $pr_d?"><set_value name="$pr_d" exact="0"/></do_if>
-                 <do_if value="$pr_d le $pr_max">
-                   <set_value name="$pr_reach" exact="true"/>
-                   <break/>
-                 </do_if>
+             <!-- Erreichbare NPC-Stationen: Vereinigung der per-DC Reach-Listen
+                  (Set-Dedupe ueber Stations-Ref-Keys). Identisches Praedikat wie
+                  vorher: Station zaehlt, wenn IRGENDEINE DC sie in ihrer
+                  Manager-Reichweite hat. -->
+             <set_value name="$pr_npc"  exact="[]"/>
+             <set_value name="$pr_seen" exact="table[]"/>
+             <do_all exact="$dc_list.count" counter="$pr_di">
+               <set_value name="$pr_dc" exact="$dc_list.{$pr_di}"/>
+               <do_if value="not $pr_dc.exists or not $reach_by_dc.{$pr_dc}?"><continue/></do_if>
+               <set_value name="$pr_rl" exact="$reach_by_dc.{$pr_dc}"/>
+               <do_all exact="$pr_rl.count" counter="$pr_ai">
+                 <set_value name="$pr_st" exact="$pr_rl.{$pr_ai}"/>
+                 <do_if value="not $pr_st.exists or $pr_seen.{$pr_st}?"><continue/></do_if>
+                 <set_value name="$pr_seen.{$pr_st}" exact="true"/>
+                 <append_to_list name="$pr_npc" exact="$pr_st"/>
                </do_all>
-               <do_if value="$pr_reach"><append_to_list name="$pr_npc" exact="$pr_st"/></do_if>
              </do_all>
 
              <set_value name="$pr_keys" exact="global.$dn_network_trade.keys.list"/>
@@ -903,23 +939,9 @@
                <set_value name="$lp_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
                <set_value name="$lp_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
 
-               <!-- Eigene Reichweite dieser DC -->
-               <set_value name="$lp_mgr" exact="0"/>
-               <do_if value="@$tgt_dc.tradenpc.skill.management">
-                 <set_value name="$lp_mgr" exact="$tgt_dc.tradenpc.skill.management"/>
-               </do_if>
-               <set_value name="$lp_max" exact="[1, $lp_mgr / 3].max"/>
-
-               <!-- Erreichbare NPC-Stationen NUR dieser DC -->
-               <find_station name="$lp_all_st" space="player.galaxy" multiple="true"/>
-               <set_value name="$lp_npc" exact="[]"/>
-               <do_all exact="$lp_all_st.count" counter="$lp_ai">
-                 <set_value name="$lp_st" exact="$lp_all_st.{$lp_ai}"/>
-                 <do_if value="not $lp_st.exists or $lp_st.isplayerowned"><continue/></do_if>
-                 <set_value name="$lp_d" exact="@$tgt_dc.sector.gatedistance.{$lp_st.sector}"/>
-                 <do_if value="not $lp_d?"><set_value name="$lp_d" exact="0"/></do_if>
-                 <do_if value="$lp_d le $lp_max"><append_to_list name="$lp_npc" exact="$lp_st"/></do_if>
-               </do_all>
+               <!-- Eigene Reichweite dieser DC: aus dem per-DC Reach-Snapshot
+                    (kein eigener Galaxy-Scan pro DC mehr!) -->
+               <set_value name="$lp_npc" exact="if $reach_by_dc.{$tgt_dc}? then $reach_by_dc.{$tgt_dc} else []"/>
 
                <set_value name="$local_prices" exact="table[]"/>
                <set_value name="$lp_keys" exact="global.$dn_network_trade.keys.list"/>
@@ -1069,29 +1091,14 @@
             <set_value name="global.$dn_sell_net.{$sbware}" exact="table[$c=$sb_netc, $t=$sb_nett]"/>
           </do_all>
 
-          <!-- Pro DC: erreichbare NPC-Stationen, bester Kaeufer je Ware -->
-          <find_station name="$sb_all_st" space="player.galaxy" multiple="true"/>
+          <!-- Pro DC: erreichbare NPC-Stationen (aus Reach-Snapshot), bester Kaeufer je Ware -->
           <do_all exact="$dc_list.count" counter="$sbdci">
             <set_value name="$sbdc" exact="$dc_list.{$sbdci}"/>
             <do_if value="not $sbdc.exists"><continue/></do_if>
             <set_value name="global.$dn_sell_best.{$sbdc}" exact="table[]"/>
             <set_value name="global.$dn_buy_best.{$sbdc}" exact="table[]"/>
 
-            <set_value name="$sb_mgr" exact="0"/>
-            <do_if value="@$sbdc.tradenpc.skill.management">
-              <set_value name="$sb_mgr" exact="$sbdc.tradenpc.skill.management"/>
-            </do_if>
-            <set_value name="$sb_max" exact="[1, $sb_mgr / 3].max"/>
-
-            <!-- NPCs in eigener Reichweite -->
-            <set_value name="$sb_npc" exact="[]"/>
-            <do_all exact="$sb_all_st.count" counter="$sbai">
-              <set_value name="$sbst" exact="$sb_all_st.{$sbai}"/>
-              <do_if value="not $sbst.exists or $sbst.isplayerowned"><continue/></do_if>
-              <set_value name="$sbd" exact="@$sbdc.sector.gatedistance.{$sbst.sector}"/>
-              <do_if value="not $sbd?"><set_value name="$sbd" exact="0"/></do_if>
-              <do_if value="$sbd le $sb_max"><append_to_list name="$sb_npc" exact="$sbst"/></do_if>
-            </do_all>
+            <set_value name="$sb_npc" exact="if $reach_by_dc.{$sbdc}? then $reach_by_dc.{$sbdc} else []"/>
 
             <do_all exact="$sb_wares.count" counter="$sbwj">
               <set_value name="$sbw2" exact="$sb_wares.{$sbwj}"/>
@@ -1246,12 +1253,9 @@
           <!-- Spieler-Stationen einmal sammeln (Anti-Pattern vermeiden: kein
                find_station pro DC). Baulager extra, da find_station sie nicht
                findet. -->
-          <find_station name="$dem_found_st" space="player.galaxy" multiple="true"/>
           <set_value name="$dem_player_st" exact="[]"/>
-          <do_all exact="$dem_found_st.count" counter="$dpsi">
-            <do_if value="$dem_found_st.{$dpsi}.isplayerowned">
-              <append_to_list name="$dem_player_st" exact="$dem_found_st.{$dpsi}"/>
-            </do_if>
+          <do_all exact="$sync_player_st.count" counter="$dpsi">
+            <append_to_list name="$dem_player_st" exact="$sync_player_st.{$dpsi}"/>
           </do_all>
           <do_if value="global.$dn_demand_use_buildstorage? and global.$dn_demand_use_buildstorage gt 0">
             <find_object name="$dem_found_bs" class="class.buildstorage"
@@ -1301,11 +1305,7 @@
             <do_all exact="$dc_list.count" counter="$frd">
               <set_value name="$rdc" exact="$dc_list.{$frd}"/>
               <do_if value="not $rdc.exists"><continue/></do_if>
-              <set_value name="$rmgr" exact="0"/>
-              <do_if value="@$rdc.tradenpc.skill.management">
-                <set_value name="$rmgr" exact="$rdc.tradenpc.skill.management"/>
-              </do_if>
-              <set_value name="$rmax" exact="[1, $rmgr / 3].max"/>
+              <set_value name="$rmax" exact="if $maxjumps_by_dc.{$rdc}? then $maxjumps_by_dc.{$rdc} else 1"/>
               <set_value name="$rd" exact="@$f.sector.gatedistance.{$rdc.sector}"/>
               <do_if value="not $rd?"><set_value name="$rd" exact="0"/></do_if>
               <do_if value="$rd lt $f_min_dist">
