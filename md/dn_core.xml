@@ -473,6 +473,9 @@
           <signal_cue cue="DN_Init_Sync_Delayed"/>
         </do_if>
         <set_value name="global.$dn_collect_next_idx" exact="1"/>
+        <!-- Reach-Cache nach Load frisch bauen (Refs aus dem Save nicht weiterverwenden) -->
+        <set_value name="global.$dn_reach_dirty" exact="true"/>
+        <set_value name="global.$dn_reach_cycle" exact="0"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
@@ -623,6 +626,8 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sofort-Sync ausgeloest.'" filter="error"/></do_if>
+        <!-- Manueller Force-Sync arbeitet immer mit frischer Reichweite -->
+        <set_value name="global.$dn_reach_dirty" exact="true"/>
         <signal_cue_instantly cue="DN_Do_Sync"/>
         <!-- Nach jedem erzwungenen Sync auch die Per-Ware-Handelsregeln neu anwenden.
              Sonst bleiben sie bis zum naechsten Loop-Tick (Default 60s) auf dem alten
@@ -675,25 +680,58 @@
               <append_to_list name="$sync_npc_st" exact="$sast"/>
             </do_else>
           </do_all>
-          <!-- Manager-Max-Jumps + erreichbare NPC-Stationen EINMAL pro DC -->
-          <do_all exact="$dc_list.count" counter="$rbi">
-            <set_value name="$rbdc" exact="$dc_list.{$rbi}"/>
-            <do_if value="not $rbdc.exists"><continue/></do_if>
-            <set_value name="$rbmgr" exact="0"/>
-            <do_if value="@$rbdc.tradenpc.skill.management">
-              <set_value name="$rbmgr" exact="$rbdc.tradenpc.skill.management"/>
-            </do_if>
-            <set_value name="$rbmax" exact="[1, $rbmgr / 3].max"/>
-            <set_value name="$maxjumps_by_dc.{$rbdc}" exact="$rbmax"/>
-            <set_value name="$rblist" exact="[]"/>
-            <do_all exact="$sync_npc_st.count" counter="$rbsi">
-              <set_value name="$rbst" exact="$sync_npc_st.{$rbsi}"/>
-              <set_value name="$rbd" exact="@$rbdc.sector.gatedistance.{$rbst.sector}"/>
-              <do_if value="not $rbd?"><set_value name="$rbd" exact="0"/></do_if>
-              <do_if value="$rbd le $rbmax"><append_to_list name="$rblist" exact="$rbst"/></do_if>
+
+          <!-- ═══ (D) Reach-Cache: nur jeden 3. Zyklus / bei Invalidierung neu ═══
+               Manager-Skill und Stations-Universum aendern sich langsam; max.
+               Staleness = 2 Sync-Intervalle (~10 min). Invalidierung setzt
+               $dn_reach_dirty (DC-Add/Remove, Force-Sync, Init). -->
+          <do_if value="not global.$dn_reach_cycle?"><set_value name="global.$dn_reach_cycle" exact="0"/></do_if>
+          <set_value name="global.$dn_reach_cycle" exact="global.$dn_reach_cycle + 1"/>
+          <set_value name="$reach_refresh" exact="false"/>
+          <do_if value="not global.$dn_reach_npc?
+                        or (global.$dn_reach_dirty? and global.$dn_reach_dirty)
+                        or (global.$dn_reach_cycle % 3) == 1">
+            <set_value name="$reach_refresh" exact="true"/>
+          </do_if>
+          <do_else>
+            <!-- Neu registrierte DC ohne Cache-Eintrag → refresh -->
+            <do_all exact="$dc_list.count" counter="$rci">
+              <do_if value="$dc_list.{$rci}.exists and not global.$dn_reach_npc.{$dc_list.{$rci}}?">
+                <set_value name="$reach_refresh" exact="true"/>
+                <break/>
+              </do_if>
             </do_all>
-            <set_value name="$reach_by_dc.{$rbdc}" exact="$rblist"/>
-          </do_all>
+          </do_else>
+
+          <do_if value="$reach_refresh">
+            <do_all exact="$dc_list.count" counter="$rbi">
+              <set_value name="$rbdc" exact="$dc_list.{$rbi}"/>
+              <do_if value="not $rbdc.exists"><continue/></do_if>
+              <set_value name="$rbmgr" exact="0"/>
+              <do_if value="@$rbdc.tradenpc.skill.management">
+                <set_value name="$rbmgr" exact="$rbdc.tradenpc.skill.management"/>
+              </do_if>
+              <set_value name="$rbmax" exact="[1, $rbmgr / 3].max"/>
+              <set_value name="$maxjumps_by_dc.{$rbdc}" exact="$rbmax"/>
+              <set_value name="$rblist" exact="[]"/>
+              <do_all exact="$sync_npc_st.count" counter="$rbsi">
+                <set_value name="$rbst" exact="$sync_npc_st.{$rbsi}"/>
+                <set_value name="$rbd" exact="@$rbdc.sector.gatedistance.{$rbst.sector}"/>
+                <do_if value="not $rbd?"><set_value name="$rbd" exact="0"/></do_if>
+                <do_if value="$rbd le $rbmax"><append_to_list name="$rblist" exact="$rbst"/></do_if>
+              </do_all>
+              <set_value name="$reach_by_dc.{$rbdc}" exact="$rblist"/>
+            </do_all>
+            <set_value name="global.$dn_reach_npc"      exact="$reach_by_dc"/>
+            <set_value name="global.$dn_reach_maxjumps" exact="$maxjumps_by_dc"/>
+            <set_value name="global.$dn_reach_dirty"    exact="false"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Reach-Cache neu gebaut (Zyklus ' + global.$dn_reach_cycle + ', ' + $dc_list.count + ' DCs, ' + $sync_npc_st.count + ' NPC-Stationen)'" filter="error"/></do_if>
+          </do_if>
+          <do_else>
+            <set_value name="$reach_by_dc"    exact="global.$dn_reach_npc"/>
+            <set_value name="$maxjumps_by_dc" exact="global.$dn_reach_maxjumps"/>
+            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sync] Reach-Cache wiederverwendet (Zyklus ' + global.$dn_reach_cycle + ')'" filter="error"/></do_if>
+          </do_else>
         </do_if>
 
         <do_if value="not $ref_dc?">
@@ -1782,6 +1820,8 @@
           <!-- Sofortigen Sync auslösen, damit der neue DC nicht 300s auf Ware-Übernahme
                warten muss. Außerdem deckt der Sync via SetContainerNPCTrade nochmal die
                Trade-Policy ab, falls der direkte SetTradePolicy-Call gescheitert ist. -->
+          <!-- Neue DC → Reach-Cache ungueltig -->
+          <set_value name="global.$dn_reach_dirty" exact="true"/>
           <signal_cue_instantly cue="DN_Sync_Force"/>
           <do_if value="$dnl ge 2"><debug_text
             text="'[DN][INF][core] DC hinzugefuegt: ' + $station.name + '  Gesamt: ' + global.$dn_dc_list.count"
@@ -1815,6 +1855,8 @@
           text="'[DN][INF][core] DC entfernt: ' + $station.name + '  Verbleibend: ' + global.$dn_dc_list.count"
           filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Save_State"/>
+        <!-- DC entfernt → Reach-Cache ungueltig -->
+        <set_value name="global.$dn_reach_dirty" exact="true"/>
       </actions>
     </cue>
 
