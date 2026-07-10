@@ -483,6 +483,14 @@
         <set_value name="global.$dn_sync_phase"   exact="0"/>
         <set_value name="global.$dn_sync_npcs"      exact="[]"/>
         <set_value name="global.$dn_sync_pstations" exact="[]"/>
+        <!-- Load-Settle-Gate: bis ~5s nach dem Laden werden ALLE Sync-Anfragen
+             (Menue-Force, DC-Registrierung, Toggles, Auto-Init) nur vorgemerkt
+             statt sofort gestartet. Verhindert, dass die schwere Ph_Start-Arbeit
+             (Galaxie-Scan + Reach-Rebuild + Auto-Konfig) in den 99%-Lade-Frame
+             faellt (Ruckler/Hang beim Laden). DN_Sync_Ready_Delayed hebt das Gate
+             nach 5s auf und holt eine vorgemerkte Anfrage genau einmal nach. -->
+        <set_value name="global.$dn_sync_ready" exact="false"/>
+        <signal_cue cue="DN_Sync_Ready_Delayed"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
@@ -510,6 +518,27 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][init] Verzögerter Initial-Sync (8s nach Load)'" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Sync_Request"/>
+      </actions>
+    </cue>
+
+    <!-- Load-Settle-Gate-Freigabe: 5s nach dem Laden wird $dn_sync_ready true.
+         Bis dahin unterdrueckt DN_Sync_Request jeden Sync (nur vormerken). Wurde
+         im Ladefenster eine Anfrage vorgemerkt (Menue-Force etc.), wird sie hier
+         genau einmal nachgeholt. So laeuft die schwere Ph_Start-Arbeit nie im
+         99%-Lade-Frame. 5s < 8s (DN_Init_Sync_Delayed), d.h. der Auto-Init danach
+         findet das Gate bereits offen. -->
+    <cue name="DN_Sync_Ready_Delayed" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <delay min="5s" max="5s"/>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <set_value name="global.$dn_sync_ready" exact="true"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][init] Sync-Gate offen (5s nach Load)'" filter="error"/></do_if>
+        <do_if value="global.$dn_sync_pending? and global.$dn_sync_pending">
+          <set_value name="global.$dn_sync_pending" exact="false"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Im Ladefenster vorgemerkte Anfrage wird nachgeholt.'" filter="error"/></do_if>
+          <signal_cue_instantly cue="DN_Sync_Request"/>
+        </do_if>
       </actions>
     </cue>
 
@@ -655,19 +684,29 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <do_if value="global.$dn_sync_running? and global.$dn_sync_running
-                      and global.$dn_sync_started?
-                      and (player.age - global.$dn_sync_started) gt 120s">
-          <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][sync] Watchdog: haengender Sync-Zyklus verworfen (Phase ' + global.$dn_sync_phase + ')'" filter="error"/></do_if>
-          <set_value name="global.$dn_sync_running" exact="false"/>
-        </do_if>
-        <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
+        <!-- Load-Settle-Gate: bis 5s nach dem Laden ($dn_sync_ready) wird jede
+             Anfrage nur vorgemerkt und NICHT gestartet, damit die schwere
+             Ph_Start-Arbeit nicht in den Lade-Frame faellt. DN_Sync_Ready_Delayed
+             oeffnet das Gate und holt die vorgemerkte Anfrage nach. -->
+        <do_if value="not global.$dn_sync_ready? or not global.$dn_sync_ready">
           <set_value name="global.$dn_sync_pending" exact="true"/>
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sync laeuft bereits – Anfrage vorgemerkt.'" filter="error"/></do_if>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sync im Ladefenster unterdrueckt – vorgemerkt.'" filter="error"/></do_if>
         </do_if>
         <do_else>
-          <set_value name="global.$dn_sync_phase" exact="1"/>
-          <signal_cue_instantly cue="DN_Do_Sync"/>
+          <do_if value="global.$dn_sync_running? and global.$dn_sync_running
+                        and global.$dn_sync_started?
+                        and (player.age - global.$dn_sync_started) gt 120s">
+            <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][sync] Watchdog: haengender Sync-Zyklus verworfen (Phase ' + global.$dn_sync_phase + ')'" filter="error"/></do_if>
+            <set_value name="global.$dn_sync_running" exact="false"/>
+          </do_if>
+          <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
+            <set_value name="global.$dn_sync_pending" exact="true"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sync laeuft bereits – Anfrage vorgemerkt.'" filter="error"/></do_if>
+          </do_if>
+          <do_else>
+            <set_value name="global.$dn_sync_phase" exact="1"/>
+            <signal_cue_instantly cue="DN_Do_Sync"/>
+          </do_else>
         </do_else>
       </actions>
     </cue>
