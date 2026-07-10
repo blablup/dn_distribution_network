@@ -476,6 +476,13 @@
         <!-- Reach-Cache nach Load frisch bauen (Refs aus dem Save nicht weiterverwenden) -->
         <set_value name="global.$dn_reach_dirty" exact="true"/>
         <set_value name="global.$dn_reach_cycle" exact="0"/>
+        <!-- Sync-State-Machine nach Load immer idle (Globals persistieren im Save;
+             ein mitten im Zyklus gespeicherter Stand darf nicht weiterlaufen) -->
+        <set_value name="global.$dn_sync_running" exact="false"/>
+        <set_value name="global.$dn_sync_pending" exact="false"/>
+        <set_value name="global.$dn_sync_phase"   exact="0"/>
+        <set_value name="global.$dn_sync_npcs"      exact="[]"/>
+        <set_value name="global.$dn_sync_pstations" exact="[]"/>
         <signal_cue_instantly cue="DN_Do_Collect"/>
         <signal_cue_instantly cue="DN_Do_Sell"/>
         <signal_cue_instantly cue="DN_Do_TradeRules"/>
@@ -502,7 +509,7 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][init] Verzögerter Initial-Sync (8s nach Load)'" filter="error"/></do_if>
-        <signal_cue_instantly cue="DN_Do_Sync"/>
+        <signal_cue_instantly cue="DN_Sync_Request"/>
       </actions>
     </cue>
 
@@ -615,7 +622,7 @@
            greift auf noch-nicht-gesetzte Globals zu (Fehler-Sturm/Haenger). -->
       <delay min="(if global.$dn_sync_interval_s? then global.$dn_sync_interval_s else 300) * 1s" max="(if global.$dn_sync_interval_s? then global.$dn_sync_interval_s else 300) * 1s"/>
       <actions>
-        <signal_cue_instantly cue="DN_Do_Sync"/>
+        <signal_cue_instantly cue="DN_Sync_Request"/>
         <reset_cue cue="DN_Sync_Loop"/>
       </actions>
     </cue>
@@ -628,7 +635,7 @@
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sofort-Sync ausgeloest.'" filter="error"/></do_if>
         <!-- Manueller Force-Sync arbeitet immer mit frischer Reichweite -->
         <set_value name="global.$dn_reach_dirty" exact="true"/>
-        <signal_cue_instantly cue="DN_Do_Sync"/>
+        <signal_cue_instantly cue="DN_Sync_Request"/>
         <!-- Nach jedem erzwungenen Sync auch die Per-Ware-Handelsregeln neu anwenden.
              Sonst bleiben sie bis zum naechsten Loop-Tick (Default 60s) auf dem alten
              Stand stehen, z.B. nachdem die OFFEN/ZU-Regel geaendert oder eine DC neu
@@ -637,35 +644,92 @@
       </actions>
     </cue>
 
-    <!-- ══════════════════════════════════════════════════════════
-         DN_Do_Sync  –  Delegiert an Lua (dn_sync.lua)
-         ══════════════════════════════════════════════════════════
-         Das Lua-Script uebernimmt den kompletten Sync.
-         Es nutzt C-API-Funktionen (GetContainerBuyLimit,
-         SetContainerBuyLimitOverride, AddTradeWare, etc.)
-         die aus MD-Scripts nicht verfuegbar sind.
-
-         Ablauf:
-           1. MD schreibt Ref-DC und DC-Liste in player.entity
-           2. raise_lua_event 'DN.Sync' startet das Lua-Script
-           3. Lua liest/schreibt alle Ware-Einstellungen direkt
-           4. Lua sendet 'DN.SyncComplete' zurueck
-    ══════════════════════════════════════════════════════════════ -->
-    <cue name="DN_Do_Sync" instantiate="true">
+    <!-- ══════════════════════════════════════════════════════════════
+         DN_Sync_Request – EINZIGER externer Einstieg in den Sync.
+         Single-Flight: laeuft bereits ein Zyklus, wird die Anfrage als
+         pending vorgemerkt und am Zyklus-Ende genau EINMAL nachgeholt.
+         Watchdog: ein >120s alter "laufender" Zyklus gilt als haengend
+         (Fehler mitten in einer Phase) und wird verworfen.
+    ══════════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Sync_Request" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
-        <set_value name="$ref_dc"  exact="global.$dn_ref_dc"/>
-        <set_value name="$dc_list" exact="global.$dn_dc_list"/>
+        <do_if value="global.$dn_sync_running? and global.$dn_sync_running
+                      and global.$dn_sync_started?
+                      and (player.age - global.$dn_sync_started) gt 120s">
+          <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][sync] Watchdog: haengender Sync-Zyklus verworfen (Phase ' + global.$dn_sync_phase + ')'" filter="error"/></do_if>
+          <set_value name="global.$dn_sync_running" exact="false"/>
+        </do_if>
+        <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
+          <set_value name="global.$dn_sync_pending" exact="true"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Sync laeuft bereits – Anfrage vorgemerkt.'" filter="error"/></do_if>
+        </do_if>
+        <do_else>
+          <set_value name="global.$dn_sync_phase" exact="1"/>
+          <signal_cue_instantly cue="DN_Do_Sync"/>
+        </do_else>
+      </actions>
+    </cue>
 
+    <!-- MULTI-FRAME-RELAY (Muster: DN_Collect_Next) – wartet 1 Frame und
+         stoesst die naechste Sync-Phase an. Zustand liegt in Globals, NICHT
+         in event.param (geht ueber <delay> verloren). -->
+    <cue name="DN_Sync_Next" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <delay min="1ms" max="1ms"/>
+      <actions>
+        <signal_cue_instantly cue="DN_Do_Sync"/>
+      </actions>
+    </cue>
+
+    <library name="DN_SyncPh_Start" purpose="include_actions">
+      <actions>
+        <!-- Doppel-Start im selben Frame abfangen (zwei Requests bevor
+             running gesetzt war): zweite Instanz nur vormerken. -->
+        <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
+          <set_value name="global.$dn_sync_pending" exact="true"/>
+        </do_if>
+        <do_elseif value="not global.$dn_ref_dc?">
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/></do_if>
+        </do_elseif>
+        <do_elseif value="not global.$dn_dc_list? or global.$dn_dc_list.count lt 1">
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Keine DCs registriert – kein Sync.'" filter="error"/></do_if>
+        </do_elseif>
+        <do_else>
+          <set_value name="global.$dn_sync_running" exact="true"/>
+          <set_value name="global.$dn_sync_started" exact="player.age"/>
+          <set_value name="global.$dn_sync_frames"  exact="1"/>
+          <set_value name="global.$dn_sync_refdc"   exact="global.$dn_ref_dc"/>
+          <!-- DC-Listen-KOPIE: DN_Add_DC haengt sonst mitten im Zyklus an
+               dieselbe Listen-Ref an und verschiebt Indizes. -->
+          <set_value name="global.$dn_sync_dclist" exact="[]"/>
+          <do_all exact="global.$dn_dc_list.count" counter="$sdi">
+            <do_if value="global.$dn_dc_list.{$sdi}.exists">
+              <append_to_list name="global.$dn_sync_dclist" exact="global.$dn_dc_list.{$sdi}"/>
+            </do_if>
+          </do_all>
+          <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
+
+          <!-- Wenn Auto-Konfig im Loop aktiviert: vor dem Sync auf der Ref-DC ausführen -->
+          <do_if value="global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0">
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Auto-Konfig-im-Loop aktiv → Ref-DC neu konfigurieren'" filter="error"/></do_if>
+            <signal_cue_instantly cue="DN_Auto_Configure" param="global.$dn_sync_refdc"/>
+          </do_if>
+           <set_value name="player.entity.$dn_prio_min_pct" exact="global.$dn_prio_min_pct"/>
+           <set_value name="player.entity.$dn_prio_max_pct" exact="global.$dn_prio_max_pct"/>
+           <!-- Sektor-Warenverbote: Feature-Flag ins Blackboard spiegeln, damit
+                dn_sync.lua es pro Sync liest (Lua ermittelt Polizei-Fraktion +
+                Illegalitaet selbst nativ). Vgl. prio-Spiegelung oben. -->
+           <set_value name="player.entity.$dn_respect_sector_bans" exact="if global.$dn_respect_sector_bans? then global.$dn_respect_sector_bans else 0"/>
         <!-- ═══ (A) EIN Galaxy-Scan pro Sync ══════════════════════════════
              Ersetzt die bisher 4 getrennten find_station-Scans (Festpreise,
              lokale Festpreise PRO DC, Sellcache, Demand). NPC- und Spieler-
              Stationen werden einmal getrennt eingesammelt; die Erreichbar-
              keits-Listen (Manager-Skill-Reichweite) einmal pro DC berechnet
              und von allen Phasen wiederverwendet. ═══ -->
-        <set_value name="$sync_npc_st"    exact="[]"/>
-        <set_value name="$sync_player_st" exact="[]"/>
+        <set_value name="global.$dn_sync_npcs"    exact="[]"/>
+        <set_value name="global.$dn_sync_pstations" exact="[]"/>
         <set_value name="$reach_by_dc"    exact="table[]"/>
         <set_value name="$maxjumps_by_dc" exact="table[]"/>
         <do_if value="global.$dn_dc_list? and global.$dn_dc_list.count gt 0">
@@ -674,10 +738,10 @@
             <set_value name="$sast" exact="$sync_all_st.{$sasi}"/>
             <do_if value="not $sast.exists"><continue/></do_if>
             <do_if value="$sast.isplayerowned">
-              <append_to_list name="$sync_player_st" exact="$sast"/>
+              <append_to_list name="global.$dn_sync_pstations" exact="$sast"/>
             </do_if>
             <do_else>
-              <append_to_list name="$sync_npc_st" exact="$sast"/>
+              <append_to_list name="global.$dn_sync_npcs" exact="$sast"/>
             </do_else>
           </do_all>
 
@@ -714,8 +778,8 @@
               <set_value name="$rbmax" exact="[1, $rbmgr / 3].max"/>
               <set_value name="$maxjumps_by_dc.{$rbdc}" exact="$rbmax"/>
               <set_value name="$rblist" exact="[]"/>
-              <do_all exact="$sync_npc_st.count" counter="$rbsi">
-                <set_value name="$rbst" exact="$sync_npc_st.{$rbsi}"/>
+              <do_all exact="global.$dn_sync_npcs.count" counter="$rbsi">
+                <set_value name="$rbst" exact="global.$dn_sync_npcs.{$rbsi}"/>
                 <set_value name="$rbd" exact="@$rbdc.sector.gatedistance.{$rbst.sector}"/>
                 <do_if value="not $rbd?"><set_value name="$rbd" exact="0"/></do_if>
                 <do_if value="$rbd le $rbmax"><append_to_list name="$rblist" exact="$rbst"/></do_if>
@@ -725,7 +789,7 @@
             <set_value name="global.$dn_reach_npc"      exact="$reach_by_dc"/>
             <set_value name="global.$dn_reach_maxjumps" exact="$maxjumps_by_dc"/>
             <set_value name="global.$dn_reach_dirty"    exact="false"/>
-            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Reach-Cache neu gebaut (Zyklus ' + global.$dn_reach_cycle + ', ' + $dc_list.count + ' DCs, ' + $sync_npc_st.count + ' NPC-Stationen)'" filter="error"/></do_if>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Reach-Cache neu gebaut (Zyklus ' + global.$dn_reach_cycle + ', ' + $dc_list.count + ' DCs, ' + global.$dn_sync_npcs.count + ' NPC-Stationen)'" filter="error"/></do_if>
           </do_if>
           <do_else>
             <set_value name="$reach_by_dc"    exact="global.$dn_reach_npc"/>
@@ -734,60 +798,53 @@
           </do_else>
         </do_if>
 
-        <do_if value="not $ref_dc?">
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/></do_if>
-        </do_if>
-        <do_elseif value="$dc_list.count lt 1">
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Keine DCs registriert – kein Sync.'" filter="error"/></do_if>
-        </do_elseif>
-        <do_else>
-          <set_value name="$ref_nm" exact="'?'"/>
-          <do_if value="$ref_dc?">
-            <set_value name="$ref_nm" exact="$ref_dc.name"/>
+          <!-- Sell-/Buy-Waren-Listen einmal pro Zyklus filtern -->
+          <set_value name="global.$dn_sync_sell_wares" exact="[]"/>
+          <set_value name="global.$dn_sync_buy_wares"  exact="[]"/>
+          <do_if value="global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
+            <set_value name="$sb_keys" exact="global.$dn_network_trade.keys.list"/>
+            <do_all exact="$sb_keys.count" counter="$sbk">
+              <set_value name="$sbw" exact="$sb_keys.{$sbk}"/>
+              <do_if value="global.$dn_network_trade.{$sbw}? and @global.$dn_network_trade.{$sbw}.$sell_pct
+                            and global.$dn_network_trade.{$sbw}.$sell_pct gt 0.0f">
+                <append_to_list name="global.$dn_sync_sell_wares" exact="$sbw"/>
+              </do_if>
+              <do_if value="global.$dn_network_trade.{$sbw}? and @global.$dn_network_trade.{$sbw}.$buy_pct
+                            and global.$dn_network_trade.{$sbw}.$buy_pct gt 0.0f">
+                <append_to_list name="global.$dn_sync_buy_wares" exact="$sbw"/>
+              </do_if>
+            </do_all>
           </do_if>
 
-          <!-- Wenn Auto-Konfig im Loop aktiviert: vor dem Sync auf der Ref-DC ausführen -->
-          <do_if value="global.$dn_autoconfig_in_loop? and global.$dn_autoconfig_in_loop gt 0">
-            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Auto-Konfig-im-Loop aktiv → Ref-DC neu konfigurieren'" filter="error"/></do_if>
-            <signal_cue_instantly cue="DN_Auto_Configure" param="$ref_dc"/>
+          <!-- Build-Tabellen (Double-Buffer): Live-Tabellen bleiben fuer
+               Collect/Sell-Loop unangetastet bis zum Swap. -->
+          <set_value name="global.$dn_sb_prices"       exact="table[]"/>
+          <set_value name="global.$dn_sb_best_sell_dc" exact="table[]"/>
+          <set_value name="global.$dn_sb_sell_best"    exact="table[]"/>
+          <set_value name="global.$dn_sb_buy_best"     exact="table[]"/>
+          <set_value name="global.$dn_sb_sell_net"     exact="table[]"/>
+          <set_value name="global.$dn_sync_jobs_sent"  exact="0"/>
+
+          <do_if value="not player.entity.$DN_SyncJobs?">
+            <set_value name="player.entity.$DN_SyncJobs" exact="table[]"/>
+          </do_if>
+          <do_if value="not global.$dn_sync_seq?">
+            <set_value name="global.$dn_sync_seq" exact="0"/>
           </do_if>
 
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Starte Lua-Sync von: ' + $ref_nm" filter="error"/></do_if>
-           <!-- ───────────────────────────────────────────────────────────────
-                Sync via Collector-Pattern: MD iteriert die DC-Liste selbst
-                (wie DN_Do_Collect erfolgreich tut) und sendet pro Ziel-DC ein
-                eigenes Lua-Event mit nur EINZEL-Component-Refs. So vermeiden
-                wir die MD->Lua-Listen-Bridge komplett.
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Zyklus-Start: ' + $dc_list.count + ' DCs, Ref: ' + global.$dn_sync_refdc.name" filter="error"/></do_if>
+          <set_value name="global.$dn_sync_phase" exact="2"/>
+          <set_value name="global.$dn_sync_wi"    exact="1"/>
+          <signal_cue cue="DN_Sync_Next"/>
+        </do_else>
+      </actions>
+    </library>
 
-                Jeder Job hat eine Sequence-ID, damit parallele Force-Calls
-                sich nicht gegenseitig überschreiben.
-           ─────────────────────────────────────────────────────────────── -->
-           <set_value name="player.entity.$dn_prio_min_pct" exact="global.$dn_prio_min_pct"/>
-           <set_value name="player.entity.$dn_prio_max_pct" exact="global.$dn_prio_max_pct"/>
-           <!-- Sektor-Warenverbote: Feature-Flag ins Blackboard spiegeln, damit
-                dn_sync.lua es pro Sync liest (Lua ermittelt Polizei-Fraktion +
-                Illegalitaet selbst nativ). Vgl. prio-Spiegelung oben. -->
-           <set_value name="player.entity.$dn_respect_sector_bans" exact="if global.$dn_respect_sector_bans? then global.$dn_respect_sector_bans else 0"/>
-
-           <!-- ══════════════════════════════════════════════════════════════
-                FESTPREISE (Mod-managed buy/sell prices)
-                ══════════════════════════════════════════════════════════════
-                Scannt die von einer DC erreichbaren NPC-Stationen und ermittelt
-                pro NetTrade-konfigurierter Ware den billigsten NPC-Verkaeufer und
-                den teuersten NPC-Kaeufer. Daraus DC-Zielpreise (± Marge, auf
-                Ware-Min/Max geklemmt), die Lua pro DC via SetContainerWarePrice-
-                Override setzt. So wird die DC der beste Handelspartner und das
-                Vanilla-NPC-Routing bevorzugt sie.
-
-                PERFORMANCE: nur Waren mit aktiver NetTrade-Konfiguration
-                (buy_pct/sell_pct/Einmal-Mengen > 0) werden geprueft. Laeuft nur
-                im Sync-Loop (alle ~300s) → de-facto gecacht.
-           ══════════════════════════════════════════════════════════════════ -->
-           <set_value name="global.$dn_managed_prices" exact="table[]"/>
-           <!-- Pro Ware: DC am naechsten zum teuersten NPC-Kaeufer (Collector-Tiebreaker) -->
-           <set_value name="global.$dn_best_sell_dc" exact="table[]"/>
-           <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
-                         and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
+    <library name="DN_SyncPh_Prices" purpose="include_actions">
+      <actions>
+        <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
+        <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                      and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
              <set_value name="$pr_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
              <set_value name="$pr_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
 
@@ -799,8 +856,8 @@
              <set_value name="$pr_seen" exact="table[]"/>
              <do_all exact="$dc_list.count" counter="$pr_di">
                <set_value name="$pr_dc" exact="$dc_list.{$pr_di}"/>
-               <do_if value="not $pr_dc.exists or not $reach_by_dc.{$pr_dc}?"><continue/></do_if>
-               <set_value name="$pr_rl" exact="$reach_by_dc.{$pr_dc}"/>
+               <do_if value="not $pr_dc.exists or not global.$dn_reach_npc.{$pr_dc}?"><continue/></do_if>
+               <set_value name="$pr_rl" exact="global.$dn_reach_npc.{$pr_dc}"/>
                <do_all exact="$pr_rl.count" counter="$pr_ai">
                  <set_value name="$pr_st" exact="$pr_rl.{$pr_ai}"/>
                  <do_if value="not $pr_st.exists or $pr_seen.{$pr_st}?"><continue/></do_if>
@@ -907,7 +964,7 @@
 
                <do_if value="$set_sell_b or $set_buy_b">
                  <set_value name="$pwid" exact="$pw.id"/>
-                 <set_value name="global.$dn_managed_prices.{$pwid}"
+                 <set_value name="global.$dn_sb_prices.{$pwid}"
                             exact="table[$buy=$dc_buyp, $sell=$dc_sellp, $set_buy=$set_buy_b, $set_sell=$set_sell_b]"/>
                  <set_value name="$pr_set_count" exact="$pr_set_count + 1"/>
                  <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/></do_if>
@@ -933,30 +990,36 @@
                  </do_all>
                  <do_if value="$bsd_best != null">
                    <set_value name="$pwid" exact="$pw.id"/>
-                   <set_value name="global.$dn_best_sell_dc.{$pwid}" exact="$bsd_best"/>
+                   <set_value name="global.$dn_sb_best_sell_dc.{$pwid}" exact="$bsd_best"/>
                    <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] Beste Verkaufs-DC fuer ' + $pw.id + ': ' + $bsd_best.name + ' (Dist ' + $bsd_bestd + ' zu NPC-Kaeufer ' + $p_maxbuy_npc.name + ' @ ' + $p_maxbuy + ')'" filter="error"/></do_if>
                  </do_if>
                </do_if>
              </do_all>
              <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + $pr_set_count + ' Waren (' + $pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + $pr_margin + ', Strategie ' + $pr_strat + ' [0=anziehen 1=Marge 2=gemischt])'" filter="error"/></do_if>
-           </do_if>
-           <!-- Festpreise + Flag fuer Lua bereitstellen -->
-           <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
-           <set_value name="player.entity.$dn_manage_prices"
-                      exact="if global.$dn_manage_prices? then global.$dn_manage_prices else 0"/>
+        </do_if>
+        <!-- SWAP: Preise atomar live schalten + Blackboard-Mirror fuer Lua.
+             Feature aus → leere Tabellen (Verhalten wie bisheriges
+             Unconditional-Reset am Sync-Start). -->
+        <set_value name="global.$dn_managed_prices" exact="global.$dn_sb_prices"/>
+        <set_value name="global.$dn_best_sell_dc"  exact="global.$dn_sb_best_sell_dc"/>
+        <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
+        <set_value name="player.entity.$dn_manage_prices"
+                   exact="if global.$dn_manage_prices? then global.$dn_manage_prices else 0"/>
+        <set_value name="global.$dn_sync_phase" exact="3"/>
+        <set_value name="global.$dn_sync_dci"   exact="1"/>
+        <set_value name="global.$dn_sync_ti"    exact="0"/>
+        <signal_cue cue="DN_Sync_Next"/>
+      </actions>
+    </library>
 
-           <do_if value="not player.entity.$DN_SyncJobs?">
-             <set_value name="player.entity.$DN_SyncJobs" exact="table[]"/>
-           </do_if>
-           <do_if value="not global.$dn_sync_seq?">
-             <set_value name="global.$dn_sync_seq" exact="0"/>
-           </do_if>
-
-           <set_value name="$jobs_sent" exact="0"/>
-           <do_all exact="$dc_list.count" counter="$dci2">
-             <set_value name="$tgt_dc" exact="$dc_list.{$dci2}"/>
-             <do_if value="not $tgt_dc.exists"><continue/></do_if>
-
+    <library name="DN_SyncPh_DC" purpose="include_actions">
+      <actions>
+        <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
+        <set_value name="$dci" exact="if global.$dn_sync_dci? then global.$dn_sync_dci else 1"/>
+        <do_if value="$dci le $dc_list.count">
+          <set_value name="$tgt_dc" exact="$dc_list.{$dci}"/>
+          <set_value name="$ref_dc" exact="global.$dn_sync_refdc"/>
+          <do_if value="$tgt_dc.exists">
              <set_value name="$is_prio" exact="0"/>
              <do_if value="@$tgt_dc.manager.$dn_is_prio">
                <set_value name="$is_prio" exact="1"/>
@@ -979,7 +1042,7 @@
 
                <!-- Eigene Reichweite dieser DC: aus dem per-DC Reach-Snapshot
                     (kein eigener Galaxy-Scan pro DC mehr!) -->
-               <set_value name="$lp_npc" exact="if $reach_by_dc.{$tgt_dc}? then $reach_by_dc.{$tgt_dc} else []"/>
+               <set_value name="$lp_npc" exact="if global.$dn_reach_npc.{$tgt_dc}? then global.$dn_reach_npc.{$tgt_dc} else []"/>
 
                <set_value name="$local_prices" exact="table[]"/>
                <set_value name="$lp_keys" exact="global.$dn_network_trade.keys.list"/>
@@ -1075,71 +1138,14 @@
                <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="$local_prices"/>
              </do_if>
              <raise_lua_event name="'DN.Sync'" param="$myseq"/>
-             <set_value name="$jobs_sent" exact="$jobs_sent + 1"/>
-           </do_all>
-           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] DC-Sync: ' + $jobs_sent + ' Einzel-Events gesendet (von ' + $dc_list.count + ' DCs).'" filter="error"/></do_if>
-         </do_else>
+             <set_value name="global.$dn_sync_jobs_sent" exact="global.$dn_sync_jobs_sent + 1"/>
+            <set_value name="global.$dn_sb_sell_best.{$tgt_dc}" exact="table[]"/>
+            <set_value name="global.$dn_sb_buy_best.{$tgt_dc}" exact="table[]"/>
 
-        <!-- ══════════════════════════════════════════════════════════════
-             VERKAUFS-CACHE: pro DC den besten erreichbaren NPC-Kaeufer je
-             verkaufbarer NetTrade-Ware (Preis + Menge + Station) ermitteln.
-             Laeuft inline einmal pro Sync (~300s), wie die FESTPREISE-Phase.
-             Begrenzt auf Waren mit sell_pct>0 → wenige Lookups.
-        ══════════════════════════════════════════════════════════════════ -->
-        <set_value name="global.$dn_sell_best" exact="table[]"/>
-        <set_value name="global.$dn_sell_net"  exact="table[]"/>
-        <set_value name="global.$dn_buy_best"  exact="table[]"/>
-        <do_if value="global.$dn_network_trade? and @global.$dn_network_trade.keys.count and $dc_list.count gt 0">
-          <set_value name="$sb_keys" exact="global.$dn_network_trade.keys.list"/>
-          <!-- Verkaufbare Waren vorab herausfiltern -->
-          <set_value name="$sb_wares" exact="[]"/>
-          <do_all exact="$sb_keys.count" counter="$sbk">
-            <set_value name="$sbw" exact="$sb_keys.{$sbk}"/>
-            <do_if value="global.$dn_network_trade.{$sbw}? and @global.$dn_network_trade.{$sbw}.$sell_pct
-                          and global.$dn_network_trade.{$sbw}.$sell_pct gt 0.0f">
-              <append_to_list name="$sb_wares" exact="$sbw"/>
-            </do_if>
-          </do_all>
+            <set_value name="$sb_npc" exact="if global.$dn_reach_npc.{$tgt_dc}? then global.$dn_reach_npc.{$tgt_dc} else []"/>
 
-          <!-- Kaufbare Waren (buy_pct>0) fuer den Guenstigster-Verkaeufer-Cache -->
-          <set_value name="$bb_wares" exact="[]"/>
-          <do_all exact="$sb_keys.count" counter="$bbk">
-            <set_value name="$bbw" exact="$sb_keys.{$bbk}"/>
-            <do_if value="global.$dn_network_trade.{$bbw}? and @global.$dn_network_trade.{$bbw}.$buy_pct
-                          and global.$dn_network_trade.{$bbw}.$buy_pct gt 0.0f">
-              <append_to_list name="$bb_wares" exact="$bbw"/>
-            </do_if>
-          </do_all>
-
-          <!-- Aggregierten Netz-Fuellstand je verkaufbarer Ware (fuer Sell-Pull) -->
-          <do_all exact="$sb_wares.count" counter="$sbwi">
-            <set_value name="$sbware" exact="$sb_wares.{$sbwi}"/>
-            <set_value name="$sb_netc" exact="0"/>
-            <set_value name="$sb_nett" exact="0"/>
-            <do_all exact="$dc_list.count" counter="$sbni">
-              <set_value name="$sbndc" exact="$dc_list.{$sbni}"/>
-              <do_if value="not $sbndc.exists"><continue/></do_if>
-              <set_value name="$sbnc" exact="@$sbndc.cargo.{$sbware}.count"/>
-              <do_if value="not $sbnc?"><set_value name="$sbnc" exact="0"/></do_if>
-              <set_value name="$sbnt" exact="@$sbndc.cargo.{$sbware}.target"/>
-              <do_if value="not $sbnt?"><set_value name="$sbnt" exact="0"/></do_if>
-              <set_value name="$sb_netc" exact="$sb_netc + $sbnc"/>
-              <set_value name="$sb_nett" exact="$sb_nett + $sbnt"/>
-            </do_all>
-            <set_value name="global.$dn_sell_net.{$sbware}" exact="table[$c=$sb_netc, $t=$sb_nett]"/>
-          </do_all>
-
-          <!-- Pro DC: erreichbare NPC-Stationen (aus Reach-Snapshot), bester Kaeufer je Ware -->
-          <do_all exact="$dc_list.count" counter="$sbdci">
-            <set_value name="$sbdc" exact="$dc_list.{$sbdci}"/>
-            <do_if value="not $sbdc.exists"><continue/></do_if>
-            <set_value name="global.$dn_sell_best.{$sbdc}" exact="table[]"/>
-            <set_value name="global.$dn_buy_best.{$sbdc}" exact="table[]"/>
-
-            <set_value name="$sb_npc" exact="if $reach_by_dc.{$sbdc}? then $reach_by_dc.{$sbdc} else []"/>
-
-            <do_all exact="$sb_wares.count" counter="$sbwj">
-              <set_value name="$sbw2" exact="$sb_wares.{$sbwj}"/>
+            <do_all exact="global.$dn_sync_sell_wares.count" counter="$sbwj">
+              <set_value name="$sbw2" exact="global.$dn_sync_sell_wares.{$sbwj}"/>
               <set_value name="$sb_bp" exact="null"/>
               <set_value name="$sb_ba" exact="0"/>
               <set_value name="$sb_bn" exact="null"/>
@@ -1155,14 +1161,14 @@
                 </do_if>
               </do_all>
               <do_if value="$sb_bp != null and $sb_bn != null">
-                <set_value name="global.$dn_sell_best.{$sbdc}.{$sbw2}"
+                <set_value name="global.$dn_sb_sell_best.{$tgt_dc}.{$sbw2}"
                            exact="table[$price=$sb_bp, $amount=$sb_ba, $npc=$sb_bn]"/>
               </do_if>
             </do_all>
 
             <!-- Guenstigsten NPC-Verkaeufer je kaufbarer Ware in DC-Reichweite ($sb_npc) -->
-            <do_all exact="$bb_wares.count" counter="$bbwj">
-              <set_value name="$bbw2" exact="$bb_wares.{$bbwj}"/>
+            <do_all exact="global.$dn_sync_buy_wares.count" counter="$bbwj">
+              <set_value name="$bbw2" exact="global.$dn_sync_buy_wares.{$bbwj}"/>
               <set_value name="$bb_cp" exact="null"/>
               <set_value name="$bb_ca" exact="0"/>
               <set_value name="$bb_cn" exact="null"/>
@@ -1178,22 +1184,44 @@
                 </do_if>
               </do_all>
               <do_if value="$bb_cp != null and $bb_cn != null">
-                <set_value name="global.$dn_buy_best.{$sbdc}.{$bbw2}"
+                <set_value name="global.$dn_sb_buy_best.{$tgt_dc}.{$bbw2}"
                            exact="table[$price=$bb_cp, $amount=$bb_ca, $npc=$bb_cn]"/>
               </do_if>
             </do_all>
-          </do_all>
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellcache] best-buyer Cache gebaut: ' + $sb_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][buycache] cheapest-seller Cache gebaut: ' + $bb_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
-        </do_if>
 
-        <!-- ══════════════════════════════════════════════════════════════
-             SELL-PULL: fuer jede verkaufbare Ware ueber dem sell_pct-Aggregat
-             pruefen, ob der Ueberschuss eines DCs anderswo (nach Sprung-Abschlag)
-             besser verkauft wird. Falls ja → Pull am Ziel-DC registrieren.
-        ══════════════════════════════════════════════════════════════════ -->
-        <set_value name="global.$dn_sell_pull" exact="table[]"/>
-        <do_if value="global.$dn_sell_best? and $dc_list.count gt 1 and global.$dn_network_trade?">
+            <!-- Netz-Fuellstand: Beitrag DIESER DC aufaddieren (ersetzt die
+                 alte Ware-aussen/DC-innen-Schleife semantisch 1:1) -->
+            <do_all exact="global.$dn_sync_sell_wares.count" counter="$sni">
+              <set_value name="$snw" exact="global.$dn_sync_sell_wares.{$sni}"/>
+              <do_if value="not global.$dn_sb_sell_net.{$snw}?">
+                <set_value name="global.$dn_sb_sell_net.{$snw}" exact="table[$c=0, $t=0]"/>
+              </do_if>
+              <set_value name="$snc" exact="@$tgt_dc.cargo.{$snw}.count"/>
+              <do_if value="not $snc?"><set_value name="$snc" exact="0"/></do_if>
+              <set_value name="$snt" exact="@$tgt_dc.cargo.{$snw}.target"/>
+              <do_if value="not $snt?"><set_value name="$snt" exact="0"/></do_if>
+              <set_value name="global.$dn_sb_sell_net.{$snw}.$c" exact="global.$dn_sb_sell_net.{$snw}.$c + $snc"/>
+              <set_value name="global.$dn_sb_sell_net.{$snw}.$t" exact="global.$dn_sb_sell_net.{$snw}.$t + $snt"/>
+            </do_all>
+          </do_if>
+        </do_if>
+        <!-- Weiterschalten: naechster DC im naechsten Frame, sonst Phase 4 -->
+        <do_if value="$dci lt $dc_list.count">
+          <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
+          <signal_cue cue="DN_Sync_Next"/>
+        </do_if>
+        <do_else>
+          <set_value name="global.$dn_sync_phase" exact="4"/>
+          <signal_cue cue="DN_Sync_Next"/>
+        </do_else>
+      </actions>
+    </library>
+
+    <library name="DN_SyncPh_PullSwap" purpose="include_actions">
+      <actions>
+        <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
+        <set_value name="global.$dn_sb_sell_pull" exact="table[]"/>
+        <do_if value="$dc_list.count gt 1 and global.$dn_network_trade?">
           <set_value name="$sp_disc" exact="if global.$dn_sell_relay_discount? then global.$dn_sell_relay_discount else 0.10f"/>
           <set_value name="$sp_keys" exact="global.$dn_network_trade.keys.list"/>
           <do_all exact="$sp_keys.count" counter="$spk">
@@ -1202,24 +1230,24 @@
                           or global.$dn_network_trade.{$spw}.$sell_pct le 0.0f"><continue/></do_if>
             <!-- Aggregat-Gate: nur echter Netz-Ueberschuss -->
             <set_value name="$sp_pct" exact="global.$dn_network_trade.{$spw}.$sell_pct"/>
-            <do_if value="not global.$dn_sell_net.{$spw}?"><continue/></do_if>
-            <set_value name="$sp_nt" exact="global.$dn_sell_net.{$spw}.$t"/>
-            <set_value name="$sp_nc" exact="global.$dn_sell_net.{$spw}.$c"/>
+            <do_if value="not global.$dn_sb_sell_net.{$spw}?"><continue/></do_if>
+            <set_value name="$sp_nt" exact="global.$dn_sb_sell_net.{$spw}.$t"/>
+            <set_value name="$sp_nc" exact="global.$dn_sb_sell_net.{$spw}.$c"/>
             <do_if value="$sp_nt le 0 or ($sp_nc * 1.0f / $sp_nt) lt $sp_pct"><continue/></do_if>
 
             <!-- geordnete Paare (A=Quelle mit Ueberschuss, B=besseres Ziel) -->
             <do_all exact="$dc_list.count" counter="$spai">
               <set_value name="$spA" exact="$dc_list.{$spai}"/>
-              <do_if value="not $spA.exists or not global.$dn_sell_best.{$spA}? or not global.$dn_sell_best.{$spA}.{$spw}?"><continue/></do_if>
+              <do_if value="not $spA.exists or not global.$dn_sb_sell_best.{$spA}? or not global.$dn_sb_sell_best.{$spA}.{$spw}?"><continue/></do_if>
               <!-- A muss Ueberschuss haben (Bestand vorhanden) -->
               <set_value name="$spA_cnt" exact="@$spA.cargo.{$spw}.count"/>
               <do_if value="not $spA_cnt? or $spA_cnt le 0"><continue/></do_if>
-              <set_value name="$spA_loc" exact="global.$dn_sell_best.{$spA}.{$spw}.$price"/>
+              <set_value name="$spA_loc" exact="global.$dn_sb_sell_best.{$spA}.{$spw}.$price"/>
 
               <do_all exact="$dc_list.count" counter="$spbi">
                 <set_value name="$spB" exact="$dc_list.{$spbi}"/>
-                <do_if value="$spB == $spA or not $spB.exists or not global.$dn_sell_best.{$spB}? or not global.$dn_sell_best.{$spB}.{$spw}?"><continue/></do_if>
-                <set_value name="$spB_price" exact="global.$dn_sell_best.{$spB}.{$spw}.$price"/>
+                <do_if value="$spB == $spA or not $spB.exists or not global.$dn_sb_sell_best.{$spB}? or not global.$dn_sb_sell_best.{$spB}.{$spw}?"><continue/></do_if>
+                <set_value name="$spB_price" exact="global.$dn_sb_sell_best.{$spB}.{$spw}.$price"/>
                 <do_if value="$spB_price le $spA_loc"><continue/></do_if>
                 <!-- Sprung-Abschlag A->B (lokale DC->NPC-Spruenge zaehlen nicht) -->
                 <set_value name="$sp_hops" exact="@$spA.sector.gatedistance.{$spB.sector}"/>
@@ -1231,25 +1259,41 @@
                 <do_if value="$sp_eff le $spA_loc"><continue/></do_if>
 
                 <!-- Pull am Ziel B: Menge = Kaeufer-Appetit - B-Bestand, Urgency aus Preisvorteil -->
-                <set_value name="$spB_amt" exact="global.$dn_sell_best.{$spB}.{$spw}.$amount"/>
+                <set_value name="$spB_amt" exact="global.$dn_sb_sell_best.{$spB}.{$spw}.$amount"/>
                 <set_value name="$spB_cnt" exact="@$spB.cargo.{$spw}.count"/>
                 <do_if value="not $spB_cnt?"><set_value name="$spB_cnt" exact="0"/></do_if>
                 <set_value name="$sp_amt" exact="[$spB_amt - $spB_cnt, 0].max"/>
                 <do_if value="$sp_amt le 0"><continue/></do_if>
                 <set_value name="$sp_urg" exact="[($sp_eff - $spA_loc) / $spA_loc, 0.49f].min"/>
 
-                <do_if value="not global.$dn_sell_pull.{$spB}?">
-                  <set_value name="global.$dn_sell_pull.{$spB}" exact="table[]"/>
+                <do_if value="not global.$dn_sb_sell_pull.{$spB}?">
+                  <set_value name="global.$dn_sb_sell_pull.{$spB}" exact="table[]"/>
                 </do_if>
-                <do_if value="not global.$dn_sell_pull.{$spB}.{$spw}? or global.$dn_sell_pull.{$spB}.{$spw}.$urg lt $sp_urg">
-                  <set_value name="global.$dn_sell_pull.{$spB}.{$spw}" exact="table[$urg=$sp_urg, $amt=$sp_amt]"/>
+                <do_if value="not global.$dn_sb_sell_pull.{$spB}.{$spw}? or global.$dn_sb_sell_pull.{$spB}.{$spw}.$urg lt $sp_urg">
+                  <set_value name="global.$dn_sb_sell_pull.{$spB}.{$spw}" exact="table[$urg=$sp_urg, $amt=$sp_amt]"/>
                   <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellpull] ' + $spw.id + ': ' + $spA.name + ' (' + $spA_loc + ') -> ' + $spB.name + ' eff=' + $sp_eff + ' urg=' + $sp_urg + ' amt=' + $sp_amt" filter="error"/></do_if>
                 </do_if>
               </do_all>
             </do_all>
           </do_all>
         </do_if>
+        <!-- SWAP: alle vier Tabellen im SELBEN Frame live schalten →
+             Collect/Sell-Loop sehen immer einen konsistenten Satz. -->
+        <set_value name="global.$dn_sell_best" exact="global.$dn_sb_sell_best"/>
+        <set_value name="global.$dn_buy_best"  exact="global.$dn_sb_buy_best"/>
+        <set_value name="global.$dn_sell_net"  exact="global.$dn_sb_sell_net"/>
+        <set_value name="global.$dn_sell_pull" exact="global.$dn_sb_sell_pull"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sellcache] best-buyer Cache gebaut: ' + global.$dn_sync_sell_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][buycache] cheapest-seller Cache gebaut: ' + global.$dn_sync_buy_wares.count + ' Waren x ' + $dc_list.count + ' DCs'" filter="error"/></do_if>
+        <set_value name="global.$dn_sync_phase" exact="5"/>
+        <set_value name="global.$dn_sync_fi"    exact="0"/>
+        <signal_cue cue="DN_Sync_Next"/>
+      </actions>
+    </library>
 
+    <library name="DN_SyncPh_Demand" purpose="include_actions">
+      <actions>
+        <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
         <!-- ══════════════════════════════════════════════════════════════
              DEMAND-PHASE: Verbrauchs-Bedarf der Spieler-Fabriken erfassen
              ══════════════════════════════════════════════════════════════
@@ -1292,8 +1336,8 @@
                find_station pro DC). Baulager extra, da find_station sie nicht
                findet. -->
           <set_value name="$dem_player_st" exact="[]"/>
-          <do_all exact="$sync_player_st.count" counter="$dpsi">
-            <append_to_list name="$dem_player_st" exact="$sync_player_st.{$dpsi}"/>
+          <do_all exact="global.$dn_sync_pstations.count" counter="$dpsi">
+            <append_to_list name="$dem_player_st" exact="global.$dn_sync_pstations.{$dpsi}"/>
           </do_all>
           <do_if value="global.$dn_demand_use_buildstorage? and global.$dn_demand_use_buildstorage gt 0">
             <find_object name="$dem_found_bs" class="class.buildstorage"
@@ -1343,7 +1387,7 @@
             <do_all exact="$dc_list.count" counter="$frd">
               <set_value name="$rdc" exact="$dc_list.{$frd}"/>
               <do_if value="not $rdc.exists"><continue/></do_if>
-              <set_value name="$rmax" exact="if $maxjumps_by_dc.{$rdc}? then $maxjumps_by_dc.{$rdc} else 1"/>
+              <set_value name="$rmax" exact="if global.$dn_reach_maxjumps.{$rdc}? then global.$dn_reach_maxjumps.{$rdc} else 1"/>
               <set_value name="$rd" exact="@$f.sector.gatedistance.{$rdc.sector}"/>
               <do_if value="not $rd?"><set_value name="$rd" exact="0"/></do_if>
               <do_if value="$rd lt $f_min_dist">
@@ -1401,7 +1445,51 @@
             <set_value name="global.$dn_demand_inflight"       exact="false"/>
           </do_else>
         </do_if>
-       </actions>
+
+        <!-- ═══ ZYKLUS-ENDE ═══ -->
+        <set_value name="$dur" exact="player.age - global.$dn_sync_started"/>
+        <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Zyklus fertig: Dauer=' + $dur + ', Frames=' + global.$dn_sync_frames + ', DCs=' + $dc_list.count + ', Jobs=' + global.$dn_sync_jobs_sent" filter="error"/></do_if>
+        <!-- Grosse Snapshot-Listen leeren (Save-Bloat vermeiden) -->
+        <set_value name="global.$dn_sync_npcs"      exact="[]"/>
+        <set_value name="global.$dn_sync_pstations" exact="[]"/>
+        <set_value name="global.$dn_sync_running" exact="false"/>
+        <set_value name="global.$dn_sync_phase"   exact="0"/>
+        <do_if value="global.$dn_sync_pending? and global.$dn_sync_pending">
+          <set_value name="global.$dn_sync_pending" exact="false"/>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Vorgemerkte Sync-Anfrage wird nachgeholt.'" filter="error"/></do_if>
+          <signal_cue cue="DN_Sync_Request"/>
+        </do_if>
+      </actions>
+    </library>
+
+    <!-- ══════════════════════════════════════════════════════════
+         DN_Do_Sync  –  Delegiert an Lua (dn_sync.lua)
+         ══════════════════════════════════════════════════════════
+         Das Lua-Script uebernimmt den kompletten Sync.
+         Es nutzt C-API-Funktionen (GetContainerBuyLimit,
+         SetContainerBuyLimitOverride, AddTradeWare, etc.)
+         die aus MD-Scripts nicht verfuegbar sind.
+
+         Ablauf:
+           1. MD schreibt Ref-DC und DC-Liste in player.entity
+           2. raise_lua_event 'DN.Sync' startet das Lua-Script
+           3. Lua liest/schreibt alle Ware-Einstellungen direkt
+           4. Lua sendet 'DN.SyncComplete' zurueck
+    ══════════════════════════════════════════════════════════════ -->
+    <cue name="DN_Do_Sync" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
+        <set_value name="$phase" exact="if global.$dn_sync_phase? then global.$dn_sync_phase else 1"/>
+        <do_if value="global.$dn_sync_frames?">
+          <set_value name="global.$dn_sync_frames" exact="global.$dn_sync_frames + 1"/>
+        </do_if>
+        <do_if value="$phase le 1"><include_actions ref="DN_SyncPh_Start"/></do_if>
+        <do_elseif value="$phase == 2"><include_actions ref="DN_SyncPh_Prices"/></do_elseif>
+        <do_elseif value="$phase == 3"><include_actions ref="DN_SyncPh_DC"/></do_elseif>
+        <do_elseif value="$phase == 4"><include_actions ref="DN_SyncPh_PullSwap"/></do_elseif>
+        <do_elseif value="$phase == 5"><include_actions ref="DN_SyncPh_Demand"/></do_elseif>
+      </actions>
     </cue>
 
     <!-- ══════════════════════════════════════════════════════════════
@@ -2001,7 +2089,7 @@
         <do_if value="$dnl ge 1"><debug_text
           text="'[DN][INF][ban] Sektor-Warenverbote: ' + (if global.$dn_respect_sector_bans == 1 then 'AN' else 'AUS')"
           filter="error"/></do_if>
-        <signal_cue_instantly cue="DN_Do_Sync"/>
+        <signal_cue_instantly cue="DN_Sync_Request"/>
       </actions>
     </cue>
 
@@ -5024,7 +5112,7 @@
                    exact="global.$dn_autoconfig_in_loop"/>
         <do_if value="$now_on">
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][autoconf] Auto-Konfig AKTIVIERT (laeuft im Sync-Loop) → sofortiger Sync'" filter="error"/></do_if>
-          <signal_cue_instantly cue="DN_Do_Sync"/>
+          <signal_cue_instantly cue="DN_Sync_Request"/>
         </do_if>
         <do_else>
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][autoconf] Auto-Konfig DEAKTIVIERT'" filter="error"/></do_if>
