@@ -883,12 +883,21 @@
       <actions>
         <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
         <set_value name="$wi" exact="if global.$dn_sync_wi? then global.$dn_sync_wi else 1"/>
-        <set_value name="$pr_on" exact="global.$dn_manage_prices? and global.$dn_manage_prices == 1
-                                        and global.$dn_network_trade? and @global.$dn_network_trade.keys.count"/>
+        <!-- Prices-on/off EINMAL pro Phase am Eintritt ($wi==1) cachen, damit ein
+             Toggle mitten in der Mehr-Frame-Waren-Schleife keinen halb gefuellten
+             Preis-Buffer live schaltet (Slicing-Race). Folge-Frames lesen den Cache.
+             $dn_sync_pr_wares wird hier UNBEDINGT geleert (auch bei OFF → keine
+             stale Ware-Liste). -->
+        <do_if value="$wi == 1">
+          <set_value name="global.$dn_sync_pr_on"
+                     exact="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                            and global.$dn_network_trade? and @global.$dn_network_trade.keys.count"/>
+          <set_value name="global.$dn_sync_pr_wares" exact="[]"/>
+        </do_if>
+        <set_value name="$pr_on" exact="if global.$dn_sync_pr_on? then global.$dn_sync_pr_on else false"/>
 
         <!-- ── Phasen-EINTRITT (wi==1): aktive Waren filtern + Union bauen ── -->
         <do_if value="$wi == 1 and $pr_on">
-          <set_value name="global.$dn_sync_pr_wares" exact="[]"/>
           <set_value name="$pr_keys" exact="global.$dn_network_trade.keys.list"/>
           <do_all exact="$pr_keys.count" counter="$pr_ki">
             <set_value name="$pw" exact="$pr_keys.{$pr_ki}"/>
