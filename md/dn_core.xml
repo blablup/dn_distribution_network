@@ -1085,204 +1085,213 @@
       <actions>
         <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
         <set_value name="$dci" exact="if global.$dn_sync_dci? then global.$dn_sync_dci else 1"/>
-        <do_if value="$dci le $dc_list.count">
-          <set_value name="$tgt_dc" exact="$dc_list.{$dci}"/>
-          <set_value name="$ref_dc" exact="global.$dn_sync_refdc"/>
-          <do_if value="$tgt_dc.exists">
-             <set_value name="$is_prio" exact="0"/>
-             <do_if value="@$tgt_dc.manager.$dn_is_prio">
-               <set_value name="$is_prio" exact="1"/>
-             </do_if>
+        <set_value name="$ti"  exact="if global.$dn_sync_ti?  then global.$dn_sync_ti  else 0"/>
+        <set_value name="$dc_done" exact="false"/>
 
-             <!-- ── Per-DC LOKALE Festpreise ("Nur eigene Reichweite") ─────────
-                  Ist diese DC mit $dn_local_prices markiert (Interact-Menue),
-                  berechnet sie ihre Festpreise NUR aus IHREN EIGENEN erreichbaren
-                  NPC-Stationen (eigene Manager-Reichweite) statt aus dem netz-
-                  weiten Optimum. KEIN Fallback auf den globalen Preis: findet sich
-                  fuer eine Ware kein lokaler NPC, wird fuer diese Ware kein Preis
-                  gesetzt (Ware fehlt in der Tabelle). Dieselbe Strategie/Marge wie
-                  global. Nur aktiv, wenn Festpreise global an sind. -->
-             <set_value name="$local_prices" exact="null"/>
-             <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
-                           and @$tgt_dc.manager.$dn_local_prices
-                           and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
-               <set_value name="$lp_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
-               <set_value name="$lp_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
-
-               <!-- Eigene Reichweite dieser DC: aus dem per-DC Reach-Snapshot
-                    (kein eigener Galaxy-Scan pro DC mehr!) -->
-               <set_value name="$lp_npc" exact="if global.$dn_reach_npc.{$tgt_dc}? then global.$dn_reach_npc.{$tgt_dc} else []"/>
-
-               <set_value name="$local_prices" exact="table[]"/>
-               <set_value name="$lp_keys" exact="global.$dn_network_trade.keys.list"/>
-               <set_value name="$lp_set" exact="0"/>
-               <do_all exact="$lp_keys.count" counter="$lp_ki">
-                 <set_value name="$lpw" exact="$lp_keys.{$lp_ki}"/>
-                 <set_value name="$lpwc" exact="global.$dn_network_trade.{$lpw}"/>
-                 <do_if value="not $lpwc?"><continue/></do_if>
-                 <set_value name="$lp_sell_pct"  exact="if $lpwc.$sell_pct?        then $lpwc.$sell_pct        else 0.0f"/>
-                 <set_value name="$lp_buy_pct"   exact="if $lpwc.$buy_pct?         then $lpwc.$buy_pct         else 0.0f"/>
-                 <set_value name="$lp_sell_once" exact="if $lpwc.$sell_once_units? then $lpwc.$sell_once_units else 0"/>
-                 <set_value name="$lp_buy_once"  exact="if $lpwc.$buy_once_units?  then $lpwc.$buy_once_units  else 0"/>
-                 <set_value name="$lp_want_sell" exact="$lp_sell_pct gt 0 or $lp_sell_once gt 0"/>
-                 <set_value name="$lp_want_buy"  exact="$lp_buy_pct gt 0 or $lp_buy_once gt 0"/>
-                 <do_if value="not $lp_want_sell and not $lp_want_buy"><continue/></do_if>
-
-                 <!-- Billigster NPC-Verkaeufer / teuerster NPC-Kaeufer in EIGENER Reichweite -->
-                 <set_value name="$lp_minsell" exact="null"/>
-                 <set_value name="$lp_maxbuy"  exact="null"/>
-                 <do_all exact="$lp_npc.count" counter="$lp_ni">
-                   <set_value name="$lpnpc" exact="$lp_npc.{$lp_ni}"/>
-                   <do_if value="not $lpnpc.exists"><continue/></do_if>
-                   <find_sell_offer seller="$lpnpc" wares="$lpw" result="$lp_so"/>
-                   <do_if value="$lp_so != null and @$lp_so.price">
-                     <do_if value="$lp_minsell == null or @$lp_so.price lt $lp_minsell">
-                       <set_value name="$lp_minsell" exact="@$lp_so.price"/>
-                     </do_if>
-                   </do_if>
-                   <find_buy_offer buyer="$lpnpc" wares="$lpw" result="$lp_bo"/>
-                   <do_if value="$lp_bo != null and @$lp_bo.price">
-                     <do_if value="$lp_maxbuy == null or @$lp_bo.price gt $lp_maxbuy">
-                       <set_value name="$lp_maxbuy" exact="@$lp_bo.price"/>
-                     </do_if>
-                   </do_if>
-                 </do_all>
-
-                 <set_value name="$lp_minp" exact="@$lpw.minprice"/>
-                 <do_if value="not $lp_minp?"><set_value name="$lp_minp" exact="0"/></do_if>
-                 <set_value name="$lp_maxp" exact="@$lpw.maxprice"/>
-                 <do_if value="not $lp_maxp?"><set_value name="$lp_maxp" exact="0"/></do_if>
-
-                 <set_value name="$lp_set_sell_b" exact="false"/>
-                 <set_value name="$lp_set_buy_b"  exact="false"/>
-                 <set_value name="$lp_sellp" exact="0"/>
-                 <set_value name="$lp_buyp"  exact="0"/>
-
-                 <do_if value="$lp_want_sell">
-                   <set_value name="$lp_sref" exact="null"/>
-                   <do_if value="$lp_strat == 1">
-                     <set_value name="$lp_sref" exact="if $lp_maxbuy != null then $lp_maxbuy else $lp_minsell"/>
-                   </do_if>
-                   <do_else>
-                     <set_value name="$lp_sref" exact="if $lp_minsell != null then $lp_minsell else $lp_maxbuy"/>
-                   </do_else>
-                   <do_if value="$lp_sref != null">
-                     <set_value name="$lp_sellp" exact="$lp_sref * (1.0f - $lp_margin)"/>
-                     <do_if value="$lp_maxp gt 0 and $lp_sellp gt $lp_maxp"><set_value name="$lp_sellp" exact="$lp_maxp"/></do_if>
-                     <do_if value="$lp_sellp lt $lp_minp"><set_value name="$lp_sellp" exact="$lp_minp"/></do_if>
-                     <set_value name="$lp_set_sell_b" exact="true"/>
-                   </do_if>
-                 </do_if>
-                 <do_if value="$lp_want_buy">
-                   <set_value name="$lp_bref" exact="null"/>
-                   <do_if value="$lp_strat == 0">
-                     <set_value name="$lp_bref" exact="if $lp_maxbuy != null then $lp_maxbuy else $lp_minsell"/>
-                   </do_if>
-                   <do_else>
-                     <set_value name="$lp_bref" exact="if $lp_minsell != null then $lp_minsell else $lp_maxbuy"/>
-                   </do_else>
-                   <do_if value="$lp_bref != null">
-                     <set_value name="$lp_buyp" exact="$lp_bref * (1.0f + $lp_margin)"/>
-                     <do_if value="$lp_maxp gt 0 and $lp_buyp gt $lp_maxp"><set_value name="$lp_buyp" exact="$lp_maxp"/></do_if>
-                     <do_if value="$lp_buyp lt $lp_minp"><set_value name="$lp_buyp" exact="$lp_minp"/></do_if>
-                     <set_value name="$lp_set_buy_b" exact="true"/>
-                   </do_if>
-                 </do_if>
-
-                 <do_if value="$lp_set_sell_b or $lp_set_buy_b">
-                   <set_value name="$lpwid" exact="$lpw.id"/>
-                   <set_value name="$local_prices.{$lpwid}"
-                              exact="table[$buy=$lp_buyp, $sell=$lp_sellp, $set_buy=$lp_set_buy_b, $set_sell=$lp_set_sell_b]"/>
-                   <set_value name="$lp_set" exact="$lp_set + 1"/>
-                 </do_if>
-               </do_all>
-               <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][prices] LOKALE Festpreise fuer ' + $tgt_dc.name + ': ' + $lp_set + ' Waren (' + $lp_npc.count + ' eigene NPC-Stationen in Reichweite, Marge ' + $lp_margin + ', Strategie ' + $lp_strat + ')'" filter="error"/></do_if>
-             </do_if>
-
-             <set_value name="global.$dn_sync_seq" exact="global.$dn_sync_seq + 1"/>
-             <set_value name="$myseq" exact="global.$dn_sync_seq"/>
-             <set_value name="player.entity.$DN_SyncJobs.{$myseq}"
-                        exact="table[$ref=$ref_dc, $tgt=$tgt_dc, $prio=$is_prio]"/>
-             <do_if value="$local_prices != null">
-               <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="$local_prices"/>
-             </do_if>
-             <raise_lua_event name="'DN.Sync'" param="$myseq"/>
-             <set_value name="global.$dn_sync_jobs_sent" exact="global.$dn_sync_jobs_sent + 1"/>
-            <set_value name="global.$dn_sb_sell_best.{$tgt_dc}" exact="table[]"/>
-            <set_value name="global.$dn_sb_buy_best.{$tgt_dc}" exact="table[]"/>
-
-            <set_value name="$sb_npc" exact="if global.$dn_reach_npc.{$tgt_dc}? then global.$dn_reach_npc.{$tgt_dc} else []"/>
-
-            <do_all exact="global.$dn_sync_sell_wares.count" counter="$sbwj">
-              <set_value name="$sbw2" exact="global.$dn_sync_sell_wares.{$sbwj}"/>
-              <set_value name="$sb_bp" exact="null"/>
-              <set_value name="$sb_ba" exact="0"/>
-              <set_value name="$sb_bn" exact="null"/>
-              <do_all exact="$sb_npc.count" counter="$sbnj">
-                <set_value name="$sbnpc" exact="$sb_npc.{$sbnj}"/>
-                <do_if value="not $sbnpc.exists"><continue/></do_if>
-                <find_buy_offer buyer="$sbnpc" wares="$sbw2" result="$sb_bo"/>
-                <do_if value="$sb_bo == null or not @$sb_bo.price"><continue/></do_if>
-                <do_if value="$sb_bp == null or @$sb_bo.price gt $sb_bp">
-                  <set_value name="$sb_bp" exact="@$sb_bo.price"/>
-                  <set_value name="$sb_ba" exact="if @$sb_bo.amount then $sb_bo.amount else 0"/>
-                  <set_value name="$sb_bn" exact="$sbnpc"/>
-                </do_if>
-              </do_all>
-              <do_if value="$sb_bp != null and $sb_bn != null">
-                <set_value name="global.$dn_sb_sell_best.{$tgt_dc}.{$sbw2}"
-                           exact="table[$price=$sb_bp, $amount=$sb_ba, $npc=$sb_bn]"/>
-              </do_if>
-            </do_all>
-
-            <!-- Guenstigsten NPC-Verkaeufer je kaufbarer Ware in DC-Reichweite ($sb_npc) -->
-            <do_all exact="global.$dn_sync_buy_wares.count" counter="$bbwj">
-              <set_value name="$bbw2" exact="global.$dn_sync_buy_wares.{$bbwj}"/>
-              <set_value name="$bb_cp" exact="null"/>
-              <set_value name="$bb_ca" exact="0"/>
-              <set_value name="$bb_cn" exact="null"/>
-              <do_all exact="$sb_npc.count" counter="$bbnj">
-                <set_value name="$bbnpc" exact="$sb_npc.{$bbnj}"/>
-                <do_if value="not $bbnpc.exists"><continue/></do_if>
-                <find_sell_offer seller="$bbnpc" wares="$bbw2" result="$bb_so"/>
-                <do_if value="$bb_so == null or not @$bb_so.price"><continue/></do_if>
-                <do_if value="$bb_cp == null or @$bb_so.price lt $bb_cp">
-                  <set_value name="$bb_cp" exact="@$bb_so.price"/>
-                  <set_value name="$bb_ca" exact="if @$bb_so.amount then $bb_so.amount else 0"/>
-                  <set_value name="$bb_cn" exact="$bbnpc"/>
-                </do_if>
-              </do_all>
-              <do_if value="$bb_cp != null and $bb_cn != null">
-                <set_value name="global.$dn_sb_buy_best.{$tgt_dc}.{$bbw2}"
-                           exact="table[$price=$bb_cp, $amount=$bb_ca, $npc=$bb_cn]"/>
-              </do_if>
-            </do_all>
-
-            <!-- Netz-Fuellstand: Beitrag DIESER DC aufaddieren (ersetzt die
-                 alte Ware-aussen/DC-innen-Schleife semantisch 1:1) -->
-            <do_all exact="global.$dn_sync_sell_wares.count" counter="$sni">
-              <set_value name="$snw" exact="global.$dn_sync_sell_wares.{$sni}"/>
-              <do_if value="not global.$dn_sb_sell_net.{$snw}?">
-                <set_value name="global.$dn_sb_sell_net.{$snw}" exact="table[$c=0, $t=0]"/>
-              </do_if>
-              <set_value name="$snc" exact="@$tgt_dc.cargo.{$snw}.count"/>
-              <do_if value="not $snc?"><set_value name="$snc" exact="0"/></do_if>
-              <set_value name="$snt" exact="@$tgt_dc.cargo.{$snw}.target"/>
-              <do_if value="not $snt?"><set_value name="$snt" exact="0"/></do_if>
-              <set_value name="global.$dn_sb_sell_net.{$snw}.$c" exact="global.$dn_sb_sell_net.{$snw}.$c + $snc"/>
-              <set_value name="global.$dn_sb_sell_net.{$snw}.$t" exact="global.$dn_sb_sell_net.{$snw}.$t + $snt"/>
-            </do_all>
-          </do_if>
-        </do_if>
-        <!-- Weiterschalten: naechster DC im naechsten Frame, sonst Phase 4 -->
-        <do_if value="$dci lt $dc_list.count">
-          <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
-          <signal_cue cue="DN_Sync_Next"/>
+        <do_if value="$dci gt $dc_list.count">
+          <set_value name="$dc_done" exact="true"/>
         </do_if>
         <do_else>
+          <set_value name="$tgt_dc" exact="$dc_list.{$dci}"/>
+          <do_if value="not $tgt_dc.exists">
+            <!-- DC mitten im Zyklus zerstoert → ueberspringen -->
+            <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
+            <set_value name="global.$dn_sync_ti"  exact="0"/>
+            <signal_cue cue="DN_Sync_Next"/>
+          </do_if>
+          <do_else>
+            <set_value name="$dc_npc" exact="if global.$dn_reach_npc.{$tgt_dc}? then global.$dn_reach_npc.{$tgt_dc} else []"/>
+
+            <!-- ══ DC-EINTRITT ($ti==0): Task-Liste + sell_net + Cache-Slots ══ -->
+            <do_if value="$ti == 0">
+              <set_value name="global.$dn_sb_sell_best.{$tgt_dc}" exact="table[]"/>
+              <set_value name="global.$dn_sb_buy_best.{$tgt_dc}"  exact="table[]"/>
+              <set_value name="global.$dn_sync_dc_prio" exact="0"/>
+              <do_if value="@$tgt_dc.manager.$dn_is_prio">
+                <set_value name="global.$dn_sync_dc_prio" exact="1"/>
+              </do_if>
+              <!-- Lokale Festpreise nur wenn Feature an UND DC markiert -->
+              <set_value name="global.$dn_sync_lp_active" exact="false"/>
+              <set_value name="global.$dn_sync_lp_prices" exact="null"/>
+              <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
+                            and @$tgt_dc.manager.$dn_local_prices
+                            and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
+                <set_value name="global.$dn_sync_lp_active" exact="true"/>
+                <set_value name="global.$dn_sync_lp_prices" exact="table[]"/>
+              </do_if>
+
+              <!-- Task-Liste: eine Zeile pro relevanter Ware.
+                   $s/$b  = Sellcache/Buycache noetig (sell_pct/buy_pct > 0)
+                   $lp    = lokaler Festpreis noetig (inkl. once-units-Gates!)
+                   $ws/$wb= welche Preis-SEITE lokal gesetzt werden darf -->
+              <set_value name="global.$dn_sync_dc_tasks" exact="[]"/>
+              <do_if value="global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
+                <set_value name="$nt_keys" exact="global.$dn_network_trade.keys.list"/>
+                <do_all exact="$nt_keys.count" counter="$tki">
+                  <set_value name="$tw" exact="$nt_keys.{$tki}"/>
+                  <set_value name="$twc" exact="global.$dn_network_trade.{$tw}"/>
+                  <do_if value="not $twc?"><continue/></do_if>
+                  <set_value name="$t_sp" exact="if $twc.$sell_pct?        then $twc.$sell_pct        else 0.0f"/>
+                  <set_value name="$t_bp" exact="if $twc.$buy_pct?         then $twc.$buy_pct         else 0.0f"/>
+                  <set_value name="$t_so" exact="if $twc.$sell_once_units? then $twc.$sell_once_units else 0"/>
+                  <set_value name="$t_bo" exact="if $twc.$buy_once_units?  then $twc.$buy_once_units  else 0"/>
+                  <set_value name="$f_ws" exact="$t_sp gt 0.0f or $t_so gt 0"/>
+                  <set_value name="$f_wb" exact="$t_bp gt 0.0f or $t_bo gt 0"/>
+                  <set_value name="$f_s"  exact="$t_sp gt 0.0f"/>
+                  <set_value name="$f_b"  exact="$t_bp gt 0.0f"/>
+                  <set_value name="$f_lp" exact="global.$dn_sync_lp_active and ($f_ws or $f_wb)"/>
+                  <do_if value="not $f_s and not $f_b and not $f_lp"><continue/></do_if>
+                  <append_to_list name="global.$dn_sync_dc_tasks"
+                                  exact="table[$w=$tw, $s=$f_s, $b=$f_b, $lp=$f_lp, $ws=$f_ws, $wb=$f_wb]"/>
+                </do_all>
+              </do_if>
+
+              <!-- sell_net-Beitrag dieser DC (Code aus Task 3 Step 5 unveraendert) -->
+              <do_all exact="global.$dn_sync_sell_wares.count" counter="$sni">
+                <set_value name="$snw" exact="global.$dn_sync_sell_wares.{$sni}"/>
+                <do_if value="not global.$dn_sb_sell_net.{$snw}?">
+                  <set_value name="global.$dn_sb_sell_net.{$snw}" exact="table[$c=0, $t=0]"/>
+                </do_if>
+                <set_value name="$snc" exact="@$tgt_dc.cargo.{$snw}.count"/>
+                <do_if value="not $snc?"><set_value name="$snc" exact="0"/></do_if>
+                <set_value name="$snt" exact="@$tgt_dc.cargo.{$snw}.target"/>
+                <do_if value="not $snt?"><set_value name="$snt" exact="0"/></do_if>
+                <set_value name="global.$dn_sb_sell_net.{$snw}.$c" exact="global.$dn_sb_sell_net.{$snw}.$c + $snc"/>
+                <set_value name="global.$dn_sb_sell_net.{$snw}.$t" exact="global.$dn_sb_sell_net.{$snw}.$t + $snt"/>
+              </do_all>
+              <set_value name="$ti" exact="1"/>
+            </do_if>
+
+            <!-- ══ CHUNK: bis zu 4 Waren-Tasks in DIESEM Frame ══ -->
+            <do_all exact="4" counter="$chunk_i">
+              <do_if value="$ti gt global.$dn_sync_dc_tasks.count"><break/></do_if>
+              <set_value name="$tk" exact="global.$dn_sync_dc_tasks.{$ti}"/>
+              <set_value name="$w"  exact="$tk.$w"/>
+              <set_value name="$need_bo" exact="$tk.$s or $tk.$lp"/>
+              <set_value name="$need_so" exact="$tk.$b or $tk.$lp"/>
+              <set_value name="$maxbuy"    exact="null"/>
+              <set_value name="$maxbuy_a"  exact="0"/>
+              <set_value name="$maxbuy_n"  exact="null"/>
+              <set_value name="$minsell"   exact="null"/>
+              <set_value name="$minsell_a" exact="0"/>
+              <set_value name="$minsell_n" exact="null"/>
+              <do_all exact="$dc_npc.count" counter="$ni">
+                <set_value name="$npc" exact="$dc_npc.{$ni}"/>
+                <do_if value="not $npc.exists"><continue/></do_if>
+                <do_if value="$need_bo">
+                  <find_buy_offer buyer="$npc" wares="$w" result="$bo"/>
+                  <do_if value="$bo != null and @$bo.price">
+                    <do_if value="$maxbuy == null or @$bo.price gt $maxbuy">
+                      <set_value name="$maxbuy"   exact="@$bo.price"/>
+                      <set_value name="$maxbuy_a" exact="if @$bo.amount then $bo.amount else 0"/>
+                      <set_value name="$maxbuy_n" exact="$npc"/>
+                    </do_if>
+                  </do_if>
+                </do_if>
+                <do_if value="$need_so">
+                  <find_sell_offer seller="$npc" wares="$w" result="$so"/>
+                  <do_if value="$so != null and @$so.price">
+                    <do_if value="$minsell == null or @$so.price lt $minsell">
+                      <set_value name="$minsell"   exact="@$so.price"/>
+                      <set_value name="$minsell_a" exact="if @$so.amount then $so.amount else 0"/>
+                      <set_value name="$minsell_n" exact="$npc"/>
+                    </do_if>
+                  </do_if>
+                </do_if>
+              </do_all>
+              <!-- Sellcache: bester Kaeufer (Semantik alt 1096–1115) -->
+              <do_if value="$tk.$s and $maxbuy != null and $maxbuy_n != null">
+                <set_value name="global.$dn_sb_sell_best.{$tgt_dc}.{$w}"
+                           exact="table[$price=$maxbuy, $amount=$maxbuy_a, $npc=$maxbuy_n]"/>
+              </do_if>
+              <!-- Buycache: guenstigster Verkaeufer (Semantik alt 1119–1138) -->
+              <do_if value="$tk.$b and $minsell != null and $minsell_n != null">
+                <set_value name="global.$dn_sb_buy_best.{$tgt_dc}.{$w}"
+                           exact="table[$price=$minsell, $amount=$minsell_a, $npc=$minsell_n]"/>
+              </do_if>
+              <!-- Lokaler Festpreis (Semantik alt 959–1005: Strategie-Referenz
+                   + Fallback auf jeweils andere Seite, Klemmen auf min/max,
+                   KEIN Fallback auf globalen Preis) -->
+              <do_if value="$tk.$lp">
+                <set_value name="$lp_margin" exact="if global.$dn_price_margin? then global.$dn_price_margin else 0.05f"/>
+                <set_value name="$lp_strat"  exact="if global.$dn_price_strategy? then global.$dn_price_strategy else 0"/>
+                <set_value name="$lp_minp" exact="@$w.minprice"/>
+                <do_if value="not $lp_minp?"><set_value name="$lp_minp" exact="0"/></do_if>
+                <set_value name="$lp_maxp" exact="@$w.maxprice"/>
+                <do_if value="not $lp_maxp?"><set_value name="$lp_maxp" exact="0"/></do_if>
+                <set_value name="$lp_set_sell_b" exact="false"/>
+                <set_value name="$lp_set_buy_b"  exact="false"/>
+                <set_value name="$lp_sellp" exact="0"/>
+                <set_value name="$lp_buyp"  exact="0"/>
+                <do_if value="$tk.$ws">
+                  <set_value name="$lp_sref" exact="null"/>
+                  <do_if value="$lp_strat == 1">
+                    <set_value name="$lp_sref" exact="if $maxbuy != null then $maxbuy else $minsell"/>
+                  </do_if>
+                  <do_else>
+                    <set_value name="$lp_sref" exact="if $minsell != null then $minsell else $maxbuy"/>
+                  </do_else>
+                  <do_if value="$lp_sref != null">
+                    <set_value name="$lp_sellp" exact="$lp_sref * (1.0f - $lp_margin)"/>
+                    <do_if value="$lp_maxp gt 0 and $lp_sellp gt $lp_maxp"><set_value name="$lp_sellp" exact="$lp_maxp"/></do_if>
+                    <do_if value="$lp_sellp lt $lp_minp"><set_value name="$lp_sellp" exact="$lp_minp"/></do_if>
+                    <set_value name="$lp_set_sell_b" exact="true"/>
+                  </do_if>
+                </do_if>
+                <do_if value="$tk.$wb">
+                  <set_value name="$lp_bref" exact="null"/>
+                  <do_if value="$lp_strat == 0">
+                    <set_value name="$lp_bref" exact="if $maxbuy != null then $maxbuy else $minsell"/>
+                  </do_if>
+                  <do_else>
+                    <set_value name="$lp_bref" exact="if $minsell != null then $minsell else $maxbuy"/>
+                  </do_else>
+                  <do_if value="$lp_bref != null">
+                    <set_value name="$lp_buyp" exact="$lp_bref * (1.0f + $lp_margin)"/>
+                    <do_if value="$lp_maxp gt 0 and $lp_buyp gt $lp_maxp"><set_value name="$lp_buyp" exact="$lp_maxp"/></do_if>
+                    <do_if value="$lp_buyp lt $lp_minp"><set_value name="$lp_buyp" exact="$lp_minp"/></do_if>
+                    <set_value name="$lp_set_buy_b" exact="true"/>
+                  </do_if>
+                </do_if>
+                <do_if value="$lp_set_sell_b or $lp_set_buy_b">
+                  <set_value name="$lpwid" exact="$w.id"/>
+                  <set_value name="global.$dn_sync_lp_prices.{$lpwid}"
+                             exact="table[$buy=$lp_buyp, $sell=$lp_sellp, $set_buy=$lp_set_buy_b, $set_sell=$lp_set_sell_b]"/>
+                </do_if>
+              </do_if>
+              <set_value name="$ti" exact="$ti + 1"/>
+            </do_all>
+
+            <!-- ══ Weiterschalten ══ -->
+            <do_if value="$ti le global.$dn_sync_dc_tasks.count">
+              <!-- Noch Tasks offen → naechster Chunk im naechsten Frame -->
+              <set_value name="global.$dn_sync_ti" exact="$ti"/>
+              <signal_cue cue="DN_Sync_Next"/>
+            </do_if>
+            <do_else>
+              <!-- DC fertig → Sync-Job dispatchen (Semantik alt 1010–1018) -->
+              <set_value name="global.$dn_sync_seq" exact="global.$dn_sync_seq + 1"/>
+              <set_value name="$myseq" exact="global.$dn_sync_seq"/>
+              <set_value name="player.entity.$DN_SyncJobs.{$myseq}"
+                         exact="table[$ref=global.$dn_sync_refdc, $tgt=$tgt_dc, $prio=global.$dn_sync_dc_prio]"/>
+              <do_if value="global.$dn_sync_lp_active">
+                <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="global.$dn_sync_lp_prices"/>
+              </do_if>
+              <raise_lua_event name="'DN.Sync'" param="$myseq"/>
+              <set_value name="global.$dn_sync_jobs_sent" exact="global.$dn_sync_jobs_sent + 1"/>
+              <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][sync] DC ' + $dci + '/' + $dc_list.count + ' fertig: ' + $tgt_dc.name + ' (' + global.$dn_sync_dc_tasks.count + ' Waren-Tasks, lp=' + global.$dn_sync_lp_active + ')'" filter="error"/></do_if>
+              <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
+              <set_value name="global.$dn_sync_ti"  exact="0"/>
+              <signal_cue cue="DN_Sync_Next"/>
+            </do_else>
+          </do_else>
+        </do_else>
+
+        <do_if value="$dc_done">
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] DC-Sync: ' + global.$dn_sync_jobs_sent + ' Einzel-Events gesendet (von ' + $dc_list.count + ' DCs).'" filter="error"/></do_if>
           <set_value name="global.$dn_sync_phase" exact="4"/>
           <signal_cue cue="DN_Sync_Next"/>
-        </do_else>
+        </do_if>
       </actions>
     </library>
 
