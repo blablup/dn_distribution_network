@@ -698,6 +698,10 @@
                         and (player.age - global.$dn_sync_started) gt 120s">
             <do_if value="$dnl ge 1"><debug_text text="'[DN][WRN][sync] Watchdog: haengender Sync-Zyklus verworfen (Phase ' + global.$dn_sync_phase + ')'" filter="error"/></do_if>
             <set_value name="global.$dn_sync_running" exact="false"/>
+            <!-- Haengender Zyklus kann mitten in der Demand-Phase gestorben sein und
+                 damit das Inflight-Latch offen gelassen haben; sonst blockiert das
+                 den naechsten Zyklus dauerhaft in der Demand-Phase. -->
+            <set_value name="global.$dn_demand_inflight" exact="false"/>
           </do_if>
           <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
             <set_value name="global.$dn_sync_pending" exact="true"/>
@@ -1384,11 +1388,18 @@
 
              Nach den Events triggert DN_Demand_Propagate_Delayed (+5 s) die
              Propagation in die DC-Demand-Map.
-        ══════════════════════════════════════════════════════════════════ -->
-        <do_if value="global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0
-                      and global.$dn_dc_list? and global.$dn_dc_list.count gt 0
-                      and (not global.$dn_demand_inflight? or global.$dn_demand_inflight == false)">
 
+             GECHUNKT (bis zu 5 Fabriken/Frame): global.$dn_sync_fi ist der
+             Fortschritts-Index in global.$dn_sync_demlist ueber mehrere
+             Frames hinweg (Task 3 initialisiert ihn auf 0 vor Phase 5).
+        ══════════════════════════════════════════════════════════════════ -->
+        <set_value name="$fi" exact="if global.$dn_sync_fi? then global.$dn_sync_fi else 0"/>
+        <set_value name="$dem_active" exact="global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0
+                      and $dc_list.count gt 0
+                      and (not global.$dn_demand_inflight? or global.$dn_demand_inflight == false)"/>
+
+        <!-- ── EINTRITT (fi==0): Kandidaten sammeln, Zaehler nullen ── -->
+        <do_if value="$fi == 0 and $dem_active">
           <!-- Single-Flight: dieser Demand-Cycle läuft jetzt. Weitere
                Sync-Aufrufe ueberspringen die Demand-Phase, bis DN_Do_Propagate
                (oder der 0-Jobs-Zweig unten) das Flag wieder freigibt. So kann
@@ -1410,41 +1421,47 @@
             <set_value name="player.entity.$DN_DemandJobs" exact="table[]"/>
           </do_if>
 
-          <!-- Spieler-Stationen einmal sammeln (Anti-Pattern vermeiden: kein
-               find_station pro DC). Baulager extra, da find_station sie nicht
-               findet. -->
-          <set_value name="$dem_player_st" exact="[]"/>
+          <!-- Kandidaten: Spieler-Stationen aus dem Zyklus-Snapshot + optional
+               Baulager (find_object hier, EINZIGER Engine-Scan dieser Phase) -->
+          <set_value name="global.$dn_sync_demlist" exact="[]"/>
           <do_all exact="global.$dn_sync_pstations.count" counter="$dpsi">
-            <append_to_list name="$dem_player_st" exact="global.$dn_sync_pstations.{$dpsi}"/>
+            <append_to_list name="global.$dn_sync_demlist" exact="global.$dn_sync_pstations.{$dpsi}"/>
           </do_all>
           <do_if value="global.$dn_demand_use_buildstorage? and global.$dn_demand_use_buildstorage gt 0">
             <find_object name="$dem_found_bs" class="class.buildstorage"
                          space="player.galaxy" multiple="true"/>
             <do_all exact="$dem_found_bs.count" counter="$dpbi">
               <do_if value="$dem_found_bs.{$dpbi}.isplayerowned">
-                <append_to_list name="$dem_player_st" exact="$dem_found_bs.{$dpbi}"/>
+                <append_to_list name="global.$dn_sync_demlist" exact="$dem_found_bs.{$dpbi}"/>
               </do_if>
             </do_all>
           </do_if>
 
-          <set_value name="$dem_jobs_sent"   exact="0"/>
-          <set_value name="$dem_skip_dc"     exact="0"/>
-          <set_value name="$dem_skip_noinp"  exact="0"/>
-          <set_value name="$dem_skip_reach"  exact="0"/>
-          <do_all exact="$dem_player_st.count" counter="$dsi">
-            <set_value name="$f" exact="$dem_player_st.{$dsi}"/>
+          <!-- DC-Set fuer O(1)-Skip (ersetzt die innere DC-Vergleichsschleife) -->
+          <set_value name="global.$dn_sync_dcset" exact="table[]"/>
+          <do_all exact="$dc_list.count" counter="$dcsi">
+            <set_value name="global.$dn_sync_dcset.{$dc_list.{$dcsi}}" exact="true"/>
+          </do_all>
+
+          <set_value name="global.$dn_sync_dem_sent"       exact="0"/>
+          <set_value name="global.$dn_sync_dem_skip_dc"    exact="0"/>
+          <set_value name="global.$dn_sync_dem_skip_noinp" exact="0"/>
+          <set_value name="global.$dn_sync_dem_skip_reach" exact="0"/>
+          <set_value name="$fi" exact="1"/>
+        </do_if>
+
+        <!-- ── CHUNK: bis zu 5 Fabriken in DIESEM Frame ── -->
+        <do_if value="$dem_active or ($fi gt 0 and global.$dn_sync_demlist?)">
+          <do_all exact="5" counter="$dchunk">
+            <do_if value="$fi gt global.$dn_sync_demlist.count"><break/></do_if>
+            <set_value name="$f" exact="global.$dn_sync_demlist.{$fi}"/>
+            <set_value name="$fi" exact="$fi + 1"/>
             <do_if value="not $f.exists"><continue/></do_if>
 
             <!-- DC-Stationen selbst sind nicht Demand-Quellen (sie sind das
                  Netzwerk, nicht der Verbraucher) -->
-            <set_value name="$f_is_dc" exact="false"/>
-            <do_all exact="$dc_list.count" counter="$fdci">
-              <do_if value="$dc_list.{$fdci} == $f">
-                <set_value name="$f_is_dc" exact="true"/>
-              </do_if>
-            </do_all>
-            <do_if value="$f_is_dc">
-              <set_value name="$dem_skip_dc" exact="$dem_skip_dc + 1"/>
+            <do_if value="global.$dn_sync_dcset.{$f}?">
+              <set_value name="global.$dn_sync_dem_skip_dc" exact="global.$dn_sync_dem_skip_dc + 1"/>
               <continue/>
             </do_if>
 
@@ -1454,7 +1471,7 @@
               <set_value name="$has_resources" exact="$f.resources.list.count"/>
             </do_if>
             <do_if value="$has_resources == 0">
-              <set_value name="$dem_skip_noinp" exact="$dem_skip_noinp + 1"/>
+              <set_value name="global.$dn_sync_dem_skip_noinp" exact="global.$dn_sync_dem_skip_noinp + 1"/>
               <continue/>
             </do_if>
 
@@ -1477,7 +1494,7 @@
               </do_if>
             </do_all>
             <do_if value="not $f_in_reach">
-              <set_value name="$dem_skip_reach" exact="$dem_skip_reach + 1"/>
+              <set_value name="global.$dn_sync_dem_skip_reach" exact="global.$dn_sync_dem_skip_reach + 1"/>
               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][demand]   skip (out of reach): ' + $f.name + ' min_dist=' + $f_min_dist + ' jumps (naechste DC: ' + $f_min_dc_nm + ')'" filter="error"/></do_if>
               <continue/>
             </do_if>
@@ -1505,26 +1522,51 @@
             <append_to_list name="global.$dn_demand_fac_list" exact="$f"/>
             <append_to_list name="global.$dn_demand_seq_list" exact="'f' + $dseq"/>
             <raise_lua_event name="'DN.CalcDemand'" param="$dseq"/>
-            <set_value name="$dem_jobs_sent" exact="$dem_jobs_sent + 1"/>
+            <set_value name="global.$dn_sync_dem_sent" exact="global.$dn_sync_dem_sent + 1"/>
             <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][demand]   queue Fabrik: ' + $f.name + ' (sector=' + (if $f.sector? then $f.sector.name else '?') + ', ' + $has_resources + ' Inputs, naechste DC: ' + $f_min_dc_nm + ' @ ' + $f_min_dist + ' jumps, seq=' + $dseq + ')'" filter="error"/></do_if>
           </do_all>
 
-          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] gesendet: ' + $dem_jobs_sent + ' Jobs  | skip: ' + $dem_skip_dc + ' DCs, ' + $dem_skip_noinp + ' ohne Inputs, ' + $dem_skip_reach + ' ausser Reichweite  (gesamt: ' + $dem_player_st.count + ')'" filter="error"/></do_if>
-
-          <!-- Verzögerter Propagate-Trigger: Lua braucht Zeit die Events zu verarbeiten -->
-          <do_if value="$dem_jobs_sent gt 0">
-            <signal_cue cue="DN_Demand_Propagate_Delayed"/>
+          <do_if value="$fi le global.$dn_sync_demlist.count">
+            <!-- Weitere Fabriken offen → naechsten Frame anstossen, hier
+                 aufhoeren (Zyklus-Ende erst nach der letzten Fabrik). -->
+            <set_value name="global.$dn_sync_fi" exact="$fi"/>
+            <signal_cue cue="DN_Sync_Next"/>
           </do_if>
           <do_else>
-            <!-- Keine Fabriken mit Bedarf → Map sofort leeren, damit alte Boosts nicht wirken -->
-            <set_value name="global.$dn_dc_demand"             exact="table[]"/>
-            <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
-            <!-- Kein Propagate → Flag hier freigeben, sonst bleibt es haengen. -->
-            <set_value name="global.$dn_demand_inflight"       exact="false"/>
+            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][demand] gesendet: ' + global.$dn_sync_dem_sent + ' Jobs  | skip: ' + global.$dn_sync_dem_skip_dc + ' DCs, ' + global.$dn_sync_dem_skip_noinp + ' ohne Inputs, ' + global.$dn_sync_dem_skip_reach + ' ausser Reichweite  (gesamt: ' + global.$dn_sync_demlist.count + ')'" filter="error"/></do_if>
+            <!-- Verzögerter Propagate-Trigger: Lua braucht Zeit die Events zu verarbeiten -->
+            <do_if value="global.$dn_sync_dem_sent gt 0">
+              <signal_cue cue="DN_Demand_Propagate_Delayed"/>
+            </do_if>
+            <do_else>
+              <!-- Keine Fabriken mit Bedarf → Map sofort leeren, damit alte Boosts nicht wirken -->
+              <set_value name="global.$dn_dc_demand"             exact="table[]"/>
+              <set_value name="player.entity.$dn_factory_demand" exact="table[]"/>
+              <!-- Kein Propagate → Flag hier freigeben, sonst bleibt es haengen. -->
+              <set_value name="global.$dn_demand_inflight"       exact="false"/>
+            </do_else>
+            <set_value name="global.$dn_sync_demlist" exact="[]"/>
+            <include_actions ref="DN_SyncPh_Finish"/>
           </do_else>
         </do_if>
+        <do_else>
+          <!-- Demand aus / inflight → direkt Zyklus-Ende, kein Chunking noetig -->
+          <include_actions ref="DN_SyncPh_Finish"/>
+        </do_else>
+      </actions>
+    </library>
 
-        <!-- ═══ ZYKLUS-ENDE ═══ -->
+    <!-- ══════════════════════════════════════════════════════════
+         DN_SyncPh_Finish  –  Zyklus-Ende (aus DN_SyncPh_Demand ausgelagert,
+         Task 6/DRY): wird von BEIDEN Demand-Pfaden eingebunden (Demand
+         fertig gerechnet ODER Demand aus/bereits inflight, also uebersprungen).
+         Terminal-Zustand der Phasenmaschine: signalisiert NIE DN_Sync_Next
+         (das waere ein Relay-Advance — der Zyklus ist an dieser Stelle vorbei,
+         running/phase werden zurueckgesetzt).
+    ══════════════════════════════════════════════════════════════ -->
+    <library name="DN_SyncPh_Finish" purpose="include_actions">
+      <actions>
+        <set_value name="$dc_list" exact="global.$dn_sync_dclist"/>
         <set_value name="$dur" exact="player.age - global.$dn_sync_started"/>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Zyklus fertig: Dauer=' + $dur + ', Frames=' + global.$dn_sync_frames + ', DCs=' + $dc_list.count + ', Jobs=' + global.$dn_sync_jobs_sent" filter="error"/></do_if>
         <!-- Grosse Snapshot-Listen leeren (Save-Bloat vermeiden) -->
