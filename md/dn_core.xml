@@ -1029,8 +1029,11 @@
             </do_if>
 
             <do_if value="$set_sell_b or $set_buy_b">
-              <set_value name="$pwid" exact="$pw.id"/>
-              <set_value name="global.$dn_sb_prices.{$pwid}"
+              <!-- Buffer per Ware-REF-Key befuellen (NICHT per String-Key $pw.id):
+                   String-Keys lassen sich in X4 NICHT ueber Cue-Instanz-Grenzen
+                   (Frames) an eine Tabelle anhaengen → "Failed to set table[]".
+                   Ref-Keys funktionieren; die String-Keys entstehen beim Swap. -->
+              <set_value name="global.$dn_sb_prices.{$pw}"
                          exact="table[$buy=$dc_buyp, $sell=$dc_sellp, $set_buy=$set_buy_b, $set_sell=$set_sell_b]"/>
               <set_value name="global.$dn_sync_pr_set" exact="global.$dn_sync_pr_set + 1"/>
               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] ' + $pw.id + ': sell=' + (if $set_sell_b then $dc_sellp else '-') + ' (minNPC=' + (if $p_minsell != null then $p_minsell else '-') + ') | buy=' + (if $set_buy_b then $dc_buyp else '-') + ' (maxNPC=' + (if $p_maxbuy != null then $p_maxbuy else '-') + ') | range[' + $p_minp + '..' + $p_maxp + ']'" filter="error"/></do_if>
@@ -1055,8 +1058,8 @@
                 </do_if>
               </do_all>
               <do_if value="$bsd_best != null">
-                <set_value name="$pwid" exact="$pw.id"/>
-                <set_value name="global.$dn_sb_best_sell_dc.{$pwid}" exact="$bsd_best"/>
+                <!-- Ware-REF-Key (siehe oben): String-Key waere cross-frame ungueltig. -->
+                <set_value name="global.$dn_sb_best_sell_dc.{$pw}" exact="$bsd_best"/>
                 <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][prices] Beste Verkaufs-DC fuer ' + $pw.id + ': ' + $bsd_best.name + ' (Dist ' + $bsd_bestd + ' zu NPC-Kaeufer ' + $p_maxbuy_npc.name + ' @ ' + $p_maxbuy + ')'" filter="error"/></do_if>
               </do_if>
             </do_if>
@@ -1070,9 +1073,27 @@
         </do_if>
         <do_else>
           <do_if value="$pr_on and $dnl ge 2"><debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + global.$dn_sync_pr_set + ' Waren (' + global.$dn_sync_pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + (if global.$dn_price_margin? then global.$dn_price_margin else 0.05f) + ', Strategie ' + (if global.$dn_price_strategy? then global.$dn_price_strategy else 0) + ')'" filter="error"/></do_if>
-          <!-- SWAP (aus Task 3 Step 4, unveraendert) -->
-          <set_value name="global.$dn_managed_prices" exact="global.$dn_sb_prices"/>
-          <set_value name="global.$dn_best_sell_dc"  exact="global.$dn_sb_best_sell_dc"/>
+          <!-- SWAP: Ware-REF-keyed Buffer → String-keyed Live-Tabellen. Die Buffer
+               werden ueber mehrere Frames per Ref-Key befuellt (String-Keys lassen
+               sich cross-frame nicht anhaengen). Die fuer Lua-Consumer + Collector
+               noetigen String-Keys ($ware.id) entstehen hier in EINEM Frame, wo
+               String-Key-Writes funktionieren. -->
+          <set_value name="global.$dn_managed_prices" exact="table[]"/>
+          <do_if value="@global.$dn_sb_prices.keys.count">
+            <set_value name="$mp_keys" exact="global.$dn_sb_prices.keys.list"/>
+            <do_all exact="$mp_keys.count" counter="$mpi">
+              <set_value name="$mpw" exact="$mp_keys.{$mpi}"/>
+              <set_value name="global.$dn_managed_prices.{$mpw.id}" exact="global.$dn_sb_prices.{$mpw}"/>
+            </do_all>
+          </do_if>
+          <set_value name="global.$dn_best_sell_dc" exact="table[]"/>
+          <do_if value="@global.$dn_sb_best_sell_dc.keys.count">
+            <set_value name="$bd_keys" exact="global.$dn_sb_best_sell_dc.keys.list"/>
+            <do_all exact="$bd_keys.count" counter="$bdi">
+              <set_value name="$bdw" exact="$bd_keys.{$bdi}"/>
+              <set_value name="global.$dn_best_sell_dc.{$bdw.id}" exact="global.$dn_sb_best_sell_dc.{$bdw}"/>
+            </do_all>
+          </do_if>
           <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
           <set_value name="player.entity.$dn_manage_prices"
                      exact="if global.$dn_manage_prices? then global.$dn_manage_prices else 0"/>
@@ -1258,8 +1279,9 @@
                   </do_if>
                 </do_if>
                 <do_if value="$lp_set_sell_b or $lp_set_buy_b">
-                  <set_value name="$lpwid" exact="$w.id"/>
-                  <set_value name="global.$dn_sync_lp_prices.{$lpwid}"
+                  <!-- Ware-REF-Key (cross-frame-sicher, wie oben); die String-Keys
+                       fuer Lua entstehen beim Job-Attach in EINEM Frame. -->
+                  <set_value name="global.$dn_sync_lp_prices.{$w}"
                              exact="table[$buy=$lp_buyp, $sell=$lp_sellp, $set_buy=$lp_set_buy_b, $set_sell=$lp_set_sell_b]"/>
                 </do_if>
               </do_if>
@@ -1279,7 +1301,19 @@
               <set_value name="player.entity.$DN_SyncJobs.{$myseq}"
                          exact="table[$ref=global.$dn_sync_refdc, $tgt=$tgt_dc, $prio=global.$dn_sync_dc_prio]"/>
               <do_if value="global.$dn_sync_lp_active">
-                <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="global.$dn_sync_lp_prices"/>
+                <!-- Ware-REF-keyed lp-Buffer → String-keyed Tabelle fuer Lua (in
+                     DIESEM Frame, wo String-Key-Writes funktionieren). Leere
+                     Tabelle bleibt angehaengt (lp_active steuert das Anhaengen,
+                     nicht der Inhalt) — Semantik wie zuvor. -->
+                <set_value name="$lp_out" exact="table[]"/>
+                <do_if value="global.$dn_sync_lp_prices? and @global.$dn_sync_lp_prices.keys.count">
+                  <set_value name="$lp_okeys" exact="global.$dn_sync_lp_prices.keys.list"/>
+                  <do_all exact="$lp_okeys.count" counter="$lpoi">
+                    <set_value name="$lpow" exact="$lp_okeys.{$lpoi}"/>
+                    <set_value name="$lp_out.{$lpow.id}" exact="global.$dn_sync_lp_prices.{$lpow}"/>
+                  </do_all>
+                </do_if>
+                <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="$lp_out"/>
               </do_if>
               <raise_lua_event name="'DN.Sync'" param="$myseq"/>
               <set_value name="global.$dn_sync_jobs_sent" exact="global.$dn_sync_jobs_sent + 1"/>
