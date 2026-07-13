@@ -1092,12 +1092,13 @@
             <set_value name="$mp_keys" exact="global.$dn_sb_prices.keys.list"/>
             <do_all exact="$mp_keys.count" counter="$mpi">
               <set_value name="$mpw"   exact="$mp_keys.{$mpi}"/>
-              <!-- Key-String VOREXTRAHIEREN: .id inline in {}-Key-Braces wird als
-                   ware-id-Typ abgelehnt ("Failed to set table[]"); erst in eine
-                   plain-String-Var materialisieren (= Monolith 9e0bbc4). -->
+              <!-- String als Table-Key: X4 verlangt einen $-praefigierten Identifier
+                   ('$' + string), ein blanker String wird abgelehnt ("Failed to set
+                   table[]"). Vanilla-Muster: $ShipUserdataTable.{'$' + $UserdataID}.
+                   Der Lua-Consumer strippt das '$' wieder (dn_sync.lua gsub("^%$","")). -->
               <set_value name="$mpwid" exact="$mpw.id"/>
               <set_value name="$mp_e"  exact="global.$dn_sb_prices.{$mpw}"/>
-              <set_value name="$mp_local.{$mpwid}"
+              <set_value name="$mp_local.{'$' + $mpwid}"
                          exact="table[$buy=$mp_e.$buy, $sell=$mp_e.$sell, $set_buy=$mp_e.$set_buy, $set_sell=$mp_e.$set_sell]"/>
             </do_all>
           </do_if>
@@ -1326,7 +1327,8 @@
                     <set_value name="$lpow"  exact="$lp_okeys.{$lpoi}"/>
                     <set_value name="$lpowid" exact="$lpow.id"/>
                     <set_value name="$lp_e"  exact="global.$dn_sync_lp_prices.{$lpow}"/>
-                    <set_value name="$lp_out.{$lpowid}"
+                    <!-- $-praefigierter String-Key (siehe Prices-Swap). -->
+                    <set_value name="$lp_out.{'$' + $lpowid}"
                                exact="table[$buy=$lp_e.$buy, $sell=$lp_e.$sell, $set_buy=$lp_e.$set_buy, $set_sell=$lp_e.$set_sell]"/>
                   </do_all>
                 </do_if>
