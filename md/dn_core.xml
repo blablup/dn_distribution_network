@@ -1073,33 +1073,36 @@
         </do_if>
         <do_else>
           <do_if value="$pr_on and $dnl ge 2"><debug_text text="'[DN][INF][prices] Festpreise berechnet fuer ' + global.$dn_sync_pr_set + ' Waren (' + global.$dn_sync_pr_npc.count + ' NPC-Stationen in Reichweite, Marge ' + (if global.$dn_price_margin? then global.$dn_price_margin else 0.05f) + ', Strategie ' + (if global.$dn_price_strategy? then global.$dn_price_strategy else 0) + ')'" filter="error"/></do_if>
-          <!-- SWAP: Ware-REF-keyed Buffer → String-keyed Live-Tabellen. Die Buffer
-               werden ueber mehrere Frames per Ref-Key befuellt (String-Keys lassen
-               sich cross-frame nicht an eine Tabelle anhaengen). Die fuer Lua-Consumer
-               + Collector noetigen String-Keys ($ware.id) werden in einer LOKALEN
-               Tabelle aufgebaut (lokale Vars sind instanz-frisch → String-Key-Writes
-               erlaubt) und dann als GANZES einmalig ins persistente Global zugewiesen.
-               Direktes String-Keying des Globals scheitert, weil das Global aus einer
-               frueheren Cue-Instanz stammt (Reset auf table[] aendert das nicht) —
-               siehe lp_out unten, dasselbe Muster. -->
+          <!-- SWAP.
+               ROOT CAUSE (in-game verifiziert): Der Fehler "Failed to set table[].<key>"
+               entsteht NICHT durch den Key-Typ, sondern durch den WERT: einen ganzen
+               Tabellen-/Component-Wert, der DIREKT aus einem Element eines in einem
+               FRUEHEREN Frame gebauten Globals gelesen (global.$T.{$key}) und wholesale
+               in eine andere Tabelle geschrieben wird, lehnt die Engine ab. Was NACHWEISLICH
+               funktioniert: (a) frisch inline gebaute Werte (Monolith 9e0bbc4 + Buffer-Fill
+               oben), (b) Werte ueber eine LOKALE Var geroutet (Buffer-Fill Z. ~1062:
+               $bsd_best), (c) Whole-Table-Assign global→global/blackboard.
+
+               PRICES → Lua braucht String-Keys (Blackboard pairs()). Darum pro Ware eine
+               FRISCHE Inline-Tabelle aus Skalar-Reads bauen (Skalar-Reads aus cross-frame
+               Globals sind ok, siehe $twc-Muster) und string-keyed in eine lokale Tabelle
+               legen; die lokale Tabelle als Ganzes ins Global zuweisen (= Monolith-Muster). -->
           <set_value name="$mp_local" exact="table[]"/>
           <do_if value="@global.$dn_sb_prices.keys.count">
             <set_value name="$mp_keys" exact="global.$dn_sb_prices.keys.list"/>
             <do_all exact="$mp_keys.count" counter="$mpi">
               <set_value name="$mpw" exact="$mp_keys.{$mpi}"/>
-              <set_value name="$mp_local.{$mpw.id}" exact="global.$dn_sb_prices.{$mpw}"/>
+              <set_value name="$mp_e" exact="global.$dn_sb_prices.{$mpw}"/>
+              <set_value name="$mp_local.{$mpw.id}"
+                         exact="table[$buy=$mp_e.$buy, $sell=$mp_e.$sell, $set_buy=$mp_e.$set_buy, $set_sell=$mp_e.$set_sell]"/>
             </do_all>
           </do_if>
           <set_value name="global.$dn_managed_prices" exact="$mp_local"/>
-          <set_value name="$bd_local" exact="table[]"/>
-          <do_if value="@global.$dn_sb_best_sell_dc.keys.count">
-            <set_value name="$bd_keys" exact="global.$dn_sb_best_sell_dc.keys.list"/>
-            <do_all exact="$bd_keys.count" counter="$bdi">
-              <set_value name="$bdw" exact="$bd_keys.{$bdi}"/>
-              <set_value name="$bd_local.{$bdw.id}" exact="global.$dn_sb_best_sell_dc.{$bdw}"/>
-            </do_all>
-          </do_if>
-          <set_value name="global.$dn_best_sell_dc" exact="$bd_local"/>
+          <!-- BEST_SELL_DC → nur MD-Consumer (Collector). Bleibt REF-keyed: kein
+               Element-weises Re-Keying (das war die Fehlerquelle). Atomischer Swap per
+               Whole-Table-Assign ueber eine lokale Var. Consumer liest per Ware-Ref-Key. -->
+          <set_value name="$bd_all" exact="if global.$dn_sb_best_sell_dc? and @global.$dn_sb_best_sell_dc.keys.count then global.$dn_sb_best_sell_dc else table[]"/>
+          <set_value name="global.$dn_best_sell_dc" exact="$bd_all"/>
           <set_value name="player.entity.$DN_ManagedPrices" exact="global.$dn_managed_prices"/>
           <set_value name="player.entity.$dn_manage_prices"
                      exact="if global.$dn_manage_prices? then global.$dn_manage_prices else 0"/>
@@ -1307,16 +1310,19 @@
               <set_value name="player.entity.$DN_SyncJobs.{$myseq}"
                          exact="table[$ref=global.$dn_sync_refdc, $tgt=$tgt_dc, $prio=global.$dn_sync_dc_prio]"/>
               <do_if value="global.$dn_sync_lp_active">
-                <!-- Ware-REF-keyed lp-Buffer → String-keyed Tabelle fuer Lua (in
-                     DIESEM Frame, wo String-Key-Writes funktionieren). Leere
-                     Tabelle bleibt angehaengt (lp_active steuert das Anhaengen,
-                     nicht der Inhalt) — Semantik wie zuvor. -->
+                <!-- Ware-REF-keyed lp-Buffer → String-keyed Tabelle fuer Lua. Wie beim
+                     Prices-Swap: pro Ware eine FRISCHE Inline-Tabelle aus Skalar-Reads
+                     bauen (nicht den cross-frame Tabellen-Wert wholesale kopieren — das
+                     wirft "Failed to set table[]"). Leere Tabelle bleibt angehaengt
+                     (lp_active steuert das Anhaengen, nicht der Inhalt). -->
                 <set_value name="$lp_out" exact="table[]"/>
                 <do_if value="global.$dn_sync_lp_prices? and @global.$dn_sync_lp_prices.keys.count">
                   <set_value name="$lp_okeys" exact="global.$dn_sync_lp_prices.keys.list"/>
                   <do_all exact="$lp_okeys.count" counter="$lpoi">
                     <set_value name="$lpow" exact="$lp_okeys.{$lpoi}"/>
-                    <set_value name="$lp_out.{$lpow.id}" exact="global.$dn_sync_lp_prices.{$lpow}"/>
+                    <set_value name="$lp_e"  exact="global.$dn_sync_lp_prices.{$lpow}"/>
+                    <set_value name="$lp_out.{$lpow.id}"
+                               exact="table[$buy=$lp_e.$buy, $sell=$lp_e.$sell, $set_buy=$lp_e.$set_buy, $set_sell=$lp_e.$set_sell]"/>
                   </do_all>
                 </do_if>
                 <set_value name="player.entity.$DN_SyncJobs.{$myseq}.$LocalPrices" exact="$lp_out"/>
@@ -4581,9 +4587,9 @@
                                Bedarfs-/Fuellstand-Prioritaeten ueberschreibt. -->
                           <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
                                         and global.$dn_best_sell_dc?">
-                            <set_value name="$wid_b" exact="$w.id"/>
-                            <do_if value="global.$dn_best_sell_dc.{$wid_b}?
-                                          and global.$dn_best_sell_dc.{$wid_b} == $dst">
+                            <!-- REF-keyed (siehe Prices-Swap): per Ware-Ref lesen, nicht per id-String. -->
+                            <do_if value="global.$dn_best_sell_dc.{$w}?
+                                          and global.$dn_best_sell_dc.{$w} == $dst">
                               <set_value name="$price_boost" exact="if global.$dn_price_boost_magnitude? then global.$dn_price_boost_magnitude else 8"/>
                               <set_value name="$prio" exact="$prio + $price_boost"/>
                               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     Preis-Boost: ' + $dst.name + ' ist beste Verkaufs-DC fuer ' + $w.id + ' +' + $price_boost + ' -> prio=' + $prio" filter="error"/></do_if>
