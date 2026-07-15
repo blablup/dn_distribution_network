@@ -562,41 +562,83 @@ end
 -- markiert → "Nur eigene Reichweite"), wird AUSSCHLIESSLICH sie verwendet; es
 -- gibt KEINEN Fallback auf den netzweiten Preis. Waren ohne lokalen NPC fehlen
 -- in der Tabelle und bekommen daher keinen Override.
+-- WICHTIG (FFI): Preis-Overrides ueber die exe-injizierten BARE Globals setzen/
+-- loeschen (SetContainerWarePriceOverride / ClearContainerWarePriceOverride), wie
+-- das Vanilla-Stationsmenue -- NICHT ueber ffi.C.*: die rohe C-Variante ist
+-- "restricted" (Protected UI mode ab X4 7.5) und wirft "Access to FFI function ...
+-- is restricted!". Beide setzen nur den Preis DIESER Station (DC), nie den Markt.
 local function applyManagedPrices(pid, tgtID64, localPrices)
-    local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
-    if not (flag == 1 or flag == true) then return end
-    local isLocal = (type(localPrices) == "table")
-    local mp = isLocal and localPrices or GetNPCBlackboard(pid, "$DN_ManagedPrices")
-    if type(mp) ~= "table" then return end
+    local dcKey = "dc" .. tostring(tgtID64)
 
-    local nSet = 0
-    for ware, e in pairs(mp) do
-        if type(e) == "table" then
-            -- Aeusserer Key ist die Ware-ID-String (evtl. mit $-Prefix durch die Bridge)
-            local wareid = tostring(ware):gsub("^%$", "")
-            local setBuy  = e["$set_buy"]  or e.set_buy
-            local setSell = e["$set_sell"] or e.set_sell
-            if setBuy then
-                local p = e["$buy"] or e.buy
-                if type(p) == "number" and p > 0 then
-                    if pcall(function() C.SetContainerWarePriceOverride(tgtID64, wareid, true, math.floor(p)) end) then
-                        nSet = nSet + 1
+    -- Von uns zuletzt gesetzte Overrides dieser DC -- persistente Blackboard-Map
+    -- (ueberlebt Speichern/Laden, analog $dn_saved_limit_locks). Damit beim
+    -- Deaktivieren des Festpreis-Schalters ODER wenn eine Ware aus dem Netz faellt
+    -- GENAU unsere Overrides wieder entfernt werden, ohne fremde, vom Spieler
+    -- manuell gesetzte Preise anzutasten. Nicht-numerische Keys ("dc"..id, "ware|B")
+    -- -> sicher vor der Blackboard-Integer-Key-Wandlung.
+    --   $dn_saved_price_overrides = { ["dc"..id] = { ["ware|B"]=true, ["ware|S"]=true } }
+    local allPrev = GetNPCBlackboard(pid, "$dn_saved_price_overrides")
+    if type(allPrev) ~= "table" then allPrev = {} end
+    local prev = allPrev[dcKey]
+    if type(prev) ~= "table" then prev = {} end
+
+    -- Ziel-Zustand bestimmen: bei deaktivierten Festpreisen (oder unbrauchbarer
+    -- Tabelle) ist desired leer -> der Reconcile entfernt alle unsere Overrides.
+    local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
+    local enabled = (flag == 1 or flag == true)
+    local isLocal = (type(localPrices) == "table")
+    local desired = {}   -- ["ware|B"/"ware|S"] = Preis
+    if enabled then
+        local mp = isLocal and localPrices or GetNPCBlackboard(pid, "$DN_ManagedPrices")
+        if type(mp) == "table" then
+            for ware, e in pairs(mp) do
+                if type(e) == "table" then
+                    -- Aeusserer Key = Ware-ID-String (evtl. $-Prefix durch die Bridge).
+                    -- set_buy/set_sell kommen als 0/1 (Zahl) -- in Lua ist 0 TRUTHY,
+                    -- daher explizit auf 1/true pruefen.
+                    local wareid = tostring(ware):gsub("^%$", "")
+                    local setBuy  = e["$set_buy"]  or e.set_buy
+                    local setSell = e["$set_sell"] or e.set_sell
+                    if setBuy == 1 or setBuy == true then
+                        local p = e["$buy"] or e.buy
+                        if type(p) == "number" and p > 0 then desired[wareid .. "|B"] = math.floor(p) end
                     end
-                end
-            end
-            if setSell then
-                local p = e["$sell"] or e.sell
-                if type(p) == "number" and p > 0 then
-                    if pcall(function() C.SetContainerWarePriceOverride(tgtID64, wareid, false, math.floor(p)) end) then
-                        nSet = nSet + 1
+                    if setSell == 1 or setSell == true then
+                        local p = e["$sell"] or e.sell
+                        if type(p) == "number" and p > 0 then desired[wareid .. "|S"] = math.floor(p) end
                     end
                 end
             end
         end
     end
-    if nSet > 0 then
-        log(string.format("  Festpreise: %d Preis-Overrides gesetzt (DC %s%s)",
-            nSet, tostring(tgtID64), isLocal and ", LOKAL" or ""))
+
+    local nSet, nClr = 0, 0
+    -- 1) Entfernen, was wir frueher setzten und nun nicht mehr gewuenscht ist.
+    for key in pairs(prev) do
+        if not desired[key] then
+            local ware, side = key:match("^(.-)|([BS])$")
+            if ware and pcall(function() ClearContainerWarePriceOverride(tgtID64, ware, side == "B") end) then
+                nClr = nClr + 1
+            end
+        end
+    end
+    -- 2) Gewuenschte Overrides setzen/aktualisieren.
+    local now = {}
+    for key, price in pairs(desired) do
+        local ware, side = key:match("^(.-)|([BS])$")
+        if ware and pcall(function() SetContainerWarePriceOverride(tgtID64, ware, side == "B", price) end) then
+            now[key] = true
+            nSet = nSet + 1
+        end
+    end
+
+    -- Tracking persistieren (leere DC-Eintraege entfernen -> Map schlank halten).
+    allPrev[dcKey] = next(now) and now or nil
+    pcall(function() SetNPCBlackboard(pid, "$dn_saved_price_overrides", allPrev) end)
+
+    if nSet > 0 or nClr > 0 then
+        log(string.format("  Festpreise: %d gesetzt, %d entfernt (DC %s%s)",
+            nSet, nClr, tostring(tgtID64), (enabled and isLocal) and ", LOKAL" or ""))
     end
 end
 
