@@ -66,6 +66,60 @@ raw table keys).
 
 ---
 
+## Ware-Sync Phase Machine
+
+The Ware-Sync used to run as a single monolithic loop, which caused a visible
+micro-stutter on large networks. It is now a **multi-frame phase machine**: the
+work is split into phases and time-sliced across frames so no single frame does
+too much.
+
+- **Phases** — `Start → Prices → DC` (the DC phase then feeds the downstream
+  Collector/Sell loops). The current phase is held in `global.$dn_sync_phase`;
+  each phase re-enters the dispatcher `DN_Do_Sync` via `signal_cue DN_Sync_Next`
+  (a 1 ms relay). Work is chunked per frame: the price phase processes ~1 ware
+  per frame, the DC phase a handful of tasks per DC per frame, the demand scan a
+  few factories per frame.
+- **Single-flight** — only one cycle runs at a time; a watchdog discards a hung
+  cycle. `DN_Sync_Request` is the sole entry point (timer, force, and loop all
+  funnel through it).
+- **Double-buffering** — each phase fills a private build buffer (`$dn_sb_*`)
+  across its frames, then atomically swaps it into the live global at phase end.
+  Consumers therefore always read a *complete* table, never a half-built one.
+- **Reach cache** — the galaxy is scanned once per cycle; each DC's reach (in-range
+  NPC stations + max jump count) is cached and refreshed every 3rd cycle, or
+  immediately when marked dirty (DC add/remove, force-sync, save-load).
+- **Managed prices (festpreise)** — computed in the Prices phase and pushed to
+  Lua via `$DN_ManagedPrices` + the `$dn_manage_prices` flag. `dn_sync.lua` sets
+  each DC station's local buy/sell price with the **exe-injected bare global**
+  `SetContainerWarePriceOverride` (NOT `ffi.C.*`, which is "restricted" under
+  Protected UI mode). Overrides DN set are tracked in `$dn_saved_price_overrides`
+  and reconciled every cycle, so disabling the feature (or a ware leaving the
+  network) clears exactly DN's own overrides — the player's manual prices are
+  left untouched.
+- **String table-key rule** — a string used as a table key pushed to Lua must be
+  a `$`-prefixed identifier (`.{'$' + $id}`); the Lua side strips the `$`. A bare
+  string key is rejected by X4 9.x (`Failed to set table[]`).
+
+### Known trade-offs (multi-frame timing)
+
+Because the work is spread across frames, a few caches update at slightly
+different phase boundaries. All are **transient and self-correct on the next
+cycle** — accepted as the cost of eliminating the stutter:
+
+- **Torn price/routing caches** — `best_sell_dc` and `managed_prices` go live at
+  the end of the Prices phase, while `sell_pull` / `sell_best` swap at the end of
+  the DC phase. The concurrent Collector/Sell loop can briefly see a mix of new
+  and old values → momentarily sub-optimal surplus routing during the sync window.
+- **Reach staleness on skill-up** — a DC manager's trade-skill level-up changes
+  its jump range but is not a cache-invalidation trigger; newly-reachable stations
+  are picked up within ≤3 cycles (at the next periodic reach refresh).
+- **Mid-sync festpreise toggle** — toggling managed prices off *while* a sync is
+  already walking its phases can leave a one-cycle split state (global prices were
+  already computed and pushed; local-price DCs processed after the toggle are
+  skipped). Fully honored on the next cycle.
+
+---
+
 ## Persistence
 
 All persistent state lives on `player.entity`, which is saved with the game.
@@ -95,6 +149,8 @@ save/load cycles.
 | `$dn_saved_autoconfig_max_pct` | number | Auto-config: max cargo share per ware (default 0.15) |
 | `$dn_saved_autoconfig_in_loop` | number | Auto-config: run in sync loop (0/1) |
 | `$dn_saved_autoconfig_all_wares` | number | Ware-selection mode (0=economy, 1=+drones, 2=all, 3=+drones+build parts) |
+| `$dn_saved_manage_prices` | number | Managed-prices (festpreise) feature toggle (0/1) |
+| `$dn_saved_price_overrides` | table | Per-DC record of the buy/sell price overrides DN has set (`{["dc"..id] = {["ware\|B"]=true, …}}`), so they can be cleared precisely when the feature is disabled or a ware leaves the network. The player's own manual prices are never tracked or touched. |
 | `$dn_network_trade` | table | Per-ware sell/buy thresholds and one-shot quantities for the Network Trade UI |
 
 ### Ship pilot keys

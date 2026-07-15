@@ -51,8 +51,14 @@ On each Ware-Sync cycle the loop:
 4. For each ware on each target DC: calculates the rescaled buy and sell limits
    and writes them via `SetContainerBuyLimitOverride` / `SetContainerSellLimitOverride`.
 5. Copies per-ware trade rules via `SetContainerTradeRule`.
+6. If **managed prices (festpreise)** are enabled, sets each DC's local buy/sell
+   price via `SetContainerWarePriceOverride`, and clears them again when the
+   feature is switched off.
 
-See [Internals](internals.md) for the full technical architecture.
+The cycle runs as a **multi-frame phase machine** — the work is spread across
+several frames instead of one big burst, so large networks no longer cause a
+micro-stutter. See [Internals](internals.md) for the full technical architecture
+(phases, double-buffering, reach cache, and the known multi-frame trade-offs).
 
 ---
 

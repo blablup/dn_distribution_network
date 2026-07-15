@@ -9,6 +9,50 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ---
 
+## [1.2.12] — 2026-07-15
+
+### Added
+- **Sector ware ban** (opt-in, *Settings → Extension Options*). DCs now ignore
+  wares that are illegal in the DC's own sector — no buy offer, no storage
+  allocation, and own traders/collectors skip them — so illegal goods no longer
+  pile up in a sector where they can't be sold. Surplus already in a banned DC
+  still drains out via other (legal) DCs; the sell offer is never zeroed.
+  Detection uses `illegalto.{zone.policefaction}.{faction.player}`.
+
+### Performance
+- **Ware-Sync rewritten as a multi-frame phase machine** — eliminates the
+  micro-stutter the monolithic sync caused on large networks. The work is now
+  time-sliced across frames: one galaxy scan per cycle, a per-DC reach cache
+  (refreshed every 3rd cycle / on change), sliced price + DC + demand phases,
+  and double-buffered caches that are swapped atomically so consumers never read
+  a half-built table. See [Internals](docs/internals.md#ware-sync-phase-machine).
+
+### Fixed
+- **Managed prices (festpreise) now actually apply.** The feature had never
+  worked; two stacked bugs hid each other:
+  1. The price table reached Lua **empty** — a string used as an MD table key
+     must be a `$`-prefixed identifier (`.{'$' + $id}`); a bare string key is
+     rejected on X4 9.x (`Failed to set table[]`).
+  2. Fixing (1) revealed the price override never applied — `SetContainerWarePriceOverride`
+     is **"restricted" via `ffi.C.*`** (Protected UI mode). It is now called as
+     the exe-injected **bare global** (as the vanilla station menu does). Only
+     the DC station's local price is set, never the global market.
+- **Festpreise are cleared when disabled.** Overrides DN set are tracked and
+  reconciled each cycle, so switching the feature off (or a ware leaving the
+  network) removes exactly DN's own overrides — the player's manual prices are
+  left untouched. Persisted across save/load.
+- A Lua truthy-zero bug: MD booleans arrive as `0`/`1` numbers and `0` is truthy
+  in Lua — the set-buy/set-sell flags are now checked as `== 1`.
+
+### Known limitations
+- The multi-frame sync introduces a few **transient** cache-timing effects
+  (torn price/routing caches during the sync window, ≤3-cycle reach staleness
+  after a manager skill level-up, a one-cycle split if festpreise are toggled
+  mid-sync). All self-correct on the next cycle — see
+  [Internals → Known trade-offs](docs/internals.md#known-trade-offs-multi-frame-timing).
+
+---
+
 ## [1.2.11] — 2026-07-06
 
 ### Fixed
