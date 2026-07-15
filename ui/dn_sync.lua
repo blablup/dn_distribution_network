@@ -584,7 +584,11 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
 
     -- Ziel-Zustand bestimmen: bei deaktivierten Festpreisen (oder unbrauchbarer
     -- Tabelle) ist desired leer -> der Reconcile entfernt alle unsere Overrides.
+    -- flag == nil bedeutet: MD hat den Zustand fuer diesen Zyklus noch NICHT
+    -- gespiegelt. Dann NICHTS tun (weder setzen noch clearen) — sonst wuerde ein
+    -- nil-Flag wie "deaktiviert" behandelt und alle Overrides faelschlich entfernt.
     local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
+    if flag == nil then return end
     local enabled = (flag == 1 or flag == true)
     local isLocal = (type(localPrices) == "table")
     local desired = {}   -- ["ware|B"/"ware|S"] = Preis
@@ -614,11 +618,19 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
 
     local nSet, nClr = 0, 0
     -- 1) Entfernen, was wir frueher setzten und nun nicht mehr gewuenscht ist.
-    for key in pairs(prev) do
-        if not desired[key] then
-            local ware, side = key:match("^(.-)|([BS])$")
-            if ware and pcall(function() ClearContainerWarePriceOverride(tgtID64, ware, side == "B") end) then
-                nClr = nClr + 1
+    --    NUR clearen, wenn wir den Soll-Zustand sicher kennen: entweder explizit
+    --    DEAKTIVIERT (echtes Aus -> alles entfernen), oder AKTIV mit nicht-leerem
+    --    desired (echte Daten -> ueberholte Waren entfernen). Ein leeres desired bei
+    --    AKTIV heisst i.d.R. "Tabelle diesen Zyklus (noch) leer" -> NICHT clearen
+    --    (verhindert Flackern, waehrend MD die Preise gerade neu aufbaut).
+    local doClears = (not enabled) or (next(desired) ~= nil)
+    if doClears then
+        for key in pairs(prev) do
+            if not desired[key] then
+                local ware, side = key:match("^(.-)|([BS])$")
+                if ware and pcall(function() ClearContainerWarePriceOverride(tgtID64, ware, side == "B") end) then
+                    nClr = nClr + 1
+                end
             end
         end
     end
@@ -632,9 +644,14 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
         end
     end
 
-    -- Tracking persistieren (leere DC-Eintraege entfernen -> Map schlank halten).
-    allPrev[dcKey] = next(now) and now or nil
-    pcall(function() SetNPCBlackboard(pid, "$dn_saved_price_overrides", allPrev) end)
+    -- Tracking NUR bei autoritativem Zustand (doClears) persistieren; bei
+    -- transient leerem desired (nicht doClears) bleibt prev unangetastet, sonst
+    -- ginge die Tracking-Info verloren und ein spaeteres Clear waere unmoeglich.
+    -- (leere DC-Eintraege entfernen -> Map schlank halten.)
+    if doClears then
+        allPrev[dcKey] = next(now) and now or nil
+        pcall(function() SetNPCBlackboard(pid, "$dn_saved_price_overrides", allPrev) end)
+    end
 
     if nSet > 0 or nClr > 0 then
         log(string.format("  Festpreise: %d gesetzt, %d entfernt (DC %s%s)",
