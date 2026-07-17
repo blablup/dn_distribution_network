@@ -1,8 +1,8 @@
 -- ============================================================
 -- Distribution Network – dn_sync.lua
--- Synchronisiert Wareneinstellungen von Referenz-DC auf alle DCs.
--- Prio-DCs bekommen höhere Kauf-Limits (prio_max_pct).
--- Normale DCs werden auf prio_min_pct gekappt.
+-- Synchronizes ware settings from the reference DC to all DCs.
+-- Prio DCs get higher buy limits (prio_max_pct).
+-- Normal DCs are capped at prio_min_pct.
 -- ============================================================
 
 local ffi = require("ffi")
@@ -42,11 +42,11 @@ ffi.cdef [[
     double  GetContainerWareProduction(UniverseID containerid, const char* wareid, bool ignorestate);
 ]]
 
--- Preis-Override-FFI separat + defensiv: diese Funktionen sind vom Spielkern
--- bereits deklariert. Eine identische Re-Deklaration ist ok, ein evtl.
--- Signatur-Mismatch wuerde aber den ganzen cdef-Block oben sprengen — daher
--- in einen eigenen pcall. Schlaegt es fehl, sind die Funktionen via ffi.C
--- (Kern-Deklaration) trotzdem erreichbar.
+-- Price-override FFI separate + defensive: these functions are already
+-- declared by the game core. An identical re-declaration is ok, but a
+-- possible signature mismatch would blow up the whole cdef block above -- so
+-- put it in its own pcall. If it fails, the functions are still reachable via
+-- ffi.C (core declaration) anyway.
 pcall(function()
     ffi.cdef [[
         int64_t GetContainerWarePrice(UniverseID containerid, const char* wareid, bool buyprice);
@@ -56,9 +56,9 @@ pcall(function()
     ]]
 end)
 
--- Reservierungen geplanter Transfers (X4-Game-Mechanik) – separat + defensiv,
--- da diese Funktion evtl. schon vom Kern deklariert ist. buy=false → ausgehende
--- (Verkaufs-)Reservierungen, buy=true → eingehende (Kauf-)Reservierungen.
+-- Reservations of planned transfers (X4 game mechanic) - separate + defensive,
+-- since this function may already be declared by the core. buy=false -> outgoing
+-- (sell) reservations, buy=true -> incoming (buy) reservations.
 pcall(function()
     ffi.cdef [[
         uint32_t GetWareReservationsForWare(UniverseID containerid, const char* wareid, bool buy);
@@ -71,7 +71,7 @@ local function log(msg)
     end
 end
 
--- Component-Referenz → uint64
+-- Component reference -> uint64
 local function toID64(value)
     if value == nil then return 0 end
     local t = type(value)
@@ -92,10 +92,10 @@ local function getPlayerId()
     return ConvertStringToLuaID(tostring(current))
 end
 
--- Storage-Limit-Override setzen (Frachtraumzuweisung). Bevorzugt die GLOBALE
--- X4-Funktion (funktioniert im UI-Lua-Kontext, wie im Netzwerk-Handel-Tab
--- bewiesen); faellt auf die C.-FFI-Variante zurueck. Liefert true wenn nach dem
--- Setzen ein Override aktiv ist (Read-Back zur Verifikation im Log).
+-- Set storage-limit override (cargo-bay allocation). Prefers the GLOBAL
+-- X4 function (works in the UI-Lua context, as proven in the network-trade tab);
+-- falls back to the C.-FFI variant. Returns true if an override is active after
+-- setting (read-back for verification in the log).
 local function setStockOverride(id64, ware, units)
     units = math.floor(units)
     if units < 0 then units = 0 end
@@ -104,8 +104,8 @@ local function setStockOverride(id64, ware, units)
     else
         pcall(function() C.SetContainerStockLimitOverride(id64, ware, units) end)
     end
-    -- Read-Back: die GLOBALE Funktion liefert verlaessliche Ergebnisse; die reine
-    -- C.-FFI-Variante meldet hier faelschlich immer false (siehe Netzwerk-Handel-Tab).
+    -- Read-back: the GLOBAL function returns reliable results; the pure
+    -- C.-FFI variant wrongly always reports false here (see network-trade tab).
     local has = false
     if type(HasContainerStockLimitOverride) == "function" then
         pcall(function() has = HasContainerStockLimitOverride(id64, ware) end)
@@ -115,7 +115,7 @@ local function setStockOverride(id64, ware, units)
     return has
 end
 
--- Cargo-Kapazitäten nach Transport-Typ
+-- Cargo capacities by transport type
 local function getCargoCapacities(id64)
     local caps = {}
     local n = C.GetNumCargoTransportTypes(id64, true)
@@ -129,7 +129,7 @@ local function getCargoCapacities(id64)
     return caps
 end
 
--- Alle Waren + Einstellungen einer Station lesen
+-- Read all wares + settings of a station
 local function collectWareData(id64)
     local luaID = ConvertStringToLuaID(tostring(id64))
     local products, tradewares, cargoWares
@@ -166,7 +166,7 @@ local function collectWareData(id64)
         end
         local capForWare   = caps[transport] or 0
         local storageLimit = 0
-        -- GetWareProductionLimit ist eine globale X4-Funktion (nicht in FFI cdef)
+        -- GetWareProductionLimit is a global X4 function (not in FFI cdef)
         if type(GetWareProductionLimit) == "function" then
             storageLimit = GetWareProductionLimit(id64, ware) or 0
         end
@@ -203,9 +203,9 @@ local function collectWareData(id64)
     return { id64 = id64, wares = wares, wareMap = wareMap, caps = caps }
 end
 
--- Einzelne Ware nach AddTradeWare nachladen — vermeidet teuren Full-Station-
--- Rescan, der bei vielen Waren tausende FFI-Calls in einem Event-Callback macht
--- (Crash-Risiko bei der Initial-Sync einer leeren DC).
+-- Reload a single ware after AddTradeWare -- avoids the expensive full-station
+-- rescan, which with many wares makes thousands of FFI calls in one event callback
+-- (crash risk during the initial sync of an empty DC).
 local function loadSingleWare(tgtID64, ware, tgtData)
     if not tgtData then return nil end
     local transport, volume = "container", 1
@@ -254,9 +254,9 @@ local function loadSingleWare(tgtID64, ware, tgtData)
     return entry
 end
 
--- Ware lokal gesperrt? Wert-Konvention 1 (X4-Blackboard speichert booleans nicht
--- zuverlaessig zurueck) — daher truthy (nicht-nil, nicht-0) statt == true pruefen.
--- Defensiv auch den $-praefixierten Key beruecksichtigen.
+-- Ware locked locally? Value convention 1 (X4 blackboard does not store booleans
+-- back reliably) -- so check truthy (non-nil, non-0) instead of == true.
+-- Defensively also consider the $-prefixed key.
 local function isWareLocked(lockedWares, ware)
     if type(lockedWares) ~= "table" then return false end
     local v = lockedWares[ware]
@@ -264,7 +264,7 @@ local function isWareLocked(lockedWares, ware)
     return v ~= nil and v ~= 0 and v ~= false
 end
 
--- Sync eine Ziel-Station
+-- Sync one target station
 local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares, closedSellId, respectBans)
     mgSell = mgSell or {}
     mgBuy  = mgBuy  or {}
@@ -277,11 +277,11 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
         return { added = 0, buy = 0, sell = 0, rules = 0 }
     end
 
-    -- Sektor-Warenverbote: Polizei-Fraktion der Ziel-DC ueber ihre Zone ermitteln
-    -- (native Vanilla-Kette: station.zoneid -> zone.policefaction). Danach pro Ware
-    -- IsWareIllegalTo(ware,"player",pf) (lizenz-bewusst, exakt wie das Karten-Menue).
-    -- Alles defensiv: fehlt ein Feld/die Funktion, bleibt banPoliceFaction nil und
-    -- das Feature degradiert still zu "nichts verboten".
+    -- Sector ware bans: determine the police faction of the target DC via its zone
+    -- (native vanilla chain: station.zoneid -> zone.policefaction). Then per ware
+    -- IsWareIllegalTo(ware,"player",pf) (licence-aware, exactly like the map menu).
+    -- All defensive: if a field/the function is missing, banPoliceFaction stays nil and
+    -- the feature silently degrades to "nothing banned".
     local banPoliceFaction
     if respectBans then
         if type(IsWareIllegalTo) ~= "function" then
@@ -311,30 +311,30 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
             if tgt then
                 local tgtCap = tgtData.caps[src.transport] or 0
 
-                -- Ist diese Ware in der Jurisdiktion dieser DC illegal? (nur wenn
-                -- Feature an UND Polizei-Fraktion ermittelbar). banPoliceFaction ist
-                -- sonst nil -> banned=false -> unveraendertes Verhalten.
+                -- Is this ware illegal in this DC's jurisdiction? (only if the
+                -- feature is on AND the police faction is determinable). Otherwise
+                -- banPoliceFaction is nil -> banned=false -> unchanged behavior.
                 local banned = banPoliceFaction and IsWareIllegalTo(ware, "player", banPoliceFaction)
 
-                -- ── Frachtraumzuweisung prozentual von der Ref-DC kopieren ──
-                -- Der zugewiesene Lager-Anteil (StockLimitOverride) soll auf ALLEN
-                -- DCs prozentual gleich sein. Ref-Anteil = refLimit_m³ / refCap_m³,
-                -- auf Ziel-Kapazitaet umgerechnet und als Override gesetzt.
-                -- (Funktioniert im UI-Lua-Kontext; frueher faelschlich als
-                -- "sandboxed" ausgelassen.) BuyLimit unten bleibt fuer die
-                -- dynamische bedarfsbasierte Verteilung.
-                -- AUSNAHME: hat der Spieler das Lager-Limit dieser Ware auf DIESER
-                -- DC lokal gesperrt (NetTrade-Tab), wird es NICHT ueberschrieben.
-                -- tgt.storageLimit behaelt dann den aktuellen lokalen Wert (fuer die
-                -- Buy/Sell-Limit-Berechnung weiter unten).
+                -- ── Copy cargo-bay allocation proportionally from the ref DC ──
+                -- The assigned storage share (StockLimitOverride) should be
+                -- proportionally equal on ALL DCs. Ref share = refLimit_m3 / refCap_m3,
+                -- converted to the target capacity and set as an override.
+                -- (Works in the UI-Lua context; formerly wrongly skipped as
+                -- "sandboxed".) BuyLimit below remains for the
+                -- dynamic demand-based distribution.
+                -- EXCEPTION: if the player locked this ware's storage limit locally
+                -- on THIS DC (NetTrade tab), it is NOT overwritten.
+                -- tgt.storageLimit then keeps the current local value (for the
+                -- buy/sell-limit calculation further below).
                 local locked = isWareLocked(lockedWares, ware)
                 if locked then
                     log("  Frachtraum lokal gesperrt -> nicht synchronisiert: " .. tostring(ware))
                 elseif banned then
-                    -- Verbotene Ware: KEINEN neuen Lagerplatz reservieren. Bereits
-                    -- vorhandenen Bestand halten (minimaler Floor +2%, damit andere
-                    -- DCs ihn noch ueber das Sell-Angebot abziehen koennen); bei
-                    -- Bestand 0 gar kein Override -> die DC baut keinen Vorrat auf.
+                    -- Banned ware: reserve NO new storage space. Keep already
+                    -- existing stock (minimal floor +2%, so other DCs can still
+                    -- drain it via the sell offer); with
+                    -- stock 0 no override at all -> the DC builds up no reserve.
                     local keep = math.ceil((tgt.stock or 0) * 1.02)
                     if keep >= 1 then
                         if setStockOverride(tgtID64, ware, keep) then nOvr = nOvr + 1 end
@@ -348,46 +348,46 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     local srcCapM3 = srcData.caps[src.transport] or 0
                     local refFrac  = (srcCapM3 > 0) and (src.storageLimit * vol / srcCapM3) or 0
                     local tgtUnits = (tgtCap > 0) and math.floor(refFrac * tgtCap / vol) or 0
-                    -- UNTERGRENZE: das Lagerziel darf nie unter dem aktuell GELAGERTEN
-                    -- Bestand dieser DC (+2% Puffer) liegen, sonst stuende die Ware ueber
-                    -- 100% (passt nicht). So passt die netzwerkweite Menge garantiert.
+                    -- LOWER BOUND: the storage target must never be below this DC's
+                    -- currently STORED stock (+2% buffer), otherwise the ware would sit above
+                    -- 100% (does not fit). This guarantees the network-wide amount fits.
                     local tgtFloor = math.ceil((tgt.stock or 0) * 1.02)
                     if tgtUnits < tgtFloor then tgtUnits = tgtFloor end
                     if tgtUnits >= 1 and setStockOverride(tgtID64, ware, tgtUnits) then
                         nOvr = nOvr + 1
-                        -- Buy-Limit (unten) soll dem neuen Lagerziel entsprechen.
+                        -- Buy limit (below) should match the new storage target.
                         tgt.storageLimit = tgtUnits
                     end
                 end
 
                 -- ──────────────────────────────────────────────────────
-                -- Neue Logik: Mod erstellt automatisch Buy-Offers für DCs
-                -- damit Frachter zwischen ihnen verteilen können.
+                -- New logic: the mod automatically creates buy offers for DCs
+                -- so freighters can distribute between them.
                 --
-                -- Auf Ref-DC pro Ware:
-                --   "Stationseinstellung verwenden" gesetzt (ownRule=false)
-                --     → Der Mod handhabt die Ware: setzt buy aktiv mit Limit basierend
-                --       auf Lagerfläche × capPct. Keine sell-offer (interne Verteilung).
-                --   "Keine Beschränkung" oder andere Regel gesetzt (ownRule=true)
-                --     → Spieler will diese Ware extern handeln: Regel + Limits 1:1 kopieren
+                -- On the ref DC per ware:
+                --   "Use station setting" set (ownRule=false)
+                --     -> The mod handles the ware: sets buy active with a limit based
+                --        on storage area x capPct. No sell offer (internal distribution).
+                --   "No restriction" or another rule set (ownRule=true)
+                --     -> Player wants to trade this ware externally: copy rule + limits 1:1
                 -- ──────────────────────────────────────────────────────
 
-                -- ─ Kauf ─
+                -- ─ Buy ─
                 if banned then
-                    -- Verbotene Ware: kein Kaufangebot -> die DC fragt sie nicht an.
-                    -- Kauf-Limit-Override entfernen. Das Sell-Angebot bleibt unten
-                    -- UNANGETASTET, damit andere (legale) DCs vorhandenen Bestand
-                    -- noch abziehen koennen (gewollte Drainage).
+                    -- Banned ware: no buy offer -> the DC does not request it.
+                    -- Remove buy-limit override. The sell offer below stays
+                    -- UNTOUCHED, so other (legal) DCs can still drain
+                    -- existing stock (intended drainage).
                     C.SetContainerWareIsBuyable(tgtID64, ware, false)
                     C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     log("  verbotene Ware -> nicht kaufbar (kein Kaufangebot): " .. tostring(ware))
                 elseif mgBuy[ware] then
-                    -- ── NetTrade-verwaltete Buy-Ware ──
-                    -- Wie bei mgSell: die NetTrade-Config (buy_pct) ist die Quelle der
-                    -- Wahrheit. Die Ware MUSS kaufbar sein, damit ein Kaufangebot
-                    -- existiert, das der 60s-NPC-Regel-Loop oeffnen/schliessen kann.
-                    -- Buy-Limit = storageLimit (gesamtes Lager kann gefuellt werden).
-                    -- KEINE feste TradeRule hier — das macht der Loop dynamisch.
+                    -- ── NetTrade-managed buy ware ──
+                    -- Like with mgSell: the NetTrade config (buy_pct) is the source of
+                    -- truth. The ware MUST be buyable so that a buy offer
+                    -- exists that the 60s NPC-rule loop can open/close.
+                    -- Buy limit = storageLimit (the entire storage can be filled).
+                    -- NO fixed TradeRule here -- the loop does that dynamically.
                     C.SetContainerWareIsBuyable(tgtID64, ware, true)
                     if tgt.storageLimit > 0 then
                         C.SetContainerBuyLimitOverride(tgtID64, ware, tgt.storageLimit)
@@ -396,7 +396,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
                 elseif src.buy.ownRule then
-                    -- User hat manuelle Regel auf Ref-DC → 1:1 kopieren
+                    -- User has a manual rule on the ref DC -> copy 1:1
                     C.SetContainerWareIsBuyable(tgtID64, ware, src.buy.allowed)
                     if src.buy.allowed and src.buy.override then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
@@ -406,61 +406,61 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     else
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
-                    -- mgBuy-Waren sind bereits oben behandelt → hier nur Nicht-
-                    -- verwaltete: Player-Regel 1:1 uebernehmen.
+                    -- mgBuy wares are already handled above -> here only non-
+                    -- managed: take over the player rule 1:1.
                     C.SetContainerTradeRule(tgtID64, src.buy.rule, "buy", ware, true)
                     nRule = nRule + 1
                 else
-                    -- Mod handhabt: Buy-Offer aktiv für interne Verteilung
+                    -- Mod handles it: buy offer active for internal distribution
                     C.SetContainerWareIsBuyable(tgtID64, ware, true)
                     if tgt.storageLimit > 0 then
-                        -- Buy-Limit = storageLimit (gesamtes Lager kann gefüllt werden)
+                        -- Buy limit = storageLimit (the entire storage can be filled)
                         C.SetContainerBuyLimitOverride(tgtID64, ware, tgt.storageLimit)
                         nBuy = nBuy + 1
                     else
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
-                    -- Keine ware-spezifische Override → globale Stationsregel ("Tausch nicht mit anderen") greift
-                    -- Wir machen NICHTS an der TradeRule, damit Player-Trades durchgehen.
-                    -- (Frühere Version SetContainerTradeRule(-1, ..., false) hat eigene Schiffe blockiert.)
+                    -- No ware-specific override -> the global station rule ("Trade only with own") applies
+                    -- We do NOTHING to the TradeRule so that player trades go through.
+                    -- (Earlier version SetContainerTradeRule(-1, ..., false) blocked own ships.)
                 end
 
-                -- ─ Verkauf ─
+                -- ─ Sell ─
                 if mgSell[ware] then
-                    -- ── NetTrade-verwaltete Sell-Ware ──
-                    -- Die NetTrade-Config (sell_pct) ist die Quelle der Wahrheit,
-                    -- NICHT der IsSellable-Status der Ref-DC. Die Ware MUSS verkaufbar
-                    -- sein, damit ueberhaupt ein Verkaufsangebot existiert, das der
-                    -- 60s-NPC-Regel-Loop oeffnen/schliessen kann. (Behebt: Eis war auf
-                    -- der Ref-DC IsSellable=false → kein Sell-Offer trotz sell_pct.)
-                    -- Sell-Limit = 0: eigene Frachter liefern ab Einheit 1 (kein
-                    -- Min-Fuellung-Floor → behebt Fabrik-Aushungern). NPC-Zugriff
-                    -- regelt der NPC-Regel-Loop dynamisch; daher KEINE feste TradeRule.
+                    -- ── NetTrade-managed sell ware ──
+                    -- The NetTrade config (sell_pct) is the source of truth,
+                    -- NOT the IsSellable status of the ref DC. The ware MUST be sellable
+                    -- so that a sell offer exists at all, which the
+                    -- 60s NPC-rule loop can open/close. (Fixes: ice was
+                    -- IsSellable=false on the ref DC -> no sell offer despite sell_pct.)
+                    -- Sell limit = 0: own freighters deliver from unit 1 (no
+                    -- min-fill floor -> fixes factory starvation). NPC access
+                    -- is regulated dynamically by the NPC-rule loop; hence NO fixed TradeRule.
                     C.SetContainerWareIsSellable(tgtID64, ware, true)
                     C.SetContainerSellLimitOverride(tgtID64, ware, 0)
                     nSell = nSell + 1
                     log(string.format("  sell-managed %s: sellable=true Limit=0 (Loop regelt NPC-Zugriff)", tostring(ware)))
                 elseif src.sell.ownRule then
-                    -- User-Regel: 1:1 kopieren (z.B. "Verkauf an alle")
+                    -- User rule: copy 1:1 (e.g. "sell to all")
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
                     if src.sell.allowed then
                         local refLimit = (tgt.storageLimit > 0) and tgt.storageLimit or tgtCap
                         local newLimit
                         if src.sell.override then
-                            -- Spieler hat auf der Ref-DC ein EXPLIZITES Sell-Limit gesetzt.
-                            -- Das zaehlt 1:1 — es wird NICHT auf die Min-Fuellung hochge-
-                            -- klammert. (Wer bewusst tiefer verkaufen will, darf das auch
-                            -- beim "Verkauf an alle".)
+                            -- The player set an EXPLICIT sell limit on the ref DC.
+                            -- That counts 1:1 -- it is NOT clamped up to the min-
+                            -- fill. (Whoever deliberately wants to sell lower may do so
+                            -- with "sell to all" too.)
                             newLimit = math.max(math.floor(src.sell.limitPct * refLimit / 100.0), 0)
                         else
-                            -- KEIN explizites Limit gesetzt → Schutz-Default: globale
-                            -- Min-Fuellung als Reserve, die NICHT an NPCs verkauft wird.
-                            -- Verhindert, dass eine "Verkauf an alle"-Ware ohne Limit bis
-                            -- auf 0 abverkauft wird.
+                            -- NO explicit limit set -> protective default: global
+                            -- min-fill as a reserve that is NOT sold to NPCs.
+                            -- Prevents a "sell to all" ware without a limit from being
+                            -- sold down to 0.
                             newLimit = math.floor((prioMinPct or 0) * refLimit)
                         end
-                        -- Validierungs-Log: zeigt ob explizites Limit oder Min-Fuellung-
-                        -- Default griff (laeuft nur fuer Waren mit eigener Verkaufsregel).
+                        -- Validation log: shows whether the explicit limit or the min-fill
+                        -- default applied (runs only for wares with their own sell rule).
                         log(string.format("  sell-to-all %s: Limit=%d (%s, refLimit=%d, prioMin=%.0f%%)",
                             tostring(ware), newLimit,
                             src.sell.override and "explizit" or "Min-Fuellung-Default",
@@ -474,31 +474,31 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     else
                         C.ClearContainerSellLimitOverride(tgtID64, ware)
                     end
-                    -- mgSell-Waren sind bereits oben behandelt → hier nur Nicht-
-                    -- verwaltete: Player-Regel 1:1 uebernehmen.
+                    -- mgSell wares are already handled above -> here only non-
+                    -- managed: take over the player rule 1:1.
                     C.SetContainerTradeRule(tgtID64, src.sell.rule, "sell", ware, true)
                 else
-                    -- Mod handhabt: KEIN Sell-Offer (Ware bleibt im Netzwerk)
-                    -- Frachter holen die Ware via internal trade direkt aus dem Lager
+                    -- Mod handles it: NO sell offer (ware stays in the network)
+                    -- Freighters fetch the ware via internal trade directly from storage
                     C.SetContainerWareIsSellable(tgtID64, ware, true)
                     if tgt.storageLimit > 0 then
-                        -- Sell-Limit auf 0 = "verkaufen wenn mehr als 0 da" → alle Ware verkaufbar
-                        -- Bei "Tausch nicht mit anderen" gehen NPC nicht ran, nur Player-Frachter
+                        -- Sell limit at 0 = "sell when more than 0 present" -> all ware sellable
+                        -- With "Trade only with own", NPCs do not touch it, only player freighters
                         C.SetContainerSellLimitOverride(tgtID64, ware, 0)
                         nSell = nSell + 1
                     end
-                    -- Sell TradeRule: normalerweise die globale Stationsregel wirken lassen.
-                    -- FIX (stale offene Sell-Regel): Diese Ware ist mod-verwaltet und wird
-                    -- NICHT vom 60s-Regel-Loop betreut (nicht in mgSell). Trägt sie dennoch
-                    -- eine EIGENE per-Ware-Sell-Regel, stammt die aus einer früheren Konfig
-                    -- (sell_pct war einmal >0 → der Loop hatte sie auf OFFEN geschaltet) und
-                    -- wird danach nirgends zurückgesetzt → NPCs kaufen die Ware dauerhaft.
-                    -- Reproduziert: advancedelectronics blieb auf EINER DC "Keine Beschränkung".
-                    -- Reset auf die ZU-Regel (value=true, exakt wie der Loop beim Schließen,
-                    -- :SetContainerTradeRule closedSellId "sell" — NICHT das value=false-Clear,
-                    -- das laut Buy-Zweig-Kommentar früher eigene Schiffe blockiert hat).
-                    -- Nur schalten wenn wirklich eine abweichende eigene Regel anliegt
-                    -- (kein FFI-Spam, nach dem ersten Reset ist es ein No-Op).
+                    -- Sell TradeRule: normally let the global station rule apply.
+                    -- FIX (stale open sell rule): This ware is mod-managed and is
+                    -- NOT tended by the 60s rule loop (not in mgSell). If it still carries
+                    -- its OWN per-ware sell rule, that stems from an earlier config
+                    -- (sell_pct was once >0 -> the loop had switched it to OPEN) and
+                    -- is never reset afterward -> NPCs buy the ware permanently.
+                    -- Reproduced: advancedelectronics stayed at "No restriction" on ONE DC.
+                    -- Reset to the CLOSED rule (value=true, exactly like the loop on closing,
+                    -- :SetContainerTradeRule closedSellId "sell" -- NOT the value=false clear,
+                    -- which per the buy-branch comment formerly blocked own ships).
+                    -- Only switch if a genuinely differing own rule is present
+                    -- (no FFI spam; after the first reset it is a no-op).
                     if closedSellId and closedSellId ~= 0 then
                         local hasOwn, curRid = false, 0
                         pcall(function() hasOwn = C.HasContainerOwnTradeRule(tgtID64, "sell", ware) end)
@@ -516,8 +516,8 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
         end
     end
 
-    -- Untergrenze auch fuer Ziel-eigene Waren ohne Ref-Pendant (Mining-Output etc.):
-    -- mindestens den aktuellen Bestand als Lagerziel sichern.
+    -- Lower bound also for target-own wares without a ref counterpart (mining output etc.):
+    -- secure at least the current stock as the storage target.
     for _, ware in ipairs(tgtData.wares) do
         local t = tgtData.wareMap[ware]
         local locked = isWareLocked(lockedWares, ware)
@@ -531,10 +531,10 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Source-Daten-Cache: collectWareData(refDC) ist teuer (alle Waren der Station).
--- Da MD jetzt N Lua-Events pro Sync-Zyklus schickt (1 pro Target-DC), würden wir
--- ohne Cache N-mal dieselbe Ref-DC neu analysieren. Cache wird invalidiert wenn
--- 5s ohne neuen Sync-Request vergangen sind ODER ref-ID wechselt.
+-- Source data cache: collectWareData(refDC) is expensive (all wares of the station).
+-- Since MD now sends N Lua events per sync cycle (1 per target DC), without a cache
+-- we would re-analyze the same ref DC N times. The cache is invalidated when
+-- 5s have passed without a new sync request OR the ref ID changes.
 -- ─────────────────────────────────────────────────────────────────────────────
 local srcCache = { id64 = 0, data = nil, t = 0 }
 local function getSourceData(refID64)
@@ -549,57 +549,57 @@ local function getSourceData(refID64)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Festpreise auf eine DC anwenden (Mod-managed buy/sell prices).
--- MD hat pro NetTrade-Ware den Zielpreis vorberechnet und unter
--- player.entity.$DN_ManagedPrices abgelegt (string-keyed → bridge-sicher).
--- Hier wird pro DC der Buy-/Sell-Preis-Override gesetzt.
---   set_buy/set_sell = welche Seite gesetzt werden soll
---   buy/sell         = Zielpreis (per Einheit)
--- Wenn das Feature aus ist → nichts tun (vorhandene Overrides bleiben).
+-- Apply fixed prices to a DC (mod-managed buy/sell prices).
+-- MD has pre-computed the target price per NetTrade ware and stored it under
+-- player.entity.$DN_ManagedPrices (string-keyed -> bridge-safe).
+-- Here the buy/sell price override is set per DC.
+--   set_buy/set_sell = which side should be set
+--   buy/sell         = target price (per unit)
+-- If the feature is off -> do nothing (existing overrides remain).
 -- ─────────────────────────────────────────────────────────────────────────────
--- localPrices: optionale, nur fuer DIESE DC gueltige Preis-Tabelle (gleiches
--- Format wie $DN_ManagedPrices). Ist sie gesetzt (DC mit $dn_local_prices
--- markiert → "Nur eigene Reichweite"), wird AUSSCHLIESSLICH sie verwendet; es
--- gibt KEINEN Fallback auf den netzweiten Preis. Waren ohne lokalen NPC fehlen
--- in der Tabelle und bekommen daher keinen Override.
--- WICHTIG (FFI): Preis-Overrides ueber die exe-injizierten BARE Globals setzen/
--- loeschen (SetContainerWarePriceOverride / ClearContainerWarePriceOverride), wie
--- das Vanilla-Stationsmenue -- NICHT ueber ffi.C.*: die rohe C-Variante ist
--- "restricted" (Protected UI mode ab X4 7.5) und wirft "Access to FFI function ...
--- is restricted!". Beide setzen nur den Preis DIESER Station (DC), nie den Markt.
+-- localPrices: optional price table valid only for THIS DC (same
+-- format as $DN_ManagedPrices). If it is set (DC marked with $dn_local_prices
+-- -> "Own reach only"), it is used EXCLUSIVELY; there
+-- is NO fallback to the network-wide price. Wares without a local NPC are missing
+-- in the table and therefore get no override.
+-- IMPORTANT (FFI): set/clear price overrides via the exe-injected BARE globals
+-- (SetContainerWarePriceOverride / ClearContainerWarePriceOverride), like
+-- the vanilla station menu -- NOT via ffi.C.*: the raw C variant is
+-- "restricted" (protected UI mode since X4 7.5) and throws "Access to FFI function ...
+-- is restricted!". Both set only the price of THIS station (DC), never the market.
 local function applyManagedPrices(pid, tgtID64, localPrices)
     local dcKey = "dc" .. tostring(tgtID64)
 
-    -- Von uns zuletzt gesetzte Overrides dieser DC -- persistente Blackboard-Map
-    -- (ueberlebt Speichern/Laden, analog $dn_saved_limit_locks). Damit beim
-    -- Deaktivieren des Festpreis-Schalters ODER wenn eine Ware aus dem Netz faellt
-    -- GENAU unsere Overrides wieder entfernt werden, ohne fremde, vom Spieler
-    -- manuell gesetzte Preise anzutasten. Nicht-numerische Keys ("dc"..id, "ware|B")
-    -- -> sicher vor der Blackboard-Integer-Key-Wandlung.
+    -- Overrides of this DC that we last set -- persistent blackboard map
+    -- (survives save/load, analogous to $dn_saved_limit_locks). So that when
+    -- deactivating the fixed-price switch OR when a ware drops out of the network
+    -- EXACTLY our overrides get removed again, without touching foreign prices
+    -- set manually by the player. Non-numeric keys ("dc"..id, "ware|B")
+    -- -> safe from the blackboard integer-key conversion.
     --   $dn_saved_price_overrides = { ["dc"..id] = { ["ware|B"]=true, ["ware|S"]=true } }
     local allPrev = GetNPCBlackboard(pid, "$dn_saved_price_overrides")
     if type(allPrev) ~= "table" then allPrev = {} end
     local prev = allPrev[dcKey]
     if type(prev) ~= "table" then prev = {} end
 
-    -- Ziel-Zustand bestimmen: bei deaktivierten Festpreisen (oder unbrauchbarer
-    -- Tabelle) ist desired leer -> der Reconcile entfernt alle unsere Overrides.
-    -- flag == nil bedeutet: MD hat den Zustand fuer diesen Zyklus noch NICHT
-    -- gespiegelt. Dann NICHTS tun (weder setzen noch clearen) — sonst wuerde ein
-    -- nil-Flag wie "deaktiviert" behandelt und alle Overrides faelschlich entfernt.
+    -- Determine target state: with fixed prices deactivated (or an unusable
+    -- table), desired is empty -> the reconcile removes all our overrides.
+    -- flag == nil means: MD has NOT yet mirrored the state for this cycle.
+    -- Then do NOTHING (neither set nor clear) -- otherwise a
+    -- nil flag would be treated like "deactivated" and all overrides wrongly removed.
     local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
     if flag == nil then return end
     local enabled = (flag == 1 or flag == true)
     local isLocal = (type(localPrices) == "table")
-    local desired = {}   -- ["ware|B"/"ware|S"] = Preis
+    local desired = {}   -- ["ware|B"/"ware|S"] = price
     if enabled then
         local mp = isLocal and localPrices or GetNPCBlackboard(pid, "$DN_ManagedPrices")
         if type(mp) == "table" then
             for ware, e in pairs(mp) do
                 if type(e) == "table" then
-                    -- Aeusserer Key = Ware-ID-String (evtl. $-Prefix durch die Bridge).
-                    -- set_buy/set_sell kommen als 0/1 (Zahl) -- in Lua ist 0 TRUTHY,
-                    -- daher explizit auf 1/true pruefen.
+                    -- Outer key = ware-ID string (possibly $-prefix from the bridge).
+                    -- set_buy/set_sell arrive as 0/1 (number) -- in Lua 0 is TRUTHY,
+                    -- hence check explicitly for 1/true.
                     local wareid = tostring(ware):gsub("^%$", "")
                     local setBuy  = e["$set_buy"]  or e.set_buy
                     local setSell = e["$set_sell"] or e.set_sell
@@ -617,12 +617,12 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
     end
 
     local nSet, nClr = 0, 0
-    -- 1) Entfernen, was wir frueher setzten und nun nicht mehr gewuenscht ist.
-    --    NUR clearen, wenn wir den Soll-Zustand sicher kennen: entweder explizit
-    --    DEAKTIVIERT (echtes Aus -> alles entfernen), oder AKTIV mit nicht-leerem
-    --    desired (echte Daten -> ueberholte Waren entfernen). Ein leeres desired bei
-    --    AKTIV heisst i.d.R. "Tabelle diesen Zyklus (noch) leer" -> NICHT clearen
-    --    (verhindert Flackern, waehrend MD die Preise gerade neu aufbaut).
+    -- 1) Remove what we set earlier and is now no longer desired.
+    --    Only clear if we know the target state for sure: either explicitly
+    --    DEACTIVATED (real off -> remove everything), or ACTIVE with a non-empty
+    --    desired (real data -> remove outdated wares). An empty desired while
+    --    ACTIVE usually means "table (still) empty this cycle" -> do NOT clear
+    --    (prevents flicker while MD is just rebuilding the prices).
     local doClears = (not enabled) or (next(desired) ~= nil)
     if doClears then
         for key in pairs(prev) do
@@ -634,7 +634,7 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
             end
         end
     end
-    -- 2) Gewuenschte Overrides setzen/aktualisieren.
+    -- 2) Set/update the desired overrides.
     local now = {}
     for key, price in pairs(desired) do
         local ware, side = key:match("^(.-)|([BS])$")
@@ -644,10 +644,10 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
         end
     end
 
-    -- Tracking NUR bei autoritativem Zustand (doClears) persistieren; bei
-    -- transient leerem desired (nicht doClears) bleibt prev unangetastet, sonst
-    -- ginge die Tracking-Info verloren und ein spaeteres Clear waere unmoeglich.
-    -- (leere DC-Eintraege entfernen -> Map schlank halten.)
+    -- Persist tracking ONLY in an authoritative state (doClears); with a
+    -- transiently empty desired (not doClears) prev stays untouched, otherwise
+    -- the tracking info would be lost and a later clear would be impossible.
+    -- (remove empty DC entries -> keep the map lean.)
     if doClears then
         allPrev[dcKey] = next(now) and now or nil
         pcall(function() SetNPCBlackboard(pid, "$dn_saved_price_overrides", allPrev) end)
@@ -660,30 +660,30 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- NetTrade NPC-Regel-Loop (Stufe 2b) – Schalt-Zustand pro DC/Ware.
--- Die OFFEN/ZU-Regel-IDs werden NICHT mehr von der Ref-DC erfasst (dort ist i.d.R.
--- nichts "offen", daher kam frueher faelschlich ueberall id=1 = ZU heraus). Statt-
--- dessen (Vanilla-Semantik aus menu_map.lua verifiziert):
---   OFFEN = "Keine Beschraenkung" = Dropdown-ID -1, value=true (NPCs erlaubt).
---   ZU    = Stations-Default-Regel des Ziel-DC (i.d.R. "Tausch nicht mit anderen"),
---           live via GetContainerTradeRuleID(dc, type, "") ermittelt, value=true.
---           Eigene Schiffe handeln darunter weiter, NPCs sind geblockt.
---   trSellApplied / trBuyApplied  "dcID|ware" -> zuletzt GESETZTE Regel-ID.
---     (Nicht mehr nur bool! Aendert der Spieler die konfigurierte OFFEN/ZU-Regel,
---      weicht der Cache-Wert von der neuen Soll-ID ab → die Regel wird erneut
---      geschaltet, obwohl der OFFEN/ZU-Zustand selbst unveraendert blieb.)
---   trStationApplied              "dcID|type" -> zuletzt gesetzte Stations-Default-
---     Regel-ID (ware=""). Wird im Sync je DC auf die konfigurierte ZU-Regel
---     gesetzt, damit ALLE DCs (und alle nicht explizit geschalteten Waren als
---     Default-Erbe) die gewuenschte ZU-Regel tragen.
+-- NetTrade NPC-rule loop (stage 2b) - switch state per DC/ware.
+-- The OPEN/CLOSED rule IDs are NO longer captured from the ref DC (there usually
+-- nothing is "open", so formerly id=1 = CLOSED wrongly came out everywhere). Instead
+-- (vanilla semantics verified from menu_map.lua):
+--   OPEN   = "No restriction" = dropdown ID -1, value=true (NPCs allowed).
+--   CLOSED = station-default rule of the target DC (usually "Trade only with own"),
+--           determined live via GetContainerTradeRuleID(dc, type, ""), value=true.
+--           Own ships keep trading under it, NPCs are blocked.
+--   trSellApplied / trBuyApplied  "dcID|ware" -> last SET rule ID.
+--     (No longer just bool! If the player changes the configured OPEN/CLOSED rule,
+--      the cache value deviates from the new target ID -> the rule is switched
+--      again, even though the OPEN/CLOSED state itself stayed unchanged.)
+--   trStationApplied              "dcID|type" -> last set station-default
+--     rule ID (ware=""). Set per DC in the sync to the configured CLOSED rule,
+--     so ALL DCs (and all wares not explicitly switched, as a
+--     default inheritance) carry the desired CLOSED rule.
 -- ─────────────────────────────────────────────────────────────────────────────
 local trSellApplied    = {}
 local trBuyApplied     = {}
 local trStationApplied = {}
 
--- Aus den (vom Regel-Loop befuellten) Blackboard-Maps die Menge der vom Loop
--- verwalteten Waren ableiten (sell_pct/buy_pct > 0). Diese Waren managt der Loop
--- bzgl. NPC-Zugriff; Sync darf ihre Regel daher NICHT mehr fest ueberschreiben.
+-- From the blackboard maps (filled by the rule loop) derive the set of wares
+-- managed by the loop (sell_pct/buy_pct > 0). The loop manages these wares
+-- regarding NPC access; sync must therefore NO longer fixedly override their rule.
 local function trManagedWareSets(pid)
     local mgSell, mgBuy = {}, {}
     local sm = GetNPCBlackboard(pid, "$DN_TR_SellPct")
@@ -702,37 +702,37 @@ local function trManagedWareSets(pid)
 end
 
 -- ============================================================
--- Konfigurierte Handelsregel-IDs (NetTrade-Tab Dropdowns).
--- Lua-eigene, persistente Blackboard-Keys auf der Player-Entity:
---   $dn_saved_tr_open_rule   = TradeRuleID fuer den OFFEN-Zustand (Default -1
---                              = "Keine Beschraenkung", NPCs duerfen handeln)
---   $dn_saved_tr_closed_rule = TradeRuleID fuer den ZU-Zustand (Default nil →
---                              Stations-Default/Fallback 1 = "Tausch nicht mit anderen")
--- Werden vom NetTrade-Tab gesetzt und hier (Sync, Regel-Loop, DC-Zuordnung) gelesen.
--- Definition VOR onSyncRequest, damit dieser sie als Upvalue sieht.
+-- Configured trade-rule IDs (NetTrade tab dropdowns).
+-- Lua-own, persistent blackboard keys on the player entity:
+--   $dn_saved_tr_open_rule   = TradeRuleID for the OPEN state (default -1
+--                              = "No restriction", NPCs may trade)
+--   $dn_saved_tr_closed_rule = TradeRuleID for the CLOSED state (default nil ->
+--                              station-default/fallback 1 = "Trade only with own")
+-- Set by the NetTrade tab and read here (sync, rule loop, DC assignment).
+-- Defined BEFORE onSyncRequest so that it sees them as an upvalue.
 -- ============================================================
 local function getOpenRuleId(pid)
     local v = tonumber(GetNPCBlackboard(pid, "$dn_saved_tr_open_rule"))
     if v == nil then return -1 end
     return v
 end
--- nil wenn der Spieler keine ZU-Regel gewaehlt hat (→ Aufrufer faellt auf die
--- Stations-Default-Regel zurueck, wie bisher).
+-- nil if the player has not chosen a CLOSED rule (-> caller falls back to the
+-- station-default rule, as before).
 local function getClosedRuleId(pid)
     return tonumber(GetNPCBlackboard(pid, "$dn_saved_tr_closed_rule"))
 end
 
 -- ============================================================
--- Default-ZU-Handelsregel "Tausch nicht mit anderen" sicherstellen
+-- Ensure the default CLOSED trade rule "Trade only with own"
 -- ------------------------------------------------------------
--- Auf einem frischen Spielstand existiert evtl. nur "Keine Beschraenkung"
--- (ID -1). Die fuer den ZU-Zustand noetige Regel (NPC-Handel sperren, eigene
--- Schiffe erlauben) muss der Spieler sonst von Hand anlegen. Dieselbe FFI wie das
--- Vanilla-Menue (menu_playerinfo: C.CreateTradeRule) legt sie automatisch an.
--- Semantik exakt wie das gespeicherte Vanilla-"Tausch nicht mit anderen":
--- Whitelist = {"player"} → nur die eigene Fraktion darf handeln (NPCs gesperrt,
--- eigene Frachter weiterhin erlaubt). cdef defensiv per pcall (Struct/Funktionen
--- sind global vom Vanilla-Menue bereits deklariert).
+-- On a fresh save maybe only "No restriction" exists
+-- (ID -1). The rule needed for the CLOSED state (block NPC trade, allow own
+-- ships) would otherwise have to be created by the player by hand. The same FFI as the
+-- vanilla menu (menu_playerinfo: C.CreateTradeRule) creates it automatically.
+-- Semantics exactly like the stored vanilla "Trade only with own":
+-- whitelist = {"player"} -> only the own faction may trade (NPCs blocked,
+-- own freighters still allowed). cdef defensively via pcall (struct/functions
+-- are already declared globally by the vanilla menu).
 -- ============================================================
 pcall(function()
     ffi.cdef [[
@@ -754,7 +754,7 @@ end)
 
 local DN_CLOSED_RULE_NAME = "Tausch nicht mit anderen"
 
--- Alle existierenden Player-TradeRule-IDs.
+-- All existing player TradeRule IDs.
 local function listAllTradeRuleIds()
     local ids = {}
     pcall(function()
@@ -768,8 +768,8 @@ local function listAllTradeRuleIds()
     return ids
 end
 
--- Name einer TradeRule lesen (nil bei Fehler). Faction-Puffer muss laut
--- Vanilla-Pattern (menu_playerinfo Z.1312) vorab passend dimensioniert werden.
+-- Read the name of a TradeRule (nil on error). Per the vanilla pattern
+-- (menu_playerinfo l.1312) the faction buffer must be pre-sized appropriately.
 local function tradeRuleName(id)
     local name = nil
     pcall(function()
@@ -785,8 +785,8 @@ local function tradeRuleName(id)
     return name
 end
 
--- Findet eine bereits vorhandene gleichnamige Regel oder legt sie an.
--- Rueckgabe: TradeRuleID (>0) oder 0 wenn nicht moeglich.
+-- Finds an already existing rule of the same name or creates it.
+-- Return: TradeRuleID (>0) or 0 if not possible.
 local function ensureClosedTradeRule()
     for _, id in ipairs(listAllTradeRuleIds()) do
         if id and id > 0 and tradeRuleName(id) == DN_CLOSED_RULE_NAME then
@@ -796,14 +796,14 @@ local function ensureClosedTradeRule()
     local newid = 0
     pcall(function()
         local info = ffi.new("TradeRuleInfo")
-        -- C-String-Puffer bleiben bis zum synchronen CreateTradeRule-Call im Scope.
+        -- C-string buffers stay in scope until the synchronous CreateTradeRule call.
         local nm  = ffi.new("char[?]", #DN_CLOSED_RULE_NAME + 1); ffi.copy(nm, DN_CLOSED_RULE_NAME)
         local pf  = ffi.new("char[?]", 7); ffi.copy(pf, "player")
         local fac = ffi.new("const char*[1]"); fac[0] = pf
         info.name        = nm
-        info.iswhitelist = true     -- Whitelist: NUR gelistete Fraktionen erlaubt
+        info.iswhitelist = true     -- Whitelist: ONLY listed factions allowed
         info.numfactions = 1
-        info.factions    = fac      -- {"player"} → eigene Schiffe erlaubt, NPCs gesperrt
+        info.factions    = fac      -- {"player"} -> own ships allowed, NPCs blocked
         newid = tonumber(C.CreateTradeRule(info)) or 0
     end)
     if newid and newid > 0 then
@@ -812,10 +812,10 @@ local function ensureClosedTradeRule()
     return newid or 0
 end
 
--- Session-Cache + lazy Persistenz. Liefert die ZU-Default-Regel-ID. Nur wenn der
--- Spieler KEINE ZU-Regel gewaehlt hat ($dn_saved_tr_closed_rule unset), wird die
--- Regel angelegt/gefunden und EINMALIG als Default persistiert (das NetTrade-Tab
--- zeigt sie dann an; der Spieler kann sie weiterhin frei aendern).
+-- Session cache + lazy persistence. Returns the CLOSED-default rule ID. Only if the
+-- player has chosen NO CLOSED rule ($dn_saved_tr_closed_rule unset) is the
+-- rule created/found and persisted ONCE as the default (the NetTrade tab
+-- then shows it; the player can still change it freely).
 local ensuredClosedRuleId = nil
 local function getEnsuredClosedRuleId(pid)
     local saved = getClosedRuleId(pid)
@@ -830,27 +830,27 @@ local function getEnsuredClosedRuleId(pid)
     return nil
 end
 
--- ZU-Regel-ID fuer eine konkrete Station/Regelseite aufloesen: bevorzugt die
--- konfigurierte Regel, sonst die aktuelle Stations-Default-Regel, sonst die
--- sicherzustellende Default-Regel ("Tausch nicht mit anderen", Fallback 1).
+-- Resolve the CLOSED rule ID for a concrete station/rule side: prefers the
+-- configured rule, else the current station-default rule, else the
+-- default rule to be ensured ("Trade only with own", fallback 1).
 local function resolveClosedRuleId(pid, id64, ruletype)
     local cfg = getClosedRuleId(pid)
     if cfg ~= nil then return cfg end
     local rid = 0
     pcall(function() rid = tonumber(C.GetContainerTradeRuleID(id64, ruletype, "")) or 0 end)
     if rid == nil or rid == 0 then
-        -- Kein konfigurierter Wert und keine Stations-Default-Regel gesetzt
-        -- (frischer Spielstand) → Default-Regel sicherstellen/anlegen.
+        -- No configured value and no station-default rule set
+        -- (fresh save) -> ensure/create the default rule.
         local ensured = getEnsuredClosedRuleId(pid)
         rid = (ensured and ensured > 0) and ensured or 1
     end
     return rid
 end
 
--- Setzt die Stations-Default-Handelsregel (ware="") eines DC auf die konfigurierte
--- ZU-Regel — fuer buy UND sell. Damit erbt JEDE nicht explizit geschaltete Ware
--- diese Regel als Default und ALLE DCs tragen einheitlich die gewuenschte ZU-Regel.
--- Nur bei Aenderung schalten (trStationApplied-Cache), um FFI-Spam zu vermeiden.
+-- Sets the station-default trade rule (ware="") of a DC to the configured
+-- CLOSED rule -- for buy AND sell. So EVERY ware not explicitly switched inherits
+-- this rule as the default and ALL DCs uniformly carry the desired CLOSED rule.
+-- Only switch on change (trStationApplied cache) to avoid FFI spam.
 local function applyStationDefaultRule(pid, id64)
     if id64 == 0 then return end
     local sellRid = resolveClosedRuleId(pid, id64, "sell")
@@ -873,11 +873,11 @@ local function applyStationDefaultRule(pid, id64)
     end
 end
 
--- Event-Handler
--- MD-Pattern (analog zum Collector-Loop): Pro Target-DC ein eigenes Event.
--- Job-Inhalt: { $ref=refDC, $tgt=targetDC, $prio=0|1 }. Keine Listen-Übergabe
--- mehr — alle Werte sind atomare Component-Refs/Zahlen, die zuverlässig durch
--- die MD->Lua-Bridge gehen.
+-- Event handler
+-- MD pattern (analogous to the collector loop): one own event per target DC.
+-- Job content: { $ref=refDC, $tgt=targetDC, $prio=0|1 }. No more list passing
+-- -- all values are atomic component refs/numbers that go reliably through
+-- the MD->Lua bridge.
 local function onSyncRequest(_, seq)
     local pid = getPlayerId()
     if pid == 0 then
@@ -891,7 +891,7 @@ local function onSyncRequest(_, seq)
         return
     end
 
-    -- seq kann number/string mit oder ohne $-Prefix sein
+    -- seq can be number/string with or without $-prefix
     local job = nil
     if seq ~= nil then
         job = jobs[seq] or jobs[tostring(seq)]
@@ -912,10 +912,10 @@ local function onSyncRequest(_, seq)
     local refDC  = job["$ref"]  or job.ref
     local tgtDC  = job["$tgt"]  or job.tgt
     local prioFlag = job["$prio"] or job.prio or 0
-    -- Optionale per-DC Festpreis-Tabelle (DC mit "Nur eigene Reichweite").
+    -- Optional per-DC fixed-price table (DC with "Own reach only").
     local localPrices = job["$LocalPrices"] or job.LocalPrices
 
-    -- Diesen Job aufräumen (andere Jobs unberührt lassen)
+    -- Clean up this job (leave other jobs untouched)
     jobs[seq] = nil
     if type(seq) == "number" then
         jobs["$" .. seq] = nil
@@ -937,7 +937,7 @@ local function onSyncRequest(_, seq)
         return
     end
 
-    -- Prio-Schwellwerte
+    -- Prio thresholds
     local prioMinPct = 0.20
     local prioMaxPct = 0.80
     local pmin = GetNPCBlackboard(pid, "$dn_prio_min_pct")
@@ -945,9 +945,9 @@ local function onSyncRequest(_, seq)
     if type(pmin) == "number" then prioMinPct = pmin end
     if type(pmax) == "number" then prioMaxPct = pmax end
 
-    -- Sektor-Warenverbote (global umschaltbar): MD spiegelt das Flag ins
-    -- Blackboard. syncDC ermittelt daraus pro DC die Polizei-Fraktion und
-    -- unterdrueckt Kauf/Lager fuer dort illegale Waren.
+    -- Sector ware bans (globally toggleable): MD mirrors the flag into the
+    -- blackboard. From it, syncDC determines the police faction per DC and
+    -- suppresses buy/storage for wares illegal there.
     local respectBans = (tonumber(GetNPCBlackboard(pid, "$dn_respect_sector_bans")) == 1)
 
     local srcData = getSourceData(refID64)
@@ -956,21 +956,21 @@ local function onSyncRequest(_, seq)
         return
     end
 
-    -- Die vom NPC-Regel-Loop verwalteten Waren bestimmen — damit Sync deren
-    -- Per-Ware-TradeRule NICHT fest setzt (der Loop ist alleiniger Besitzer).
+    -- Determine the wares managed by the NPC-rule loop -- so that sync does NOT
+    -- fixedly set their per-ware TradeRule (the loop is the sole owner).
     local mgSell, mgBuy = trManagedWareSets(pid)
 
-    -- ZU-Regel (Stations-Default) dieser Ziel-DC für den Sell-Typ. Wird an syncDC
-    -- durchgereicht, damit verwaiste per-Ware-Sell-Regeln nicht-verwalteter Waren
-    -- (frühere sell_pct>0, nie zurückgesetzt) wieder auf ZU gesetzt werden.
+    -- CLOSED rule (station default) of this target DC for the sell type. Passed to syncDC
+    -- so that orphaned per-ware sell rules of non-managed wares
+    -- (former sell_pct>0, never reset) are set back to CLOSED.
     local closedSellId = resolveClosedRuleId(pid, tgtID64, "sell")
 
-    -- Lokale Lager-Limit-Sperren DIESER Ziel-DC (NetTrade-Tab, Item: per-Ware-
-    -- Override). Lua-eigene persistente Blackboard-Tabelle, keyed by Stations-ID
-    -- mit "dc"-Prefix (numerische String-Keys wuerden von X4 beim Blackboard-
-    -- Round-Trip in Integer-Keys gewandelt → Lesen mit tostring(id) liefert nil):
+    -- Local storage-limit locks of THIS target DC (NetTrade tab, item: per-ware
+    -- override). Lua-own persistent blackboard table, keyed by station ID
+    -- with "dc" prefix (numeric string keys would be converted by X4 during the
+    -- blackboard round-trip into integer keys -> reading with tostring(id) returns nil):
     --   $dn_saved_limit_locks = { ["dc"..stationId] = { [wareId] = true } }
-    -- Fuer gesperrte Waren ueberspringt syncDC die Frachtraumzuweisung.
+    -- For locked wares syncDC skips the cargo-bay allocation.
     local tgtLocks = nil
     do
         local allLocks = GetNPCBlackboard(pid, "$dn_saved_limit_locks")
@@ -988,31 +988,31 @@ local function onSyncRequest(_, seq)
     log(string.format("Job #%s fertig: +%d Waren, %d Kauf-Limits, %d Frachtraum-Overrides",
         tostring(seq), r.added, r.buy, r.overrides or 0))
 
-    -- Festpreise (Mod-managed prices) auf diese DC anwenden. Traegt der Job eine
-    -- lokale Preis-Tabelle (DC mit "Nur eigene Reichweite"), wird ausschliesslich
-    -- diese genutzt — sonst die netzweite $DN_ManagedPrices.
+    -- Apply fixed prices (mod-managed prices) to this DC. If the job carries a
+    -- local price table (DC with "Own reach only"), exclusively
+    -- that is used -- otherwise the network-wide $DN_ManagedPrices.
     applyManagedPrices(pid, tgtID64, localPrices)
 
-    -- HINWEIS: KEIN erzwungenes Setzen der Stations-Default-Handelsregel mehr.
-    -- Das Forcieren (Commit 016c541, SetContainerTradeRule auf den BUY-Default)
-    -- bricht das Kaufangebot der DC fuer eigene Schiffe: find_buy_offer am Ziel
-    -- liefert dann null (im Log dominant 'buyoffer=OK selloffer=NULL'), kein DC
-    -- wird mehr beliefert. Die funktionierende Basis 8fb3576 setzt den Default
-    -- NICHT — die vom Spieler gesetzte Regel ("Tausch nicht mit anderen") bleibt,
-    -- und der TradeRule-Loop schaltet nur konfigurierte Waren oberhalb des
-    -- Schwellwerts per Ware auf OFFEN. Das entspricht auch der gewuenschten Logik:
-    -- der Mod aendert Handelsregeln NUR fuer konfigurierte Waren.
-    -- applyStationDefaultRule(pid, tgtID64)  -- bewusst deaktiviert
+    -- NOTE: NO more forced setting of the station-default trade rule.
+    -- Forcing it (commit 016c541, SetContainerTradeRule on the BUY default)
+    -- breaks the DC's buy offer for own ships: find_buy_offer at the target
+    -- then returns null (dominant in the log 'buyoffer=OK selloffer=NULL'), no DC
+    -- is supplied anymore. The working baseline 8fb3576 does NOT set the default
+    -- -- the rule set by the player ("Trade only with own") remains,
+    -- and the TradeRule loop only switches configured wares above the
+    -- threshold to OPEN per ware. This also matches the desired logic:
+    -- the mod changes trade rules ONLY for configured wares.
+    -- applyStationDefaultRule(pid, tgtID64)  -- intentionally deactivated
 end
 
 -- ============================================================
--- DN.SetTradePolicy – setzt "Tausch nicht mit anderen" (bzw. die konfigurierte
--- ZU-Regel) auf eine DC-Station.
--- WICHTIG: SetContainerNPCTrade ist eine FFI-RESTRICTED-Funktion (Mods duerfen
--- sie nicht aufrufen: "Access to FFI function 'SetContainerNPCTrade' is
--- restricted!"). Statt dessen die NICHT-restricted SetContainerTradeRule nutzen
--- (so macht es auch das Vanilla-Map-Menue, menu.dropdownTradeRule): Stations-
--- Ebene (leerer ware-String "") fuer buy UND sell auf die ZU-Regel setzen.
+-- DN.SetTradePolicy - sets "Trade only with own" (or the configured
+-- CLOSED rule) on a DC station.
+-- IMPORTANT: SetContainerNPCTrade is an FFI-RESTRICTED function (mods may not
+-- call it: "Access to FFI function 'SetContainerNPCTrade' is
+-- restricted!"). Instead use the NON-restricted SetContainerTradeRule
+-- (this is also how the vanilla map menu does it, menu.dropdownTradeRule): set the
+-- station level (empty ware string "") for buy AND sell to the CLOSED rule.
 -- ============================================================
 local function onSetTradePolicy()
     local pid = getPlayerId()
@@ -1046,23 +1046,23 @@ local function onSetTradePolicy()
 end
 
 -- ============================================================
--- DN.AutoConfigure – Smart-Defaults für eine (Ref-)DC.
+-- DN.AutoConfigure - smart defaults for a (ref) DC.
 --
--- Erwartet im Blackboard player.entity.$DN_AutoConfigRequest =
+-- Expects in the blackboard player.entity.$DN_AutoConfigRequest =
 --   table[
 --     $station = <stationref>,
 --     $maxPct  = <float, default 0.15>,
 --     $wares   = table[ <wareid> = table[$prod=N, $cons=N], ... ]
 --   ]
 --
--- Schritte pro Transport-Gruppe (solid/liquid/container):
---   1. Liste der Waren in dieser Gruppe sammeln (transport-Match)
---   2. Pro Ware Gewicht berechnen: 1 + prod*2 + max(0,prod-cons)*3
---   3. Gewichte zu Volumen-Anteilen normalisieren
---   4. Anteile bei maxPct cappen
---   5. Pro Ware Mengen-Allokation berechnen (Volumen / Ware-Volumen)
---   6. Buy/Sell aktivieren, Stock-Limit setzen, Buy-Limit auf Stock-Limit,
---      Sell-Limit auf 0 (Mod-managed externe Verteilung).
+-- Steps per transport group (solid/liquid/container):
+--   1. Collect the list of wares in this group (transport match)
+--   2. Compute weight per ware: 1 + prod*2 + max(0,prod-cons)*3
+--   3. Normalize weights into volume shares
+--   4. Cap shares at maxPct
+--   5. Compute amount allocation per ware (volume / ware volume)
+--   6. Enable buy/sell, set stock limit, buy limit to stock limit,
+--      sell limit to 0 (mod-managed external distribution).
 -- ============================================================
 local function onAutoConfigure()
     log("onAutoConfigure: Start")
@@ -1078,17 +1078,17 @@ local function onAutoConfigure()
 
     local station   = req.station   or req["$station"]
     local maxPct    = req.maxPct    or req["$maxPct"] or 0.15
-    -- Mindest-Lagerziel pro Ware in m³ (~1 S-Frachter-Ladung). Greift nur, wenn
-    -- die Transportgruppe noch Platz hat (gedeckelt auf den Per-Ware-Cap).
+    -- Minimum storage target per ware in m3 (~1 S-freighter load). Applies only if
+    -- the transport group still has room (capped at the per-ware cap).
     local minVol    = req.minVol    or req["$minVol"] or 5000
-    -- Bedarf-Reservefaktor: Waren mit eigenem Verbraucher bekommen das demandFactor-
-    -- fache an reserviertem Lager ggue. gleich-produzierten Waren ohne Verbraucher.
+    -- Demand reserve factor: wares with their own consumer get demandFactor times
+    -- as much reserved storage vs. equally-produced wares without a consumer.
     local demandFactor = req.demandFactor or req["$demandFactor"] or 2.0
     local wares     = req.wares     or req["$wares"]
-    -- Mode: 0=nur Wirtschaft, 1=+Drohnen-Tag, 2=Alle Waren
+    -- Mode: 0=economy only, 1=+drone tag, 2=all wares
     local mode      = req.mode      or req["$mode"]
     if type(mode) ~= "number" then
-        -- Rückwärts-Kompat: alter $allWares-Flag (boolean)
+        -- Backward compat: old $allWares flag (boolean)
         local legacy = req.allWares or req["$allWares"]
         if legacy == true then mode = 2 else mode = 1 end
     end
@@ -1100,9 +1100,9 @@ local function onAutoConfigure()
     local stID64 = toID64(station)
     if stID64 == 0 then log("AutoConfig: station ID = 0") return end
 
-    -- Cargo-Kapazitäten der Ziel-Station (pro Transport-Typ, in m³)
+    -- Cargo capacities of the target station (per transport type, in m3)
     local caps = getCargoCapacities(stID64)
-    -- Aktueller Bestand pro Ware (für die Untergrenze: Lagerziel >= Bestand).
+    -- Current stock per ware (for the lower bound: storage target >= stock).
     local stockMap = {}
     pcall(function()
         local c = GetComponentData(ConvertStringToLuaID(tostring(stID64)), "cargo")
@@ -1115,21 +1115,21 @@ local function onAutoConfigure()
                       tostring(stID64), maxPct * 100, mode, modeNames[mode] or "?"))
 
     -- ──────────────────────────────────────────────────────
-    -- Ware-Set erweitern via C.GetWares (Tag-basiert).
+    -- Extend the ware set via C.GetWares (tag-based).
     --
-    -- Exklusions-Tags filtern Station-Module, Schiffsbau-Wares und Inventur-Items
-    -- raus, die zwar tagged sind aber nicht im DC zu stocken sind:
-    --   buildmodule  → Stationsmodul-Wares (module_arg_prod_*, etc.)
-    --   ship         → Schiffshüllen-Wares
-    --   inventory    → Inventur-Items (Spieler-Inventar)
-    --   missiononly  → Wares die nur in Missionen vorkommen
-    --   noplayerblueprint → Wares ohne Blueprint des Spielers
+    -- Exclusion tags filter out station modules, shipbuilding wares and inventory items
+    -- that are tagged but not to be stocked in the DC:
+    --   buildmodule  -> station-module wares (module_arg_prod_*, etc.)
+    --   ship         -> ship-hull wares
+    --   inventory    -> inventory items (player inventory)
+    --   missiononly  -> wares that occur only in missions
+    --   noplayerblueprint -> wares without the player's blueprint
     --
-    -- Default-Modus: nur 'drone'-Tag (Drohnen für Stationen).
-    --   Bauteile + Forschungsmaterial kommen via MD-Buildtasks (siehe DN_Auto_Configure)
-    --   automatisch in die Statistik wenn der Spieler aktive Bauten/Forschung hat.
+    -- Default mode: only 'drone' tag (drones for stations).
+    --   Components + research material come via MD build tasks (see DN_Auto_Configure)
+    --   automatically into the statistics when the player has active builds/research.
     --
-    -- Alle-Waren-Modus: kompletter Katalog ohne Module/Schiffe/Inventur.
+    -- All-wares mode: complete catalog without modules/ships/inventory.
     -- ──────────────────────────────────────────────────────
     local exclusion = "missiononly noplayerblueprint buildmodule ship inventory"
 
@@ -1170,10 +1170,10 @@ local function onAutoConfigure()
     end
 
     -- ──────────────────────────────────────────────────────
-    -- Stale-Cleanup: existierende tradewares der Station holen und
-    -- alle, die nicht im neuen Soll-Set sind, via RemoveTradeWare entfernen.
-    -- Behebt den Fall, dass ein voriger "alle Waren"-Lauf Waren hinterließ,
-    -- die jetzt nicht mehr gewünscht sind.
+    -- Stale cleanup: fetch existing tradewares of the station and
+    -- remove all that are not in the new target set via RemoveTradeWare.
+    -- Fixes the case that a previous "all wares" run left wares
+    -- that are now no longer desired.
     -- ──────────────────────────────────────────────────────
     local nRemoved = 0
     do
@@ -1195,7 +1195,7 @@ local function onAutoConfigure()
     end
 
     -- ──────────────────────────────────────────────────────
-    -- 1. Wares nach Transport-Typ gruppieren + Ware-Volumen lookup
+    -- 1. Group wares by transport type + ware-volume lookup
     -- ──────────────────────────────────────────────────────
     local groups = {}  -- groups[transport] = { wareEntries... }
     local wareList = {}
@@ -1211,10 +1211,10 @@ local function onAutoConfigure()
             end
             local prod = (stats and (stats.prod or stats["$prod"])) or 0
             local cons = (stats and (stats.cons or stats["$cons"])) or 0
-            -- Gewicht skaliert mit der Produktion; Waren MIT eigenem Verbraucher
-            -- bekommen demandFactor× soviel reserviertes Lager wie eine gleich-
-            -- produzierte Ware OHNE Verbraucher (Default 2). Ersetzt den frueheren
-            -- Surplus-Bonus, der das Gegenteil bewirkte.
+            -- Weight scales with production; wares WITH their own consumer
+            -- get demandFactor times as much reserved storage as an equally-
+            -- produced ware WITHOUT a consumer (default 2). Replaces the former
+            -- surplus bonus, which did the opposite.
             local entry = {
                 ware      = wname,
                 transport = transport,
@@ -1230,43 +1230,43 @@ local function onAutoConfigure()
     end
 
     -- ──────────────────────────────────────────────────────
-    -- 2. Pro Gruppe Allokation berechnen
+    -- 2. Compute allocation per group
     -- ──────────────────────────────────────────────────────
     local nApplied, nOvr = 0, 0
-    local grouped = {}   -- Waren, die bereits per Gruppe ein Lagerziel bekamen
+    local grouped = {}   -- wares that already got a storage target per group
     for transport, list in pairs(groups) do
         local groupCap = caps[transport] or 0
         if groupCap > 0 and #list > 0 then
-            -- Pro-Ware-Kapazitaetsanteil je Transport-Typ:
-            --   Feststoff (oft 3-4 Waren): FEST 50% pro Ware
-            --   Fluessigkeit (oft 2-3 Waren): FEST 60% pro Ware
-            --   Container (viele Waren): gewichtete Verteilung, gedeckelt bei maxPct
-            -- Begruendung: bei wenigen Waren wuerde ein kleiner maxPct (z.B. 20%)
-            -- nie 100% Belegung zulassen. Feste, sich ueberlappende Anteile pro Ware
-            -- erlauben, dass jede Ware genug Platz bekommt (X4 teilt physisch auf).
+            -- Per-ware capacity share by transport type:
+            --   Solid (often 3-4 wares): FIXED 50% per ware
+            --   Liquid (often 2-3 wares): FIXED 60% per ware
+            --   Container (many wares): weighted distribution, capped at maxPct
+            -- Rationale: with few wares a small maxPct (e.g. 20%)
+            -- would never allow 100% occupancy. Fixed, overlapping shares per ware
+            -- allow each ware to get enough room (X4 divides it physically).
             if transport == "solid" or transport == "liquid" then
                 local frac = (transport == "solid") and 0.5 or 0.6
                 for _, e in ipairs(list) do
                     e.allocVol = groupCap * frac
-                    e.capVol   = groupCap * frac   -- Per-Ware-Cap (= Min-Floor-Obergrenze)
+                    e.capVol   = groupCap * frac   -- per-ware cap (= min-floor upper bound)
                 end
             else
                 local sumW = 0
                 for _, e in ipairs(list) do sumW = sumW + e.weight end
                 if sumW <= 0 then sumW = 1 end
-                local capVol = groupCap * maxPct  -- max Volumen pro Ware in m³
+                local capVol = groupCap * maxPct  -- max volume per ware in m3
 
-                -- 1. Pass: rohe Volumen-Anteile mit Cap
+                -- 1st pass: raw volume shares with cap
                 local usedVol = 0
                 for _, e in ipairs(list) do
                     local share = (e.weight / sumW) * groupCap
                     if share > capVol then share = capVol end
                     e.allocVol = share
-                    e.capVol   = capVol   -- Per-Ware-Cap (= Min-Floor-Obergrenze)
+                    e.capVol   = capVol   -- per-ware cap (= min-floor upper bound)
                     usedVol = usedVol + share
                 end
 
-                -- 2. Pass: verbleibende Kapazität an noch-nicht-gecappte Waren verteilen
+                -- 2nd pass: distribute remaining capacity to not-yet-capped wares
                 local rest = groupCap - usedVol
                 if rest > 0 then
                     local underCapped, underSumW = {}, 0
@@ -1285,22 +1285,22 @@ local function onAutoConfigure()
                 end
             end
 
-            -- 3. Anwenden: jeden FFI-Call EINZELN in pcall einkapseln. Die Lager-
-            --    Allokation (Frachtraumzuweisung) wird jetzt per StockLimitOverride
-            --    GESETZT (funktioniert im UI-Lua-Kontext). BuyLimit bleibt zusaetzlich
-            --    fuer die dynamische bedarfsbasierte Verteilung.
+            -- 3. Apply: wrap each FFI call INDIVIDUALLY in pcall. The storage
+            --    allocation (cargo-bay allocation) is now SET via StockLimitOverride
+            --    (works in the UI-Lua context). BuyLimit additionally remains
+            --    for the dynamic demand-based distribution.
             for _, e in ipairs(list) do
-                -- Allokation pro Ware = Maximum aus vier Untergrenzen:
-                --   1. Gewichts-Allokation (allocVol) — fuer jede Ware, die die
-                --      Spieler-Wirtschaft als PRODUZENT *oder* VERBRAUCHER beruehrt.
-                --      Ueberschuss-Produkte (prod>0, cons==0) sind das Haupt-Frachtgut
-                --      des Netzwerks; frueher fielen sie auf stockFloor zurueck und
-                --      blieben an der Fabrik liegen (Henne-Ei: Limit~Bestand -> kein
-                --      Einsammeln -> Bestand waechst nicht -> Fabrik stoppt).
-                --   2. Min-Floor (~1 S-Frachter-Ladung in m³), gedeckelt auf den
-                --      Per-Ware-Cap der Gruppe -> greift nur "wenn Platz da ist".
-                --   3. Aktueller Bestand + 2% (Ware steht sonst > 100%).
-                --   4. Hard-Min 1.
+                -- Allocation per ware = maximum of four lower bounds:
+                --   1. Weight allocation (allocVol) -- for every ware that the
+                --      player economy touches as a PRODUCER *or* CONSUMER.
+                --      Surplus products (prod>0, cons==0) are the main freight
+                --      of the network; formerly they fell back to stockFloor and
+                --      stayed at the factory (chicken-and-egg: limit~stock -> no
+                --      collection -> stock does not grow -> factory stops).
+                --   2. Min-floor (~1 S-freighter load in m3), capped at the
+                --      group's per-ware cap -> applies only "when there is room".
+                --   3. Current stock + 2% (otherwise the ware sits > 100%).
+                --   4. Hard min 1.
                 local stk        = stockMap[e.ware] or 0
                 local stockFloor = math.ceil(stk * 1.02)
                 local baseUnits  = 0
@@ -1315,7 +1315,7 @@ local function onAutoConfigure()
                 local ok2 = pcall(function() C.SetContainerWareIsSellable(stID64, e.ware, true) end)
                 local ok3 = pcall(function() C.SetContainerBuyLimitOverride(stID64,  e.ware, units) end)
                 local ok4 = pcall(function() C.SetContainerSellLimitOverride(stID64, e.ware, 0) end)
-                -- Frachtraumzuweisung explizit setzen (= Lagerziel pro Ware)
+                -- Explicitly set the cargo-bay allocation (= storage target per ware)
                 if setStockOverride(stID64, e.ware, units) then nOvr = nOvr + 1 end
                 grouped[e.ware] = true
                 if ok1 and ok2 and ok3 and ok4 then
@@ -1327,9 +1327,9 @@ local function onAutoConfigure()
         end
     end
 
-    -- Abschluss-Pass: jede Ware mit aktuellem Bestand, die NICHT in der Auto-Konfig
-    -- gruppiert wurde (z.B. Mining-Output wie Eis/Nividium), bekommt mindestens
-    -- ein Lagerziel = Bestand, damit nichts ueber 100% steht / "verloren" geht.
+    -- Final pass: every ware with current stock that was NOT grouped in the
+    -- auto config (e.g. mining output like ice/nividium) gets at least
+    -- a storage target = stock, so nothing sits above 100% / gets "lost".
     local nFloor = 0
     for ware, stk in pairs(stockMap) do
         if stk > 0 and not grouped[ware] then
@@ -1342,27 +1342,27 @@ local function onAutoConfigure()
 end
 
 -- ============================================================
--- DN.CalcDemand – berechnet "Time-to-empty"-basierten Bedarf einer Fabrik.
+-- DN.CalcDemand - computes "time-to-empty"-based demand of a factory.
 --
--- Pro Job (MD sendet 1 Event pro Spieler-Fabrik mit eindeutiger seq):
---   Eingabe (Blackboard player.entity.$DN_DemandJobs[seq]):
---     $factory     Spieler-Station mit Input-Bedarf
---     $wares       table[ware = cargo_count]  (Input-Waren + aktueller Bestand)
---     $buffer_sec  Sekunden Reichweite die als "Lager voll" gilt (Default 1800)
+-- Per job (MD sends 1 event per player factory with a unique seq):
+--   Input (blackboard player.entity.$DN_DemandJobs[seq]):
+--     $factory     player station with input demand
+--     $wares       table[ware = cargo_count]  (input wares + current stock)
+--     $buffer_sec  seconds of reach that counts as "storage full" (default 1800)
 --
---   Berechnung pro Ware:
+--   Computation per ware:
 --     cons_per_h  = GetContainerWareConsumption(factory, ware)
 --     tte_sec     = cargo_count / cons_per_h * 3600
 --     fill_equiv  = clamp(tte_sec / buffer_sec, 0, 1)
 --
---   Ausgabe (Blackboard, 4 PARALLELE SKALAR-Listen, 1 Zeile = 1 Bedarf):
---     $DN_DR_seq[i]   seq als String (MD re-assoziiert Fabrik via $DN_DemandFac['f'+seq])
---     $DN_DR_facid[i] Fabrik-ID64 als String (nur Diagnose/Logging)
---     $DN_DR_ware[i]  Ware-ID als String
---     $DN_DR_fe[i]    fill_equiv (Zahl, < 1.0)
---   HINWEIS: KEINE Component-Ref und KEINE verschachtelte Tabelle zurueckgeben
---   — Component-Refs ueberleben Lua->MD nicht, und String-Keys einer in einer
---   Liste verschachtelten Tabelle sind MD-seitig nicht lesbar. Nur Skalare.
+--   Output (blackboard, 4 PARALLEL SCALAR lists, 1 row = 1 demand):
+--     $DN_DR_seq[i]   seq as string (MD re-associates factory via $DN_DemandFac['f'+seq])
+--     $DN_DR_facid[i] factory ID64 as string (diagnostics/logging only)
+--     $DN_DR_ware[i]  ware ID as string
+--     $DN_DR_fe[i]    fill_equiv (number, < 1.0)
+--   NOTE: return NO component ref and NO nested table
+--   -- component refs do not survive Lua->MD, and string keys of a table nested in a
+--   list are not readable on the MD side. Only scalars.
 -- ============================================================
 local function onCalcDemand(_, seq)
     local pid = getPlayerId()
@@ -1392,7 +1392,7 @@ local function onCalcDemand(_, seq)
     local bufferSec = job["$buffer_sec"] or job.buffer_sec or 1800
     if type(bufferSec) ~= "number" or bufferSec <= 0 then bufferSec = 1800 end
 
-    -- Job-Slot aufräumen (andere unberührt)
+    -- Clean up job slot (others untouched)
     jobs[seq] = nil
     if type(seq) == "number" then
         jobs["$" .. seq] = nil
@@ -1419,15 +1419,15 @@ local function onCalcDemand(_, seq)
             local cons = 0
             local consSource = "none"
             local ffiOK = true
-            -- WICHTIG: ignorestate=TRUE liefert die DESIGNED-Konsumrate,
-            -- auch wenn die Fabrik gerade nicht produziert (z.B. weil ein
-            -- Input fehlt). Sonst entsteht der Chicken-and-Egg-Effekt:
-            -- Fabrik hat 0 Energiezellen → Produktion gestoppt → cons=0 →
-            -- wir registrieren keinen Bedarf → keine Energiezellen werden
-            -- prio-versorgt → Fabrik bleibt leer.
+            -- IMPORTANT: ignorestate=TRUE returns the DESIGNED consumption rate,
+            -- even if the factory is currently not producing (e.g. because an
+            -- input is missing). Otherwise the chicken-and-egg effect arises:
+            -- factory has 0 energy cells -> production stopped -> cons=0 ->
+            -- we register no demand -> no energy cells are
+            -- prio-supplied -> factory stays empty.
             --
-            -- Fallback auf ignorestate=false nur falls ignorestate=true einen
-            -- offensichtlich falschen Wert liefert (sehr selten, defensive).
+            -- Fallback to ignorestate=false only if ignorestate=true returns an
+            -- obviously wrong value (very rare, defensive).
             local okIS, vIS = pcall(function()
                 return C.GetContainerWareConsumption(stID64, ware, true)
             end)
@@ -1449,7 +1449,7 @@ local function onCalcDemand(_, seq)
                 end
             end
             if cons > 0 then
-                -- cons ist pro Stunde → time_to_empty in Sekunden
+                -- cons is per hour -> time_to_empty in seconds
                 local tte_sec = (cnt / cons) * 3600.0
                 local fill_equiv = tte_sec / bufferSec
                 if fill_equiv < 0 then fill_equiv = 0 end
@@ -1472,23 +1472,23 @@ local function onCalcDemand(_, seq)
     end
 
     -- ============================================================
-    -- AUSGABE als 4 PARALLELE SKALAR-LISTEN (1..n), NICHT als Liste
-    -- von Tabellen.
+    -- OUTPUT as 4 PARALLEL SCALAR LISTS (1..n), NOT as a list
+    -- of tables.
     --
-    -- GRUND (hart erkauft): Eine Lua-Tabelle, die in einer LISTE
-    -- verschachtelt ist, exponiert ihre String-Keys NICHT an MD.
-    -- D.h. MD konnte `$DN_DemandResults.{i}.$seq` nie lesen
-    -- (`$dres.$seq?` war fuer alle Eintraege false -> alle 17
-    -- Ergebnisse wurden verworfen). Skalare (Strings/Zahlen) in einer
-    -- Liste ueberstehen den Lua->MD-Round-Trip dagegen verlaesslich
-    -- (die .count-Konvertierung war ja bereits korrekt).
+    -- REASON (hard-won): A Lua table nested in a LIST
+    -- does NOT expose its string keys to MD.
+    -- I.e. MD could never read `$DN_DemandResults.{i}.$seq`
+    -- (`$dres.$seq?` was false for all entries -> all 17
+    -- results were discarded). Scalars (strings/numbers) in a
+    -- list, by contrast, survive the Lua->MD round-trip reliably
+    -- (the .count conversion was already correct).
     --
-    -- Jede ZEILE i ist genau EIN (Fabrik, Ware)-Bedarf:
-    --   $DN_DR_seq[i]   seq als String  (MD: Fabrik via $DN_DemandFac['f'+seq])
-    --   $DN_DR_facid[i] Fabrik-ID64 als String (nur Diagnose)
-    --   $DN_DR_ware[i]  Ware-ID als String
-    --   $DN_DR_fe[i]    fill_equiv (Zahl, < 1.0)
-    -- MD gruppiert die Zeilen seq-weise zu $dn_factory_demand[factory][ware]=fe.
+    -- Each ROW i is exactly ONE (factory, ware) demand:
+    --   $DN_DR_seq[i]   seq as string  (MD: factory via $DN_DemandFac['f'+seq])
+    --   $DN_DR_facid[i] factory ID64 as string (diagnostics only)
+    --   $DN_DR_ware[i]  ware ID as string
+    --   $DN_DR_fe[i]    fill_equiv (number, < 1.0)
+    -- MD groups the rows seq-wise into $dn_factory_demand[factory][ware]=fe.
     -- ============================================================
     local L_seq  = GetNPCBlackboard(pid, "$DN_DR_seq")
     local L_fac  = GetNPCBlackboard(pid, "$DN_DR_facid")
@@ -1499,10 +1499,10 @@ local function onCalcDemand(_, seq)
     if type(L_ware) ~= "table" then L_ware = {} end
     if type(L_fe)   ~= "table" then L_fe   = {} end
 
-    -- seq als STRING im Format 'f'+ganzzahl: muss EXAKT dem MD-seitigen
-    -- ('f' + $dseq) in $dn_demand_seq_list entsprechen (Propagate matcht per
-    -- String-Vergleich). math.floor entfernt jede Float-Mehrdeutigkeit
-    -- (2476 vs 2476.0), sodass "f2476" == "f2476".
+    -- seq as STRING in the format 'f'+integer: must EXACTLY match the MD-side
+    -- ('f' + $dseq) in $dn_demand_seq_list (propagate matches by
+    -- string comparison). math.floor removes any float ambiguity
+    -- (2476 vs 2476.0), so that "f2476" == "f2476".
     local seqNum = tonumber(seq)
     local seqStr
     if seqNum then
@@ -1531,26 +1531,26 @@ local function onCalcDemand(_, seq)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- NetTrade NPC-Regel-Loop (Option 1) – Handler
+-- NetTrade NPC-rule loop (option 1) - handler
 -- ─────────────────────────────────────────────────────────────────────────────
--- MD (DN_Do_TradeRules) schickt pro DC ein DN.TradeRules-Event (Job mit atomarem
--- DC-Ref). Geteilte Config liegt im Blackboard:
+-- MD (DN_Do_TradeRules) sends a DN.TradeRules event per DC (job with an atomic
+-- DC ref). Shared config lies in the blackboard:
 --   $DN_TR_SellPct.{ware} / $DN_TR_BuyPct.{ware} / $DN_TR_NetFill.{ware}
---                                  = PARALLELE SKALAR-Maps (ware → Zahl). Verschachtelte
---                                    Tabellen ueberleben die Bridge NICHT, Skalare schon.
---   $DN_TR_BufferM3                = Buffer in m³ (S/M/L → 2000/10000/30000)
---   $DN_TR_MinFill                 = globale Min-Füllung (0..1)
+--                                  = PARALLEL SCALAR maps (ware -> number). Nested
+--                                    tables do NOT survive the bridge, scalars do.
+--   $DN_TR_BufferM3                = buffer in m3 (S/M/L -> 2000/10000/30000)
+--   $DN_TR_MinFill                 = global min-fill (0..1)
 --
--- Pro (DC, Ware) wird die SOLL-Entscheidung berechnet:
---   SELL offen: net_fill ≥ sell_pct  UND  (stock − ausgehende Reservierungen)
---               ≥ sell_pct·Lagerziel + Buffer_units
---   BUY  offen: net_fill < buy_pct   UND  (stock + eingehende Reservierungen)
---               < buy_pct·Lagerziel            (KEIN Buffer)
--- Einmal-Orders sind NICHT Teil dieses Loops (nur eigene Surplus-Trader, Phase 0).
+-- Per (DC, ware) the TARGET decision is computed:
+--   SELL open: net_fill >= sell_pct  AND  (stock - outgoing reservations)
+--               >= sell_pct*storage_target + buffer_units
+--   BUY  open: net_fill < buy_pct    AND  (stock + incoming reservations)
+--               < buy_pct*storage_target        (NO buffer)
+-- One-off orders are NOT part of this loop (only own surplus traders, phase 0).
 --
--- STUFE 2b: berechnet die SOLL-Entscheidung UND schaltet die Per-Ware-TradeRule
--- (SetContainerTradeRule) — OFFEN via "Keine Beschraenkung" (ID -1, value=true),
--- ZU via Stations-Default-Regel des DC (value=true). Nur bei Zustandswechsel.
+-- STAGE 2b: computes the TARGET decision AND switches the per-ware TradeRule
+-- (SetContainerTradeRule) -- OPEN via "No restriction" (ID -1, value=true),
+-- CLOSED via station-default rule of the DC (value=true). Only on state change.
 -- ─────────────────────────────────────────────────────────────────────────────
 local function onTradeRules(_, seq)
     local pid = getPlayerId()
@@ -1567,7 +1567,7 @@ local function onTradeRules(_, seq)
     end
     if type(job) ~= "table" then log("[tr] Job seq=" .. tostring(seq) .. " nicht gefunden"); return end
 
-    -- Nur diesen Job-Slot aufräumen (andere Jobs unberührt lassen)
+    -- Clean up only this job slot (leave other jobs untouched)
     jobs[seq] = nil
     if type(seq) == "number" then jobs["$" .. seq] = nil; jobs[tostring(seq)] = nil end
     SetNPCBlackboard(pid, "$DN_TR_Jobs", jobs)
@@ -1584,29 +1584,29 @@ local function onTradeRules(_, seq)
     if type(fillMap) ~= "table" then fillMap = {} end
     local bufferM3 = tonumber(GetNPCBlackboard(pid, "$DN_TR_BufferM3")) or 10000
 
-    -- Parallel-Map-Lookup: Key kommt mal mit, mal ohne '$'-Prefix an (§29).
+    -- Parallel-map lookup: key arrives sometimes with, sometimes without '$'-prefix (§29).
     local function mapGet(m, ware, wareid)
         return m[ware] or m["$" .. wareid] or m[wareid]
     end
 
-    -- Cargo-Bestand der DC einmal lesen (wie loadSingleWare)
+    -- Read the DC's cargo stock once (like loadSingleWare)
     local cargo = nil
     pcall(function()
         cargo = GetComponentData(ConvertStringToLuaID(tostring(tgtID64)), "cargo")
     end)
     if type(cargo) ~= "table" then cargo = {} end
 
-    -- ── Regel-IDs fuer OFFEN/ZU (Vanilla-Semantik, aus menu_map.lua verifiziert) ──
-    -- OFFEN  = "Keine Beschraenkung" (Aucune restriction) = Dropdown-ID -1, value=true.
-    --          NPCs (alle Fraktionen) duerfen handeln.
-    -- ZU     = Stations-Default-Regel des Ziel-DC (i.d.R. "Tausch nicht mit anderen"),
-    --          EXPLIZIT per value=true gesetzt — eigene Schiffe handeln weiter, NPCs zu.
-    -- GetContainerTradeRuleID(dc, type, "") liefert die STATIONS-Ebene (unabhaengig
-    -- von Per-Ware-Overrides). 0 == "keine Beschraenkung" (waere offen) → auf 1
-    -- ("Tausch nicht mit anderen") ausweichen, damit ZU wirklich schliesst.
-    -- OFFEN/ZU-Regeln honorieren die im NetTrade-Tab konfigurierten Dropdowns:
-    --   OFFEN = $dn_saved_tr_open_rule   (Default -1 = "Keine Beschraenkung")
-    --   ZU    = $dn_saved_tr_closed_rule (sonst Stations-Default-Fallback, s.u.)
+    -- ── Rule IDs for OPEN/CLOSED (vanilla semantics, verified from menu_map.lua) ──
+    -- OPEN   = "No restriction" (Aucune restriction) = dropdown ID -1, value=true.
+    --          NPCs (all factions) may trade.
+    -- CLOSED = station-default rule of the target DC (usually "Trade only with own"),
+    --          set EXPLICITLY via value=true -- own ships keep trading, NPCs closed.
+    -- GetContainerTradeRuleID(dc, type, "") returns the STATION level (independent
+    -- of per-ware overrides). 0 == "no restriction" (would be open) -> fall back to 1
+    -- ("Trade only with own") so that CLOSED really closes.
+    -- OPEN/CLOSED rules honor the dropdowns configured in the NetTrade tab:
+    --   OPEN   = $dn_saved_tr_open_rule   (default -1 = "No restriction")
+    --   CLOSED = $dn_saved_tr_closed_rule (else station-default fallback, see below)
     local OPEN_RULE    = getOpenRuleId(pid)
     local closedSellId = resolveClosedRuleId(pid, tgtID64, "sell")
     local closedBuyId  = resolveClosedRuleId(pid, tgtID64, "buy")
@@ -1627,10 +1627,10 @@ local function onTradeRules(_, seq)
             local bufferUnits = math.floor(bufferM3 / volume)
 
             local stock = tonumber(cargo[wareid]) or 0
-            -- Lagerziel (storage allocation) der DC. GetContainerStockLimit liefert
-            -- fuer DCs 0 — das bewaehrte GetWareProductionLimit (so auch in syncDC)
-            -- gibt das echte Ware-Lagerziel. Ohne korrektes Ziel waere sowohl der
-            -- Sell-Floor (sell_pct*ziel) als auch die GANZE Buy-Gate (buy_pct*ziel) tot.
+            -- Storage target (storage allocation) of the DC. GetContainerStockLimit returns
+            -- 0 for DCs -- the proven GetWareProductionLimit (as in syncDC too)
+            -- gives the real ware storage target. Without a correct target both the
+            -- sell floor (sell_pct*target) and the WHOLE buy gate (buy_pct*target) would be dead.
             local target = 0
             if type(GetWareProductionLimit) == "function" then
                 pcall(function() target = GetWareProductionLimit(tgtID64, wareid) or 0 end)
@@ -1639,22 +1639,22 @@ local function onTradeRules(_, seq)
                 pcall(function() target = C.GetContainerStockLimit(tgtID64, wareid) or 0 end)
             end
 
-            -- Reservierungen geplanter Transfers. HINWEIS: GetWareReservationsForWare
-            -- ignoriert den buy-Bool und liefert IMMER die Gesamt-Reservierung (in-game
-            -- verifiziert: out==in in allen Zeilen). Wir lesen daher EINEN Wert und
-            -- nutzen ihn konservativ: vom Sell-Bestand abziehen, zum Buy-Bestand addieren.
+            -- Reservations of planned transfers. NOTE: GetWareReservationsForWare
+            -- ignores the buy bool and ALWAYS returns the total reservation (in-game
+            -- verified: out==in in all rows). We therefore read ONE value and
+            -- use it conservatively: subtract from the sell stock, add to the buy stock.
             local res = 0
             pcall(function() res = tonumber(C.GetWareReservationsForWare(tgtID64, wareid, false)) or 0 end)
 
-            -- SELL: Netzwerk muss verkaufen wollen UND lokaler Bestand (abzgl.
-            -- Reservierungen) muss Schwelle + Buffer erreichen.
+            -- SELL: network must want to sell AND local stock (minus
+            -- reservations) must reach threshold + buffer.
             local sellOpen = false
             if sellPct > 0 and netFill >= sellPct then
                 local sellThreshUnits = sellPct * target
                 if (stock - res) >= (sellThreshUnits + bufferUnits) then sellOpen = true end
             end
-            -- BUY: Netzwerk unter Schwelle UND lokaler Bestand (zzgl.
-            -- Reservierungen) noch unter Ziel. KEIN Buffer.
+            -- BUY: network below threshold AND local stock (plus
+            -- reservations) still below target. NO buffer.
             local buyOpen = false
             if buyPct > 0 and netFill < buyPct then
                 if (stock + res) < (buyPct * target) then buyOpen = true end
@@ -1667,15 +1667,15 @@ local function onTradeRules(_, seq)
                 netFill, sellPct, buyPct, bufferUnits,
                 sellOpen and "OFFEN" or "zu", buyOpen and "OFFEN" or "zu"))
 
-            -- ── Regel schalten (Stufe 2b) ──
-            -- OFFEN  = OPEN_RULE (-1, "Keine Beschraenkung"), value=true → NPCs erlaubt.
-            -- ZU     = closedSellId/closedBuyId (Stations-Default des DC), value=true —
-            --          eigene Schiffe handeln weiter, NPCs geblockt. Nur bei Zustands-
-            --          wechsel schalten (Modul-Cache), um FFI-Spam zu vermeiden.
+            -- ── Switch rule (stage 2b) ──
+            -- OPEN   = OPEN_RULE (-1, "No restriction"), value=true -> NPCs allowed.
+            -- CLOSED = closedSellId/closedBuyId (station default of the DC), value=true --
+            --          own ships keep trading, NPCs blocked. Only switch on state
+            --          change (module cache) to avoid FFI spam.
             local key = tostring(tgtID64) .. "|" .. wareid
             if sellPct > 0 then
-                -- Soll-Regel-ID statt nur OFFEN/ZU cachen: aendert sich die
-                -- konfigurierte ZU-Regel (Dropdown), weicht der Cache ab → neu setzen.
+                -- Cache the target rule ID instead of just OPEN/CLOSED: if the
+                -- configured CLOSED rule (dropdown) changes, the cache deviates -> set anew.
                 local rid = sellOpen and OPEN_RULE or closedSellId
                 if trSellApplied[key] ~= rid then
                     if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "sell", wareid, true) end) then
