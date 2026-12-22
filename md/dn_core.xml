@@ -528,7 +528,7 @@
         <set_value name="$removed"    exact="0"/>
         <do_all exact="$old_list.count" counter="$i">
           <set_value name="$dc" exact="$old_list.{$i}"/>
-          <do_if value="$dc.exists">
+          <do_if value="$dc.exists and $dc.isplayerowned">
             <append_to_list name="$clean_list" exact="$dc"/>
           </do_if>
           <do_else>
@@ -541,6 +541,8 @@
         </do_all>
         <do_if value="$removed gt 0">
           <set_value name="global.$dn_dc_list" exact="$clean_list"/>
+          <set_value name="global.$dn_reach_dirty" exact="true"/>
+          <signal_cue_instantly cue="DN_Save_State"/>
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][monitor] ' + $removed + ' DC(s) entfernt.'" filter="error"/></do_if>
         </do_if>
 
