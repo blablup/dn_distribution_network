@@ -4384,7 +4384,7 @@
                          (line with '$skip_dst or $prio le 0'). -->
                     <set_value name="$bs_target" exact="@$dst.cargo.{$w}.target"/>
                     <do_if value="$bs_target? and $bs_target gt 0 and $dst_cur_w lt $bs_target">
-                      <set_value name="$prio" exact="100"/>
+                      <set_value name="$prio" exact="global.$dn_prio_base_buildstorage"/>
                     </do_if>
                   </do_if>
                   <do_elseif value="$dst_is_dc">
@@ -5009,7 +5009,8 @@
                      threshold simultaneously requires high prio AND short distance →
                      the detour for a small amount stays limited. Configurable, default 100. -->
                 <set_value name="$mf_score" exact="if global.$dn_collect_min_fill_score? then global.$dn_collect_min_fill_score else 100"/>
-                <do_if value="$trade.$score ge $mf_score">
+                <do_if value="$trade.$score ge $mf_score
+                              or ($t_dst.isclass.buildstorage and $trade.$score ge global.$dn_prio_base_buildstorage)">
                   <set_value name="$mf_exempt" exact="true"/>
                 </do_if>
                 <!-- 2) High factory/DC demand at the target (demand system) → deliver immediately -->
