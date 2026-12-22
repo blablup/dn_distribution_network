@@ -7,6 +7,25 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ## [Unreleased]
 
+### Fixed
+- **Debug-log spam removed (~821 lines/session).** Two vestigial markers were
+  written as MD `$variables` on the *ship* component, which the engine cannot set
+  for a just-loaded or out-of-sector ship — logging `Failed to set component…`
+  every time (`$dn_role` ~731×/load, `$dn_park` ~90×/session). Neither write ever
+  did anything: ship roles persist via the `player.entity` flat lists (unchanged),
+  and the `$dn_park` marker was write-only dead code. Both are gone; the debug log
+  now surfaces real errors instead of drowning them.
+- **Post-reload role detection in the menus.** Retag, the ship-tag toggle, and the
+  one-click-DC group-reuse read the role from `$ship.$dn_role`, which was always
+  `null` after a reload — so they silently no-op'd. They now read the live role
+  table `global.$dn_ship_roles` (as the collect/sell/monitor loops already do).
+
+### Docs
+- Corrected the persistence documentation (`dn_core.xml` header, `ship-roles.md`,
+  `internals.md`): ship roles live in `global.$dn_ship_roles` (in-session) +
+  `player.entity.$dn_saved_role_ships/_kinds` (persistent), **not** on a ship/pilot
+  `$var`. The legacy `pilot.$dn_role` tag is read once for one-time migration only.
+
 ---
 
 ## [1.2.12] — 2026-07-15

@@ -588,7 +588,7 @@
             <do_if value="$g == 0 and $dc.subordinatesingroup.{$grp}?">
               <do_all exact="$dc.subordinatesingroup.{$grp}.count" counter="$mi">
                 <set_value name="$m" exact="$dc.subordinatesingroup.{$grp}.{$mi}"/>
-                <do_if value="$g == 0 and $m.exists and $m.$dn_role? and $m.$dn_role == $role">
+                <do_if value="$g == 0 and $m.exists and global.$dn_ship_roles.{$m}? and global.$dn_ship_roles.{$m} == $role">
                   <set_value name="$g" exact="$grp"/>
                 </do_if>
               </do_all>

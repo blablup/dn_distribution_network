@@ -104,12 +104,12 @@ Open verifications and known issues. Planned features live in the
   dispatch or an alternative API call.
   **Workaround:** set the policy manually in the station UI.
 
-- [ ] **`$dn_park` marker set fails for some ships** — `set_value $ship.$dn_park` logs
-  `Failed to set component.{…}.$dn_park to value 1` for certain ships in
-  `DN_Do_Collect` and `DN_Do_Sell`. Non-fatal (move/dock and trade orders still get
-  created) and ship-specific. Likely fix: store the marker on the pilot
-  (`$ship.pilot.$dn_park`) instead of the ship and update all read sites consistently.
-  Needs in-game testing since the park system is load-bearing.
+- [x] **`$dn_park` marker set fails (all out-of-sector ships, not just some)** —
+  `set_value $ship.$dn_park` failed 100% for just-loaded / out-of-sector ships
+  (`Failed to set component.{…}.$dn_park`), ~90 error-log lines per session. The
+  marker was **write-only and functionally dead** (every read was a cleanup
+  `remove_value`; no decision-gate, no lua/aiscript reader), so it was removed
+  entirely rather than moved to the pilot. Park orders (move/dock) are unaffected.
 
 - [ ] **English localisation incomplete** — some English UI strings are missing or
   awkward; review and complete the l044 texts.

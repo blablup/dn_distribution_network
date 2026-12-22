@@ -5,17 +5,26 @@
   STORAGE ARCHITECTURE:
     global.$dn_dc_list          Runtime: list of DC stations
     global.$dn_ref_dc           Runtime: reference DC
-    global.$dn_ship_roles       Runtime: table[ship -> 'transport'|'sell']
     global.$dn_sync_interval_s  Runtime: sync interval
     $station.manager.$dn_is_dc    Persistent (via manager NPC)
     $station.manager.$dn_is_ref   Persistent
     $station.manager.$dn_ht_*     Persistent
-    $ship.$dn_role                Persistent (ship-bound, survives captain change;
-                                  legacy savegames: migrated from pilot.$dn_role at init)
+
+    SHIP ROLES:
+    global.$dn_ship_roles                    Runtime: table[ship -> 'transport'|'sell'].
+                                             Single source of truth in-session; rebuilt on
+                                             load from the flat lists below.
+    player.entity.$dn_saved_role_ships       Persistent: parallel flat list of ship refs …
+    player.entity.$dn_saved_role_kinds       Persistent: … and their role kinds. Written by
+                                             DN_Save_State after every (un)assignment. These
+                                             survive save/load AND captain changes.
+      NOTE: an MD $var on the SHIP component ($ship.$dn_role) does NOT persist (0 in the
+      savegame) and cannot even be set for a just-loaded / out-of-sector ship. A legacy
+      pilot tag ($ship.pilot.$dn_role) is read once at init for one-time migration only.
 
     IMPORTANT: $component.blackboard is NOT available in MD scripts.
     Only aiscripts can access blackboard directly.
-    All runtime data is rebuilt from the manager blackboards on every load.
+    All runtime data is rebuilt from the manager blackboards / player.entity on every load.
 -->
 <mdscript name="dn_core"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -367,13 +376,11 @@
              also reconstructed from player.entity) and are
              independent of the captain.
 
-             IMPORTANT (bugfix): The $ship.$dn_role tag formerly used as the primary
-             anchor does NOT persist reliably — reproduced:
-             10 roles before saving, 0 after loading. The migration
-             (1f0ed34) had also removed the working pilot.$dn_role tag
-             → on reload ALL roles were gone. Hence now: the save
-             lists are the source of truth; $ship.$dn_role / pilot.$dn_role
-             are only fallback/migration for legacy saves. -->
+             IMPORTANT (bugfix): a $ship.$dn_role tag was formerly used as the
+             primary anchor but does NOT persist (reproduced: 10 roles before
+             saving, 0 after loading) and cannot even be written for a just-loaded
+             ship. The save lists are the source of truth; a legacy pilot.$dn_role
+             tag is read once here for one-time migration only. -->
         <do_if value="player.entity.$dn_saved_role_ships? and player.entity.$dn_saved_role_kinds?
                       and player.entity.$dn_saved_role_ships.count == player.entity.$dn_saved_role_kinds.count">
           <do_all exact="player.entity.$dn_saved_role_ships.count" counter="$sri">
@@ -382,15 +389,13 @@
             <do_if value="$srs? and $srs.exists and $srs.isplayerowned and $srs.isclass.ship
                           and ($srk == 'transport' or $srk == 'sell')">
               <set_value name="global.$dn_ship_roles.{$srs}" exact="$srk"/>
-              <!-- Ship anchor for captain-change robustness within the session -->
-              <set_value name="$srs.$dn_role" exact="$srk"/>
             </do_if>
           </do_all>
         </do_if>
 
         <!-- Fallback/migration + park-order enforcement across all ships.
              Role source per ship: first global (from the save lists above),
-             otherwise the ship-bound or (legacy save) pilot-bound tag. -->
+             otherwise the legacy save's pilot-bound tag (one-time migration). -->
         <find_ship name="$all_pl_ships" space="player.galaxy" multiple="true"/>
         <do_all exact="$all_pl_ships.count" counter="$rsi">
           <set_value name="$rs" exact="$all_pl_ships.{$rsi}"/>
@@ -399,16 +404,12 @@
           <do_if value="global.$dn_ship_roles.{$rs}?">
             <set_value name="$pers_role" exact="global.$dn_ship_roles.{$rs}"/>
           </do_if>
-          <do_elseif value="$rs.$dn_role?">
-            <set_value name="$pers_role" exact="$rs.$dn_role"/>
-          </do_elseif>
           <do_elseif value="$rs.pilot? and $rs.pilot.$dn_role?">
             <set_value name="$pers_role" exact="$rs.pilot.$dn_role"/>
           </do_elseif>
           <do_if value="$pers_role != 'transport' and $pers_role != 'sell'"><continue/></do_if>
-          <!-- record in global + refresh ship anchor, clean up legacy pilot tag -->
+          <!-- record in global (the durable store), clean up legacy pilot tag -->
           <set_value name="global.$dn_ship_roles.{$rs}" exact="$pers_role"/>
-          <set_value name="$rs.$dn_role" exact="$pers_role"/>
           <do_if value="$rs.pilot? and $rs.pilot.$dn_role?">
             <remove_value name="$rs.pilot.$dn_role"/>
           </do_if>
@@ -570,7 +571,7 @@
 
         <!-- ── Clean up orphaned DN roles ──────────────────────────────────
              A ship taken off its DC via the VANILLA "unassign" would otherwise
-             keep its role ($ship.$dn_role) along with the
+             keep its role (global.$dn_ship_roles) along with the
              dn_collect default order — DN sees no vanilla unassign event.
              When reassigned to a DC it would thereby immediately be a
              collector/distributor again instead of the default command.
@@ -2278,17 +2279,11 @@
             <set_value name="global.$dn_ship_roles" exact="table[]"/>
           </do_if>
           <set_value name="global.$dn_ship_roles.{$ship}" exact="$role"/>
-          <!-- Persistence: anchor the role directly on the SHIP (survives captain
-               changes/re-crewing, stays in the save game). Modeled on: $ship.$dn_park.
-               The tag used to sit on the pilot (pilot.$dn_role) → on a
-               captain swap the role was lost and the ship silently fell
-               out of DN. -->
-          <do_if value="$role == 'transport' or $role == 'sell'">
-            <set_value name="$ship.$dn_role" exact="$role"/>
-          </do_if>
-          <do_else>
-            <do_if value="$ship.$dn_role?"><remove_value name="$ship.$dn_role"/></do_if>
-          </do_else>
+          <!-- Persistence lives in global.$dn_ship_roles (in-session) + the
+               player.entity flat lists written by DN_Save_State below; both survive
+               save/load AND captain changes. An MD $var on the ship component does
+               NOT persist (0 in the savegame) and cannot even be set for a just-
+               loaded / out-of-sector ship, so no ship-bound tag is written here. -->
           <!-- Migration: clean up an old pilot tag if present (legacy saves) -->
           <do_if value="$ship.pilot? and $ship.pilot.$dn_role?">
             <remove_value name="$ship.pilot.$dn_role"/>
@@ -2357,19 +2352,13 @@
           <do_if value="global.$dn_ship_dc? and global.$dn_ship_dc.{$ship}?">
             <remove_value name="global.$dn_ship_dc.{$ship}"/>
           </do_if>
-          <!-- Persistence: remove the ship-bound role (+ legacy pilot tag) -->
-          <do_if value="$ship.$dn_role?">
-            <remove_value name="$ship.$dn_role"/>
-          </do_if>
+          <!-- Persistence: clean up a legacy pilot tag if present (old saves) -->
           <do_if value="$ship.pilot? and $ship.pilot.$dn_role?">
             <remove_value name="$ship.pilot.$dn_role"/>
           </do_if>
           <!-- Remove the DN order if present -->
           <do_if value="$ship.orders.count gt 0 and $ship.orders.{1}.id == 'dn_collect'">
             <cancel_all_orders object="$ship"/>
-          </do_if>
-          <do_if value="$ship.$dn_park?">
-            <remove_value name="$ship.$dn_park"/>
           </do_if>
           <!-- Remove the colored role tag from the name again -->
           <substitute_text source="$ship.knownname" text="$dn_basename">
@@ -2391,8 +2380,9 @@
          RE-TAG: apply the colored role tag to existing DN ships
          ══════════════════════════════════════════════════════════════
          Manual call from the options menu. Goes through all player-owned
-         ships with a role ($ship.$dn_role, fallback pilot.$dn_role) and sets the
-         matching tag — BUT only if the ship does NOT yet have the correct tag.
+         ships with a role (global.$dn_ship_roles, fallback legacy pilot.$dn_role)
+         and sets the matching tag — BUT only if the ship does NOT yet have the
+         correct tag.
          A ship that is already correctly tagged (knownname == target name)
          is skipped → no double tag, no unnecessary renaming. -->
     <cue name="DN_Retag_Ships_Force" instantiate="true">
@@ -2405,10 +2395,10 @@
         <do_all exact="$rt_ships.count" counter="$rti">
           <set_value name="$rts" exact="$rt_ships.{$rti}"/>
           <do_if value="not $rts.exists or not $rts.isplayerowned
-                        or not ($rts.$dn_role? or ($rts.pilot? and $rts.pilot.$dn_role?))">
+                        or not (global.$dn_ship_roles.{$rts}? or ($rts.pilot? and $rts.pilot.$dn_role?))">
             <continue/>
           </do_if>
-          <set_value name="$rt_role" exact="if $rts.$dn_role? then $rts.$dn_role else $rts.pilot.$dn_role"/>
+          <set_value name="$rt_role" exact="if global.$dn_ship_roles.{$rts}? then global.$dn_ship_roles.{$rts} else $rts.pilot.$dn_role"/>
           <do_if value="$rt_role != 'transport' and $rt_role != 'sell'"><continue/></do_if>
           <set_value name="$rt_total" exact="$rt_total + 1"/>
 
@@ -3078,9 +3068,6 @@
               <!-- ── Create trade orders ──
                    sell: buy at DC (ship collects) → sell at NPC (ship delivers)
                    buy:  buy at NPC (ship collects) → sell at DC (ship delivers) -->
-              <do_if value="$nt_best_ship.$dn_park?">
-                <remove_value name="$nt_best_ship.$dn_park"/>
-              </do_if>
               <cancel_all_orders object="$nt_best_ship"/>
 
               <do_if value="$nt_is_sell">
@@ -3760,7 +3747,6 @@
                         <continue/>
                       </do_if>
 
-                      <do_if value="$ship.$dn_park?"><remove_value name="$ship.$dn_park"/></do_if>
                       <cancel_all_orders object="$ship"/>
                       <create_trade_order object="$ship" tradeoffer="$sdumpoffer"
                                           amount="$sdump_final" immediate="false" internal="false"/>
@@ -3785,9 +3771,6 @@
                         <create_order object="$ship" id="'DockAt'" default="false">
                           <param name="destination" value="$dc"/>
                         </create_order>
-                        <do_if value="$ship.exists">
-                          <set_value name="$ship.$dn_park" exact="true"/>
-                        </do_if>
                         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] HEIMSCHICKEN (Dock): ' + $ship.idcode + ' → ' + $dc.name" filter="error"/></do_if>
                       </do_if>
                     </do_if>
@@ -3795,9 +3778,6 @@
                       <create_order object="$ship" id="'MoveWait'" default="false">
                         <param name="destination" value="[$dc.sector, $dc.position]"/>
                       </create_order>
-                      <do_if value="$ship.exists">
-                        <set_value name="$ship.$dn_park" exact="true"/>
-                      </do_if>
                       <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sell] HEIMSCHICKEN (MoveWait): ' + $ship.idcode + ' → ' + $dc.name + ' (' + $shome_dist + ' Sprünge)'" filter="error"/></do_if>
                     </do_elseif>
                   </do_if>
@@ -5194,9 +5174,6 @@
                     <create_order object="$pship" id="'DockAt'" default="false">
                       <param name="destination" value="$dc"/>
                     </create_order>
-                    <do_if value="$pship.exists">
-                      <set_value name="$pship.$dn_park" exact="true"/>
-                    </do_if>
                     <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] HEIMSCHICKEN (Dock): ' + $pship.name + ' → ' + $dc.name" filter="error"/></do_if>
                   </do_if>
                 </do_if>
@@ -5205,9 +5182,6 @@
                   <create_order object="$pship" id="'MoveWait'" default="false">
                     <param name="destination" value="[$dc.sector, $dc.position]"/>
                   </create_order>
-                  <do_if value="$pship.exists">
-                    <set_value name="$pship.$dn_park" exact="true"/>
-                  </do_if>
                   <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][collect] HEIMSCHICKEN (MoveWait): ' + $pship.name + ' → ' + $dc.name + ' (' + $home_dist + ' Sprünge)'" filter="error"/></do_if>
                 </do_elseif>
               </do_all>

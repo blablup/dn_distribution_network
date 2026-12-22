@@ -123,8 +123,17 @@ cycle** — accepted as the cost of eliminating the stutter:
 ## Persistence
 
 All persistent state lives on `player.entity`, which is saved with the game.
-Ship roles are stored on each ship's pilot object (`$dn_role`) so they survive
-save/load cycles.
+Ship roles are stored there too, as a pair of parallel flat lists
+(`$dn_saved_role_ships` + `$dn_saved_role_kinds`) written by `DN_Save_State`
+after every (un)assignment. On load, `DN_Init` rebuilds the in-session role
+table `global.$dn_ship_roles` from them.
+
+> **Why not tag the ship?** An MD `$var` on a ship component (`$ship.$dn_role`)
+> does **not** persist (0 occurrences in the savegame) and cannot even be
+> written for a just-loaded or out-of-sector ship. A per-ship tag is also not
+> enumerable — the orphan-cleanup loop needs `global.$dn_ship_roles.keys` to
+> iterate all roled ships. A legacy `$ship.pilot.$dn_role` tag from old saves is
+> read once at init for one-time migration only.
 
 ### player.entity blackboard keys
 
@@ -133,6 +142,8 @@ save/load cycles.
 | `$dn_saved_dcs` | list | Full DC list |
 | `$dn_saved_ref_dc` | station | Reference DC |
 | `$dn_saved_prio_dcs` | list | Priority DCs |
+| `$dn_saved_role_ships` | list | Ship refs with a DN role (parallel to `$dn_saved_role_kinds`) |
+| `$dn_saved_role_kinds` | list | Role kind (`transport`/`sell`) per entry in `$dn_saved_role_ships` |
 | `$dn_saved_template_refs` | list | *Legacy* — template source stations. No longer written since v127; kept in existing saves for one-time migration by the `station_templates` mod. |
 | `$dn_saved_template_pairs` | list | *Legacy* — member/source pairs. Same migration note as above. |
 | `$dn_saved_sync_interval` | number | Ware-Sync interval override (seconds) |
@@ -153,11 +164,11 @@ save/load cycles.
 | `$dn_saved_price_overrides` | table | Per-DC record of the buy/sell price overrides DN has set (`{["dc"..id] = {["ware\|B"]=true, …}}`), so they can be cleared precisely when the feature is disabled or a ware leaves the network. The player's own manual prices are never tracked or touched. |
 | `$dn_network_trade` | table | Per-ware sell/buy thresholds and one-shot quantities for the Network Trade UI |
 
-### Ship pilot keys
+### Legacy ship-pilot key (migration only)
 
 | Key | Values | Purpose |
 |---|---|---|
-| `$dn_role` | `transport` / `sell` / `null` | The ship's current DN role |
+| `$ship.pilot.$dn_role` | `transport` / `sell` | *Legacy* — the original per-pilot role tag. Read once at `DN_Init` to migrate old saves into the flat lists, then removed. Not written any more. |
 
 ---
 

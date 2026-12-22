@@ -13,7 +13,9 @@ Right-click a ship that is subordinated to a DC and choose one of:
 > **Custom Actions → Distribution Network → DN: Surplus Trader**
 > **Custom Actions → Distribution Network → DN: Remove role**
 
-The role is stored on the ship's pilot (`$dn_role`) and survives game saves.
+The role is stored in the network's role table and persisted to the save via
+parallel flat lists on `player.entity`. It survives save/load **and** captain
+changes (re-crewing does not drop it).
 
 ---
 
