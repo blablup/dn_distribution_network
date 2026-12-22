@@ -935,24 +935,26 @@
                    other reference (mode 1/2). -->
               <do_if value="$want_sell or $want_buy">
                 <find_sell_offer seller="$pnpc" wares="$pw" result="$p_so"/>
-                <do_if value="$p_so != null and @$p_so.price">
-                  <do_if value="$p_minsell == null or @$p_so.price lt $p_minsell">
-                    <set_value name="$p_minsell" exact="@$p_so.price"/>
+                <do_if value="$p_so != null and @$p_so.unitprice">
+                  <do_if value="$p_minsell == null or @$p_so.unitprice lt $p_minsell">
+                    <set_value name="$p_minsell" exact="@$p_so.unitprice"/>
                   </do_if>
                 </do_if>
               </do_if>
               <do_if value="$want_buy or $want_sell">
                 <find_buy_offer buyer="$pnpc" wares="$pw" result="$p_bo"/>
-                <do_if value="$p_bo != null and @$p_bo.price">
-                  <do_if value="$p_maxbuy == null or @$p_bo.price gt $p_maxbuy">
-                    <set_value name="$p_maxbuy" exact="@$p_bo.price"/>
+                <do_if value="$p_bo != null and @$p_bo.unitprice">
+                  <do_if value="$p_maxbuy == null or @$p_bo.unitprice gt $p_maxbuy">
+                    <set_value name="$p_maxbuy" exact="@$p_bo.unitprice"/>
                     <set_value name="$p_maxbuy_npc" exact="$pnpc"/>
                   </do_if>
                 </do_if>
               </do_if>
             </do_all>
 
-            <!-- Compute target prices, clamp to ware min/max -->
+            <!-- Compute target prices, clamp to ware min/max.
+                 MONEY MATH: money * float converts the float to money first
+                 (0.95f becomes 0ct). Always cast: (($money)f * $float)ct -->
             <set_value name="$p_minp" exact="@$pw.minprice"/>
             <do_if value="not $p_minp?"><set_value name="$p_minp" exact="0"/></do_if>
             <set_value name="$p_maxp" exact="@$pw.maxprice"/>
@@ -977,7 +979,7 @@
                 <set_value name="$sref" exact="if $p_minsell != null then $p_minsell else $p_maxbuy"/>
               </do_else>
               <do_if value="$sref != null">
-                <set_value name="$dc_sellp" exact="$sref * (1.0f - $pr_margin)"/>
+                <set_value name="$dc_sellp" exact="(($sref)f * (1.0f - $pr_margin))ct"/>
                 <do_if value="$p_maxp gt 0 and $dc_sellp gt $p_maxp"><set_value name="$dc_sellp" exact="$p_maxp"/></do_if>
                 <do_if value="$dc_sellp lt $p_minp"><set_value name="$dc_sellp" exact="$p_minp"/></do_if>
                 <set_value name="$set_sell_b" exact="true"/>
@@ -997,7 +999,7 @@
                 <set_value name="$bref" exact="if $p_minsell != null then $p_minsell else $p_maxbuy"/>
               </do_else>
               <do_if value="$bref != null">
-                <set_value name="$dc_buyp" exact="$bref * (1.0f + $pr_margin)"/>
+                <set_value name="$dc_buyp" exact="(($bref)f * (1.0f + $pr_margin))ct"/>
                 <do_if value="$p_maxp gt 0 and $dc_buyp gt $p_maxp"><set_value name="$dc_buyp" exact="$p_maxp"/></do_if>
                 <do_if value="$dc_buyp lt $p_minp"><set_value name="$dc_buyp" exact="$p_minp"/></do_if>
                 <set_value name="$set_buy_b" exact="true"/>
@@ -1195,9 +1197,9 @@
                 <do_if value="not $npc.exists"><continue/></do_if>
                 <do_if value="$need_bo">
                   <find_buy_offer buyer="$npc" wares="$w" result="$bo"/>
-                  <do_if value="$bo != null and @$bo.price">
-                    <do_if value="$maxbuy == null or @$bo.price gt $maxbuy">
-                      <set_value name="$maxbuy"   exact="@$bo.price"/>
+                  <do_if value="$bo != null and @$bo.unitprice">
+                    <do_if value="$maxbuy == null or @$bo.unitprice gt $maxbuy">
+                      <set_value name="$maxbuy"   exact="@$bo.unitprice"/>
                       <set_value name="$maxbuy_a" exact="if @$bo.amount then $bo.amount else 0"/>
                       <set_value name="$maxbuy_n" exact="$npc"/>
                     </do_if>
@@ -1205,9 +1207,9 @@
                 </do_if>
                 <do_if value="$need_so">
                   <find_sell_offer seller="$npc" wares="$w" result="$so"/>
-                  <do_if value="$so != null and @$so.price">
-                    <do_if value="$minsell == null or @$so.price lt $minsell">
-                      <set_value name="$minsell"   exact="@$so.price"/>
+                  <do_if value="$so != null and @$so.unitprice">
+                    <do_if value="$minsell == null or @$so.unitprice lt $minsell">
+                      <set_value name="$minsell"   exact="@$so.unitprice"/>
                       <set_value name="$minsell_a" exact="if @$so.amount then $so.amount else 0"/>
                       <set_value name="$minsell_n" exact="$npc"/>
                     </do_if>
@@ -1247,7 +1249,7 @@
                     <set_value name="$lp_sref" exact="if $minsell != null then $minsell else $maxbuy"/>
                   </do_else>
                   <do_if value="$lp_sref != null">
-                    <set_value name="$lp_sellp" exact="$lp_sref * (1.0f - $lp_margin)"/>
+                    <set_value name="$lp_sellp" exact="(($lp_sref)f * (1.0f - $lp_margin))ct"/>
                     <do_if value="$lp_maxp gt 0 and $lp_sellp gt $lp_maxp"><set_value name="$lp_sellp" exact="$lp_maxp"/></do_if>
                     <do_if value="$lp_sellp lt $lp_minp"><set_value name="$lp_sellp" exact="$lp_minp"/></do_if>
                     <set_value name="$lp_set_sell_b" exact="true"/>
@@ -1262,7 +1264,7 @@
                     <set_value name="$lp_bref" exact="if $minsell != null then $minsell else $maxbuy"/>
                   </do_else>
                   <do_if value="$lp_bref != null">
-                    <set_value name="$lp_buyp" exact="$lp_bref * (1.0f + $lp_margin)"/>
+                    <set_value name="$lp_buyp" exact="(($lp_bref)f * (1.0f + $lp_margin))ct"/>
                     <do_if value="$lp_maxp gt 0 and $lp_buyp gt $lp_maxp"><set_value name="$lp_buyp" exact="$lp_maxp"/></do_if>
                     <do_if value="$lp_buyp lt $lp_minp"><set_value name="$lp_buyp" exact="$lp_minp"/></do_if>
                     <set_value name="$lp_set_buy_b" exact="true"/>
@@ -1363,9 +1365,9 @@
                 <!-- Jump discount A->B (local DC->NPC jumps do not count) -->
                 <set_value name="$sp_hops" exact="@$spA.sector.gatedistance.{$spB.sector}"/>
                 <do_if value="not $sp_hops?"><set_value name="$sp_hops" exact="0"/></do_if>
-                <set_value name="$sp_eff" exact="$spB_price * 1.0f"/>
+                <set_value name="$sp_eff" exact="$spB_price"/>
                 <do_all exact="$sp_hops" counter="$sph">
-                  <set_value name="$sp_eff" exact="$sp_eff * (1.0f - $sp_disc)"/>
+                  <set_value name="$sp_eff" exact="(($sp_eff)f * (1.0f - $sp_disc))ct"/>
                 </do_all>
                 <do_if value="$sp_eff le $spA_loc"><continue/></do_if>
 
@@ -1375,7 +1377,7 @@
                 <do_if value="not $spB_cnt?"><set_value name="$spB_cnt" exact="0"/></do_if>
                 <set_value name="$sp_amt" exact="[$spB_amt - $spB_cnt, 0].max"/>
                 <do_if value="$sp_amt le 0"><continue/></do_if>
-                <set_value name="$sp_urg" exact="[($sp_eff - $spA_loc) / $spA_loc, 0.49f].min"/>
+                <set_value name="$sp_urg" exact="[($sp_eff - $spA_loc)f / ($spA_loc)f, 0.49f].min"/>
 
                 <do_if value="not global.$dn_sb_sell_pull.{$spB}?">
                   <set_value name="global.$dn_sb_sell_pull.{$spB}" exact="table[]"/>
@@ -2846,8 +2848,8 @@
               <!-- ── Find the best NPC offer across all DCs in reach ──
                    Per DC: filter NPC stations in reach, find_*_offer
                    once per NPC. Best offer depending on direction:
-                     sell → highest $offer.price (DC sells to NPC)
-                     buy  → lowest $offer.price (DC buys from NPC) -->
+                     sell → highest $offer.unitprice (DC sells to NPC)
+                     buy  → lowest $offer.unitprice (DC buys from NPC) -->
               <set_value name="$nt_best_dc"      exact="null"/>
               <set_value name="$nt_best_npc"     exact="null"/>
               <set_value name="$nt_best_offer"   exact="null"/>
@@ -2940,7 +2942,7 @@
                   </do_else>
                   <do_if value="$ntb_npc_off == null"><continue/></do_if>
 
-                  <set_value name="$ntb_price" exact="@$ntb_npc_off.price"/>
+                  <set_value name="$ntb_price" exact="@$ntb_npc_off.unitprice"/>
                   <do_if value="not $ntb_price? or $ntb_price le 0"><continue/></do_if>
 
                   <!-- Better offer? sell=highest price, buy=lowest -->
@@ -3212,14 +3214,15 @@
                   <do_if value="$dc_sell_avail == null or $dc_sell_avail le 0"><continue/></do_if>
 
                   <!-- Read the best NPC buyer from the sync cache (no live scan).
-                       Price is the score → the most expensive reachable buyer wins.
+                       Score = revenue of the possible amount. The unit price alone would
+                       always rank expensive wares first, whatever their amount.
                        Re-validation of the real offer happens at execution time. -->
                   <do_if value="global.$dn_sell_best? and global.$dn_sell_best.{$dc}? and global.$dn_sell_best.{$dc}.{$sware}?">
                     <set_value name="$snpc" exact="global.$dn_sell_best.{$dc}.{$sware}.$npc"/>
                     <do_if value="$snpc.exists">
                       <set_value name="$npc_buy_avail" exact="global.$dn_sell_best.{$dc}.{$sware}.$amount"/>
                       <do_if value="not $npc_buy_avail? or $npc_buy_avail le 0"><set_value name="$npc_buy_avail" exact="$dc_sell_avail"/></do_if>
-                      <set_value name="$sscore" exact="global.$dn_sell_best.{$dc}.{$sware}.$price"/>
+                      <set_value name="$sscore" exact="global.$dn_sell_best.{$dc}.{$sware}.$price * [$dc_sell_avail, $npc_buy_avail].min"/>
                       <append_to_list name="$sell_opps"
                         exact="table[$ware=$sware, $src=$dc, $dst=$snpc,
                                      $src_offer=$dc_sell, $dst_offer=null,
@@ -3475,8 +3478,8 @@
                          DC can source the ware more cheaply (after the per-hop markup)
                          and relocate it here via the collect loop. Strict < ⇒ no
                          thrashing, and the single/cheapest source DC still buys itself. -->
-                    <do_if value="global.$dn_buy_best? and @$npc_sell.price">
-                      <set_value name="$b_loc_price" exact="@$npc_sell.price"/>
+                    <do_if value="global.$dn_buy_best? and @$npc_sell.unitprice">
+                      <set_value name="$b_loc_price" exact="@$npc_sell.unitprice"/>
                       <set_value name="$b_disc" exact="if global.$dn_sell_relay_discount? then global.$dn_sell_relay_discount else 0.10f"/>
                       <set_value name="$b_min_eff" exact="null"/>
                       <set_value name="$b_min_dc" exact="null"/>
@@ -3487,9 +3490,9 @@
                         <!-- Jumps B->here; null = not connected → skip -->
                         <set_value name="$b_hops" exact="@$b_oth.sector.gatedistance.{$dc.sector}"/>
                         <do_if value="not $b_hops?"><continue/></do_if>
-                        <set_value name="$b_eff" exact="global.$dn_buy_best.{$b_oth}.{$spware}.$price * 1.0f"/>
+                        <set_value name="$b_eff" exact="global.$dn_buy_best.{$b_oth}.{$spware}.$price"/>
                         <do_all exact="$b_hops" counter="$bsh">
-                          <set_value name="$b_eff" exact="$b_eff * (1.0f + $b_disc)"/>
+                          <set_value name="$b_eff" exact="(($b_eff)f * (1.0f + $b_disc))ct"/>
                         </do_all>
                         <do_if value="$b_min_eff == null or $b_eff lt $b_min_eff">
                           <set_value name="$b_min_eff" exact="$b_eff"/>
@@ -3509,8 +3512,8 @@
                          Mirror image of the sell bias (there a high price is better), clamped [0.5,2.0]. -->
                     <set_value name="$b_avg" exact="(@$spware.minprice + @$spware.maxprice) / 2"/>
                     <set_value name="$b_pbias" exact="1.0f"/>
-                    <do_if value="$b_avg? and $b_avg gt 0 and @$npc_sell.price and @$npc_sell.price gt 0">
-                      <set_value name="$b_pbias" exact="[[$b_avg * 1.0f / $npc_sell.price, 0.5f].max, 2.0f].min"/>
+                    <do_if value="$b_avg? and $b_avg gt 0 and @$npc_sell.unitprice and @$npc_sell.unitprice gt 0">
+                      <set_value name="$b_pbias" exact="[[($b_avg)f / ($npc_sell.unitprice)f, 0.5f].max, 2.0f].min"/>
                     </do_if>
                     <set_value name="$bscore" exact="[$npc_sell_avail, $spl_buy_avail].min * 1.0f * $b_pbias / ($btotal_dist + 1)"/>
                     <append_to_list name="$buy_opps"
