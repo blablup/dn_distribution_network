@@ -121,10 +121,6 @@ Open verifications and known issues. Planned features live in the
 
 ## Known Bugs / Small Fixes
 
-- [ ] **Demand override of the fairness check has no effect** (`dn_core.xml`, `OVERRIDE
-  Fairness`): it only logs, the candidate is dropped. Do NOT simply enable it: the logs
-  show pairs of DCs overriding in both directions (ping-pong). Decision needed.
-
 - [ ] **Unreachable sectors:** `gatedistance` is -1 without a path, the code only handles
   null. Not seen in any log or save so far.
 

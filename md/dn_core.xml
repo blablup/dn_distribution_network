@@ -4438,19 +4438,14 @@
                       </do_if>
                       <set_value name="$src_fill" exact="$src_cur * 1.0f / $src_target"/>
 
-                      <!-- DEMAND OVERRIDE: if the target DC has more factory demand
-                           for this ware than the source, the fairness check is
-                           overridden. This way ware flows through the DC network
-                           toward demand, even if source and target have similar fill.
-                           Demand values are normalized 0..1 (urgency × decay^hop). -->
+                      <!-- Factory demand reachable from the target DC, normalized 0..1
+                           (urgency × decay^hop). Raises the priority below. It must NOT
+                           override the fairness check: DCs with similar fill would send
+                           the same ware back and forth. -->
                       <set_value name="$dst_dc_demand" exact="0"/>
-                      <set_value name="$src_dc_demand" exact="0"/>
                       <do_if value="global.$dn_demand_enabled? and global.$dn_demand_enabled gt 0">
                         <do_if value="global.$dn_dc_demand.{$dst}? and global.$dn_dc_demand.{$dst}.{$w}?">
                           <set_value name="$dst_dc_demand" exact="global.$dn_dc_demand.{$dst}.{$w}"/>
-                        </do_if>
-                        <do_if value="global.$dn_dc_demand.{$src}? and global.$dn_dc_demand.{$src}.{$w}?">
-                          <set_value name="$src_dc_demand" exact="global.$dn_dc_demand.{$src}.{$w}"/>
                         </do_if>
                       </do_if>
                       <!-- SELL-PULL: the target DC is a more profitable sell location for
@@ -4467,23 +4462,16 @@
                           <set_value name="$dst_dc_demand" exact="global.$dn_sell_pull.{$dst}.{$w}.$urg"/>
                         </do_if>
                       </do_if>
-                      <set_value name="$dst_pulls_demand" exact="$dst_dc_demand gt $src_dc_demand"/>
 
                       <!-- Source must be sufficiently fuller than target.
                            For DC→DC: a minimum delta global.$dn_dc_delta_min (e.g. 10%) is
                            required, preventing thrashing on small fluctuations.
-                           For factory/mine → DC: any positive difference is enough.
-                           A demand override overrides the fairness check. -->
+                           For factory/mine → DC: any positive difference is enough. -->
                       <set_value name="$fair_threshold" exact="
                         if $src_is_dc_check then global.$dn_dc_delta_min else 0.0f"/>
                       <do_if value="$src_fill le ($dst_fill + $fair_threshold)">
-                        <do_if value="$dst_pulls_demand">
-                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     OVERRIDE Fairness: ' + $src.name + ' -> ' + $dst.name + ' fuer ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' src_demand=' + $src_dc_demand + ' dst_demand=' + $dst_dc_demand + ')'" filter="error"/></do_if>
-                        </do_if>
-                        <do_else>
-                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (Quelle nicht ausreichend voller): ' + $dst.name + ' für ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' delta=' + ($src_fill - $dst_fill) + ' threshold=' + $fair_threshold + ')'" filter="error"/></do_if>
-                          <set_value name="$skip_dst" exact="true"/>
-                        </do_else>
+                        <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (Quelle nicht ausreichend voller): ' + $dst.name + ' für ' + $w.id + ' (src_fill=' + $src_fill + ' dst_fill=' + $dst_fill + ' delta=' + ($src_fill - $dst_fill) + ' threshold=' + $fair_threshold + ')'" filter="error"/></do_if>
+                        <set_value name="$skip_dst" exact="true"/>
                       </do_if>
                       <do_else>
                         <set_value name="$is_prio" exact="false"/>
