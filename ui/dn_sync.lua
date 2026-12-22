@@ -1160,7 +1160,7 @@ local function onAutoConfigure()
     elseif mode == 3 then
         -- Economy + drones + build-supply components (superset of mode 1)
         local nd = addWaresFromTag("drone")
-        local nb = addWaresFromTag("buildsupply")
+        local nb = addWaresFromTag("stationbuilding")
         log("AutoConfig: +" .. nd .. " Drohnen + " .. nb .. " Bau-Komponenten")
     elseif mode == 1 then
         local nd = addWaresFromTag("drone")
