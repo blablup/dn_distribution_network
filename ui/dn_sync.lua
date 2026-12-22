@@ -271,6 +271,44 @@ local function isWareLocked(lockedWares, ware)
     return v ~= nil and v ~= 0 and v ~= false
 end
 
+-- Per-ware trade rules set by DN itself, so a rule left behind on the ref DC is not
+-- mistaken for a player rule. Persistent, same shape as $dn_saved_price_overrides:
+--   $dn_saved_tr_owned = { ["dc"..id] = { ["ware|S"/"ware|B"] = ruleId } }
+local function loadOwnedRules(pid, id64)
+    local all = GetNPCBlackboard(pid, "$dn_saved_tr_owned")
+    if type(all) ~= "table" then all = {} end
+    local dcKey = "dc" .. tostring(id64)
+    if type(all[dcKey]) ~= "table" then all[dcKey] = {} end
+    return all, all[dcKey], dcKey
+end
+
+-- 0 and -1 both mean "no restriction" (vanilla treats them alike).
+local function sameRule(a, b)
+    a, b = tonumber(a) or 0, tonumber(b) or 0
+    return a == b or (a <= 0 and b <= 0)
+end
+
+-- Set DN's own per-ware rules back to CLOSED for wares the rule loop no longer manages.
+-- A rule the player changed in the meantime is left alone and forgotten.
+local function closeUnmanagedRules(id64, owned, side, ruletype, applied, isManaged, closedId)
+    for key, rid in pairs(owned) do
+        local ware, keySide = key:match("^(.-)|([BS])$")
+        if keySide == side and not isManaged(ware) then
+            local cur = nil
+            pcall(function() cur = tonumber(C.GetContainerTradeRuleID(id64, ruletype, ware)) end)
+            if not sameRule(cur, rid) then
+                owned[key] = nil
+            elseif not sameRule(rid, closedId)
+                and pcall(function() C.SetContainerTradeRule(id64, closedId, ruletype, ware, true) end) then
+                owned[key] = closedId
+                log(string.format("[tr] RELEASE DC %s %s %s -> ZU (ruleID=%s)",
+                    tostring(id64), ware, ruletype, tostring(closedId)))
+            end
+            applied[tostring(id64) .. "|" .. ware] = nil
+        end
+    end
+end
+
 -- Sync one target station
 local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell, mgBuy, lockedWares, closedSellId, respectBans)
     mgSell = mgSell or {}
@@ -403,7 +441,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     else
                         C.ClearContainerBuyLimitOverride(tgtID64, ware)
                     end
-                elseif src.buy.ownRule then
+                elseif src.buy.ownRule and not src.buy.dnRule then
                     -- User has a manual rule on the ref DC -> copy 1:1
                     C.SetContainerWareIsBuyable(tgtID64, ware, src.buy.allowed)
                     if src.buy.allowed and src.buy.override then
@@ -448,7 +486,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                     C.SetContainerSellLimitOverride(tgtID64, ware, 0)
                     nSell = nSell + 1
                     log(string.format("  sell-managed %s: sellable=true Limit=0 (Loop regelt NPC-Zugriff)", tostring(ware)))
-                elseif src.sell.ownRule then
+                elseif src.sell.ownRule and not src.sell.dnRule then
                     -- User rule: copy 1:1 (e.g. "sell to all")
                     C.SetContainerWareIsSellable(tgtID64, ware, src.sell.allowed)
                     if src.sell.allowed then
@@ -545,7 +583,7 @@ end
 -- 5s have passed without a new sync request OR the ref ID changes.
 -- ─────────────────────────────────────────────────────────────────────────────
 local srcCache = { id64 = 0, data = nil, t = 0 }
-local function getSourceData(refID64)
+local function getSourceData(pid, refID64)
     local now = GetCurRealTime and GetCurRealTime() or 0
     if srcCache.id64 == refID64 and srcCache.data and (now - srcCache.t) < 5 then
         return srcCache.data
@@ -553,6 +591,15 @@ local function getSourceData(refID64)
     srcCache.data = collectWareData(refID64)
     srcCache.id64 = refID64
     srcCache.t    = now
+    -- Tell DN's own per-ware rules apart from player rules (see loadOwnedRules).
+    if srcCache.data then
+        local _, owned = loadOwnedRules(pid, refID64)
+        for ware, w in pairs(srcCache.data.wareMap) do
+            local s, b = owned[ware .. "|S"], owned[ware .. "|B"]
+            w.sell.dnRule = s ~= nil and sameRule(s, w.sell.rule)
+            w.buy.dnRule  = b ~= nil and sameRule(b, w.buy.rule)
+        end
+    end
     return srcCache.data
 end
 
@@ -958,7 +1005,7 @@ local function onSyncRequest(_, seq)
     -- suppresses buy/storage for wares illegal there.
     local respectBans = (tonumber(GetNPCBlackboard(pid, "$dn_respect_sector_bans")) == 1)
 
-    local srcData = getSourceData(refID64)
+    local srcData = getSourceData(pid, refID64)
     if not srcData then
         log("Job #" .. tostring(seq) .. ": Ref-DC " .. tostring(refID64) .. " nicht lesbar")
         return
@@ -1585,7 +1632,7 @@ local function onTradeRules(_, seq)
     if tgtID64 == 0 then log("[tr] Job seq=" .. tostring(seq) .. " ungueltige DC-ID"); return end
 
     local sellMap = GetNPCBlackboard(pid, "$DN_TR_SellPct")
-    if type(sellMap) ~= "table" then log("[tr] $DN_TR_SellPct fehlt"); return end
+    if type(sellMap) ~= "table" then sellMap = {} end   -- no ware managed (any more)
     local buyMap  = GetNPCBlackboard(pid, "$DN_TR_BuyPct")
     local fillMap = GetNPCBlackboard(pid, "$DN_TR_NetFill")
     if type(buyMap)  ~= "table" then buyMap  = {} end
@@ -1619,6 +1666,7 @@ local function onTradeRules(_, seq)
     local closedSellId = resolveClosedRuleId(pid, tgtID64, "sell")
     local closedBuyId  = resolveClosedRuleId(pid, tgtID64, "buy")
 
+    local allOwned, owned = loadOwnedRules(pid, tgtID64)
     local nWould = 0
     local nFlip  = 0
     for ware, sp in pairs(sellMap) do
@@ -1688,6 +1736,7 @@ local function onTradeRules(_, seq)
                 if trSellApplied[key] ~= rid then
                     if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "sell", wareid, true) end) then
                         trSellApplied[key] = rid
+                        owned[wareid .. "|S"] = rid
                         nFlip = nFlip + 1
                         log(string.format("[tr] FLIP DC %s %s sell -> %s (ruleID=%s)",
                             tostring(tgtID64), tostring(wareid),
@@ -1700,6 +1749,7 @@ local function onTradeRules(_, seq)
                 if trBuyApplied[key] ~= rid then
                     if pcall(function() C.SetContainerTradeRule(tgtID64, rid, "buy", wareid, true) end) then
                         trBuyApplied[key] = rid
+                        owned[wareid .. "|B"] = rid
                         nFlip = nFlip + 1
                         log(string.format("[tr] FLIP DC %s %s buy -> %s (ruleID=%s)",
                             tostring(tgtID64), tostring(wareid),
@@ -1709,6 +1759,11 @@ local function onTradeRules(_, seq)
             end
         end
     end
+    closeUnmanagedRules(tgtID64, owned, "S", "sell", trSellApplied,
+        function(w) return (tonumber(mapGet(sellMap, w, w)) or 0) > 0 end, closedSellId)
+    closeUnmanagedRules(tgtID64, owned, "B", "buy", trBuyApplied,
+        function(w) return (tonumber(mapGet(buyMap, w, w)) or 0) > 0 end, closedBuyId)
+    SetNPCBlackboard(pid, "$dn_saved_tr_owned", allOwned)
     log(string.format("[tr] DC %s: %d Ware(n) ausgewertet, %d Regel-Schaltung(en).",
         tostring(tgtID64), nWould, nFlip))
 end

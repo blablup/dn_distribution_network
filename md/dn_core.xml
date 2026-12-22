@@ -2601,32 +2601,29 @@
             <set_value name="$tr_cfg_count" exact="$tr_cfg_count + 1"/>
           </do_all>
 
-          <do_if value="$tr_cfg_count lt 1">
-            <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][traderule] Keine Schwellwert-Waren konfiguriert → nichts zu tun.'" filter="error"/></do_if>
+          <!-- Always run, even without any threshold ware: Lua then closes the rules
+               DN opened for wares that are no longer managed. -->
+          <set_value name="player.entity.$DN_TR_BufferM3" exact="$tr_buf_m3"/>
+          <set_value name="player.entity.$DN_TR_MinFill"  exact="$tr_min_fill"/>
+
+          <do_if value="not player.entity.$DN_TR_Jobs?">
+            <set_value name="player.entity.$DN_TR_Jobs" exact="table[]"/>
           </do_if>
-          <do_else>
-            <set_value name="player.entity.$DN_TR_BufferM3" exact="$tr_buf_m3"/>
-            <set_value name="player.entity.$DN_TR_MinFill"  exact="$tr_min_fill"/>
+          <do_if value="not global.$dn_tr_seq?">
+            <set_value name="global.$dn_tr_seq" exact="0"/>
+          </do_if>
 
-            <do_if value="not player.entity.$DN_TR_Jobs?">
-              <set_value name="player.entity.$DN_TR_Jobs" exact="table[]"/>
-            </do_if>
-            <do_if value="not global.$dn_tr_seq?">
-              <set_value name="global.$dn_tr_seq" exact="0"/>
-            </do_if>
-
-            <set_value name="$tr_jobs_sent" exact="0"/>
-            <do_all exact="$dc_list.count" counter="$trdi2">
-              <set_value name="$tr_tgt" exact="$dc_list.{$trdi2}"/>
-              <do_if value="not $tr_tgt.exists"><continue/></do_if>
-              <set_value name="global.$dn_tr_seq" exact="global.$dn_tr_seq + 1"/>
-              <set_value name="$tr_seq" exact="global.$dn_tr_seq"/>
-              <set_value name="player.entity.$DN_TR_Jobs.{$tr_seq}" exact="table[$tgt=$tr_tgt]"/>
-              <raise_lua_event name="'DN.TradeRules'" param="$tr_seq"/>
-              <set_value name="$tr_jobs_sent" exact="$tr_jobs_sent + 1"/>
-            </do_all>
-            <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][traderule] Loop: ' + $tr_cfg_count + ' Ware(n), ' + $tr_jobs_sent + ' DC-Events (Buffer ' + $tr_bufsz + '=' + $tr_buf_m3 + 'm3).'" filter="error"/></do_if>
-          </do_else>
+          <set_value name="$tr_jobs_sent" exact="0"/>
+          <do_all exact="$dc_list.count" counter="$trdi2">
+            <set_value name="$tr_tgt" exact="$dc_list.{$trdi2}"/>
+            <do_if value="not $tr_tgt.exists"><continue/></do_if>
+            <set_value name="global.$dn_tr_seq" exact="global.$dn_tr_seq + 1"/>
+            <set_value name="$tr_seq" exact="global.$dn_tr_seq"/>
+            <set_value name="player.entity.$DN_TR_Jobs.{$tr_seq}" exact="table[$tgt=$tr_tgt]"/>
+            <raise_lua_event name="'DN.TradeRules'" param="$tr_seq"/>
+            <set_value name="$tr_jobs_sent" exact="$tr_jobs_sent + 1"/>
+          </do_all>
+          <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][traderule] Loop: ' + $tr_cfg_count + ' Ware(n), ' + $tr_jobs_sent + ' DC-Events (Buffer ' + $tr_bufsz + '=' + $tr_buf_m3 + 'm3).'" filter="error"/></do_if>
         </do_else>
       </actions>
     </cue>
