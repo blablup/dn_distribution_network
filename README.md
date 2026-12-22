@@ -23,13 +23,13 @@ from a single reference station, and let assigned freighters handle the rest.
 | Dependency | Required | Notes |
 |---|---|---|
 | [SirNukes Mod Support APIs](https://steamcommunity.com/sharedfiles/filedetails/?id=2042901274) | **Yes** | Simple Menu API & Interact Menu API |
-| [kuertee UI Extensions and HUD](https://steamcommunity.com/workshop/filedetails/?id=3477279743) | Recommended | Enables the *Custom Actions Group* so all DN actions appear as a sub-menu; required for the Network Trade station tab |
+| [kuertee UI Extensions and HUD](https://steamcommunity.com/workshop/filedetails/?id=3477279743) | **Yes** | Enables the *Custom Actions Group* so all DN actions appear as a sub-menu; required for the Network Trade station tab |
 
 ---
 
 ## Installation
 
-1. Subscribe to **sn_mod_support_apis** on the Steam Workshop (ID `2042901274`).
+1. Subscribe to **sn_mod_support_apis** (ID `2042901274`) and **kuertee UI Extensions and HUD** (ID `3477279743`) on the Steam Workshop.
 2. Subscribe to this mod on the Steam Workshop **or** place the `dn_distribution_network` folder into your X4 `extensions/` directory.
 3. Start or load a save. The mod activates immediately — no new game required.
 

@@ -26,15 +26,17 @@ trade settings from it. It is automatically marked as a DC as well.
 
 ## Step 2 — Configure the Reference DC's trade settings
 
-Open the station's trade settings in the vanilla UI and set:
+On the next sync cycle these settings are **scaled and copied** to every other DC:
 
-- Which wares to buy and sell.
-- Buy and sell limits per ware.
-- Trade rules per ware (if applicable).
+- **Storage allocation** per ware (Network Trade tab or vanilla UI).
+- Wares with their **own per-ware trade rule** (e.g. *No restrictions*), including
+  their buy/sell switches and limits.
+- The **Network Trade** thresholds.
 
-Everything you configure here will be **scaled and copied** to every other DC
-on the next sync cycle. You do not need to touch the individual settings on
-any other DC — the mod handles that.
+All other wares are managed by the mod for internal distribution: always buyable and
+sellable, buy limit = storage allocation, sell limit = 0. Buy/sell switches and limits
+you set on such a ware are overwritten, on the Reference DC as well. To keep your own
+values, give the ware its own trade rule.
 
 > **Tip:** Use [Auto-Configure](auto-configure.md) to let the mod analyse
 > your economy and populate the Reference DC automatically.

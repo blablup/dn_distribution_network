@@ -13,7 +13,8 @@ to *"Do not trade with others"*. This keeps NPC traders away and reserves
 trade capacity for your own fleet.
 
 > **Note:** If you un-mark a station as a DC, the mod does **not** reset this
-> trade rule. You must re-enable NPC trading manually in the station UI if you
+> trade rule or the trade limits. Fixed prices and rules opened for NPCs by the mod
+> are removed. You must re-enable NPC trading manually in the station UI if you
 > want it back.
 
 ---
@@ -21,9 +22,10 @@ trade capacity for your own fleet.
 ## Reference DC (Ref-DC)
 
 The **Reference DC** is the single station that holds the *master* trade settings
-for your entire network. On every Ware-Sync cycle the Ref-DC's per-ware settings
-(buyable / sellable, limit percentages, trade rules) are copied to every other DC,
-with limits **rescaled** to each DC's storage capacity.
+for your entire network. On every Ware-Sync cycle its storage allocation is copied to
+every other DC, **rescaled** to the storage capacity. Buy/sell switches, limits and the
+trade rule are copied only for wares with their own per-ware trade rule; all other wares
+are managed by the mod (see [Getting Started](getting-started.md)).
 
 - Setting a station as Ref-DC automatically marks it as a DC as well.
 - There can only be one Ref-DC at a time.
@@ -48,8 +50,8 @@ Two fill thresholds (configurable in the global settings) control the behaviour:
 
 | Threshold | Default | Effect |
 |---|---|---|
-| **Min fill** | 20 % | Every DC (normal and priority) is topped up to at least this level first |
-| **Max fill (Priority)** | 80 % | Prio-DCs continue to receive supply up to this level; normal DCs stop receiving supply at the same level but with lower score |
+| **Min fill** | 20 % | Every DC (normal and priority) is topped up to this level; normal DCs stop here |
+| **Max fill (Priority)** | 80 % | Prio-DCs continue to receive supply up to this level |
 
 See the [Priority System](priority-system.md) for the full formula.
 

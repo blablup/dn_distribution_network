@@ -32,8 +32,9 @@ gehen verloren.
   `HasContainerStockLimitOverride` funktionieren im **UI-Lua-Kontext** (alle Dateien
   aus `ui.xml`, inkl. der `RegisterEvent`-Handler die von MD via `AddUITriggeredEvent`
   ausgelöst werden). Die frühere Annahme „sandboxed, nicht nutzbar" war FALSCH.
-- **Aber:** die reine `C.HasContainerStockLimitOverride` (FFI-cdef) liefert hier
-  **immer `false`**. Für Read-Back / Auto-Erkennung die **globale** Funktion
+- **Aber:** `C.Set/Has/ClearContainerStockLimitOverride` und `C.GetContainerStockLimit`
+  sind von der Engine **nicht exportiert** (`nm -D X4`): Der Zugriff wirft, `pcall`
+  verschluckt es, `Has` wirkt dadurch wie **immer `false`**. Für Read-Back / Auto-Erkennung die **globale** Funktion
   `HasContainerStockLimitOverride(...)` nutzen, `C.`-Variante nur als Fallback.
   (Gleiches galt für die Auto-Checkbox im Netzwerk-Handel-Tab.)
 - `GetWareProductionLimit(id64, ware)` (global, nicht in cdef) liefert das effektive
@@ -131,7 +132,25 @@ einmalige Anwendung = aktivieren + wieder deaktivieren.
 - Jeden state-ändernden FFI-Call einzeln in `pcall` kapseln, damit ein fehlschlagender
   Call die folgenden nicht überspringt.
 
-## 9. Debug & Test-Workflow
+## 9. MD-Fallen (Review 2026-12-22, alle im Log/Save belegt)
+
+- **`$station.manager` gibt es nicht** (richtig: `tradenpc`). Hinter `?` oder `@` bleibt der
+  Fehler unsichtbar.
+- **`$vars` nur auf Entities** (NPC, Spieler), Cues und `global`. Auf Schiffen, Stationen und
+  Baulagern: `Failed to set component…`. Stattdessen `global.$tabelle.{$objekt}`
+  (überlebt Speichern/Laden) oder flache Listen auf `player.entity`.
+- **`offer.price` = Gesamtpreis**, `offer.unitprice` = Stückpreis.
+- **Geld × Kommazahl = 0 ct** (`Loss of data…` ist NICHT harmlos). Immer
+  `(($geld)f * $faktor)ct`.
+- **Die Default-Order steht nie in `orders`**: `$ship.defaultorder` prüfen, mit
+  `<cancel_order order="$ship.defaultorder"/>` entfernen.
+- **`event_game_loaded` feuert nicht im neuen Spiel**: zusätzlich `md.Setup.GameStart`.
+- **Regeln, die der Mod selbst setzt, merken** (`$dn_saved_tr_owned`), sonst hält er sie
+  später für Spielerregeln.
+
+---
+
+## 10. Debug & Test-Workflow
 
 - Logging: `DebugError("[DN][…] …")` (Lua) bzw. `<debug_text … filter="error"/>` (MD).
 - Log: `Documents/Egosoft/X4/<id>/debuglog.log`. Wird pro Session überschrieben →

@@ -215,13 +215,8 @@
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:noNamespaceSchemaLocation="content.xsd">
 
-  <!--
-    optional="true": Mod lädt auch wenn die ID nicht stimmt.
-    Sobald das Menü funktioniert → auf false zurückstellen.
-    Die ID "ws_2042901274" ist die Steam-Workshop-ID.
-    Falls sn_mod_support_apis intern eine andere ID hat, hier anpassen.
-  -->
-  <dependency id="ws_2042901274" optional="true"/>
+  <!-- sn_mod_support_apis: required, options menu and right-click actions need it. -->
+  <dependency id="ws_2042901274" optional="false"/>
   <dependency id="kuerteeUIExtensionsAndHUD" optional="false"/>
 
 </content>

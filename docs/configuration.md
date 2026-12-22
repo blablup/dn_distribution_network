@@ -10,8 +10,8 @@ All settings are available under *Settings → Extension Options → Distributio
 
 | Setting | Default | Range | Description |
 |---|---|---|---|
-| **Sync interval** | 300 s | 30–3600 s | How often the Ware-Sync loop runs and copies Ref-DC settings to all DCs. |
-| **Collector / Sell interval** | 90 s | 10–600 s | How often the Collector loop (internal trade) and Sell loop (NPC trade) run and assign orders to idle ships. Both loops share this interval. |
+| **Sync interval** | 300 s | 60–1800 s | How often the Ware-Sync loop runs and copies Ref-DC settings to all DCs. |
+| **Collector / Sell interval** | 90 s | 30–600 s | How often the Collector loop (internal trade) and Sell loop (NPC trade) run and assign orders to idle ships. Both loops share this interval. |
 | **NetTrade NPC rule loop** | 60 s | 30–600 s | How often the dedicated trade-rule loop runs. It does nothing but flip each Network-Trade ware's per-ware trade rule between *No restrictions* (NPCs may trade) and *Do not trade with others* (own freighters only), per DC, based on current stock vs. the configured threshold. |
 
 Manual triggers for the sync/freighter loops are available via *Settings → Extension Options → Distribution Network → Run ware sync now* and *Run freighter loop now*.
@@ -26,7 +26,7 @@ NPC trade is not opened/closed exactly at the configured threshold but at **thre
 | **M** (default) | 10 000 m³ | average M transporter load |
 | **L** | 30 000 m³ | average L transporter load |
 
-- **Selling to NPCs** opens only once a DC holds `sell-threshold + buffer` of a ware (in units, derived from the buffer m³ ÷ ware volume); it closes again below the threshold. The buffer protects a low-capacity DC from being bought empty by a single NPC trade.
+- **Selling to NPCs** opens only once a DC holds `sell-threshold + buffer` of a ware (in units, derived from the buffer m³ ÷ ware volume); it closes again as soon as the stock drops below that value (no hysteresis). The buffer protects a low-capacity DC from being bought empty by a single NPC trade.
 - **Buying from NPCs** has **no buffer**: NPC buying is gated off immediately once the buy target is reached. (A single inbound freighter may briefly overshoot, but the rule closes as soon as the threshold is crossed.)
 - **Planned transfers already registered** (X4 ware reservations) are included in the calculation: outgoing reservations lower the effective stock for the sell decision, incoming reservations raise it for the buy decision.
 - The buffer applies to the **sell side only**, and to the **percentage thresholds** (sell-from / buy-until fill). **One-time buy/sell orders are *not* handled by this loop** — they are fulfilled exclusively by your own Surplus Traders and do **not** open NPC trade access.
@@ -37,8 +37,8 @@ NPC trade is not opened/closed exactly at the configured threshold but at **thre
 
 | Setting | Default | Range | Description |
 |---|---|---|---|
-| **Min fill** | 20 % | 0–100 % | Every DC (normal and priority) is supplied to at least this fill level. Below this threshold a DC is in the *Low* priority stage and receives preferential supply. |
-| **Max fill (Priority)** | 80 % | 0–100 % | Prio-DCs continue to receive supply up to this level. Normal DCs stop receiving supply at the same value but with lower score. |
+| **Min fill** | 20 % | 0–50 % | Every DC (normal and priority) is supplied up to this fill level. Below this threshold a DC is in the *Low* priority stage and receives preferential supply. |
+| **Max fill (Priority)** | 80 % | 50–100 % | Prio-DCs continue to receive supply up to this level. Normal DCs stop at *Min fill*. |
 | **DC ↔ DC minimum delta** | 10 % | 0–50 % | DC-to-DC transfers only occur when the fill-level difference between source and destination exceeds this value. Prevents wares from sloshing back and forth between DCs at similar fill levels. Factory → DC and Mine → DC are not affected by this setting. |
 
 ---
@@ -49,10 +49,10 @@ These settings control the [five-stage priority system](priority-system.md).
 
 | Setting | Default | Range | Description |
 |---|---|---|---|
-| **Build-storage priority** | 90 | 0–200 | Flat priority score for trades to active build-storage tasks. No stage adjustments. |
-| **Factory priority** | 65 | 0–200 | Base priority score for trades to player factories (resource wares). |
-| **DC priority** | 40 | 0–200 | Base priority score for trades to Distribution Centers. |
-| **Stage delta (δ)** | 30 | 0–100 | Per-stage adjustment value. Added/subtracted from the base priority depending on the destination's fill stage. See [Priority System](priority-system.md) for the full formula. |
+| **Build-storage priority** | 100 | 50–200 | Flat priority score for trades to active build-storage tasks. No stage adjustments. |
+| **Factory priority** | 45 | 10–100 | Base priority score for trades to player factories (resource wares). |
+| **DC priority** | 40 | 10–100 | Base priority score for trades to Distribution Centers. |
+| **Stage delta (δ)** | 20 | 5–50 | Per-stage adjustment value. Added/subtracted from the base priority depending on the destination's fill stage. See [Priority System](priority-system.md) for the full formula. |
 | **Priority boost duration** | 30 min | 5–120 min | How long a manual right-click priority boost stays active before it auto-resets. |
 
 ---
@@ -65,7 +65,7 @@ priority gains a flat **+20** (`$dn_prio_boost_amount`), so the network routes m
 wares there — useful to rush-supply a specific build storage while a module is queued.
 
 - Auto-expires after the configured *Priority boost duration* (default 30 min); the
-  expiry timestamp lives on the station and survives save/load.
+  expiry timestamp survives save/load.
 - Clear it early via *DN: Clear priority boost* (shown while a boost is active).
 - The action also appears on **dock-less build storages**, and is intentionally hidden
   on DCs (which are network sources, not delivery targets).
@@ -86,7 +86,9 @@ wares there — useful to rush-supply a specific build storage while a module is
 |---|---|---|
 | **Ware selection** | Economy + drones | Which wares Auto-Configure includes. See [Auto-Configure → Ware Selection Modes](auto-configure.md#ware-selection-modes). |
 | **Max share per ware** | 15 % | Upper cap on any single ware's share of its container transport group's total volume. |
-| **Run in sync loop** | Off | When enabled, Auto-Configure re-runs on the Reference DC at the start of every Ware-Sync cycle. |
+
+Continuous mode is switched on the Reference DC itself (right-click), see
+[Auto-Configure](auto-configure.md#how-to-trigger-it).
 
 ---
 
@@ -94,7 +96,7 @@ wares there — useful to rush-supply a specific build storage while a module is
 
 | Setting | Default | Options | Description |
 |---|---|---|---|
-| **Debug level** | 0 | 0–3 | Controls the verbosity of log output written to `debuglog.log`. Level 2 logs the current Management skill of each DC manager every cycle. |
+| **Debug level** | 2 | 0–3 | Controls the verbosity of log output written to `debuglog.log`. Level 2 logs the current Management skill of each DC manager every cycle. |
 
 ---
 
@@ -111,7 +113,7 @@ and one-shot trade quantities.
 | Ware | Ware name and icon |
 | Sell threshold | Network fill % above which the Surplus Trader will sell this ware to NPCs |
 | Buy threshold | Network fill % below which the Surplus Trader will buy this ware from NPCs |
-| Quantity | One-shot trade quantity override (0 = use automatic sizing) |
+| Quantity | One-shot trade quantity (0 = off) |
 
 These values are persisted in `$dn_network_trade` on `player.entity`.
 
@@ -186,8 +188,8 @@ How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 > **Note:** For NPCs to actually route to a DC, that ware must be tradeable with others
 > on the DC (i.e. not blocked by the *"do not trade with others"* station rule). With
 > that rule active, the managed prices still influence the mod's own traders but not
-> external NPC routing. Turning the feature off stops updating prices but does not
-> automatically clear price overrides already set.
+> external NPC routing. Turning the feature off removes the prices the mod has set
+> (on the next sync); prices you set manually are kept.
 
 ### Per-DC override: *Local prices (own range only)*
 
@@ -202,8 +204,8 @@ A flagged DC computes its buy/sell prices from **only its own reachable NPC stat
 (its own manager jump range), using the same global *Pricing strategy* and *Price margin*.
 
 - **No fallback to the network price:** if a ware has no NPC seller/buyer within the DC's
-  own range, that side simply gets no override on that DC (any previously set override is
-  left untouched).
+  own range, that side gets no override on that DC (a price set earlier by the mod is
+  removed).
 - The flag is stored per DC and survives save/load and manager changes.
 - Only effective while *Set managed prices* is on globally (the action is greyed out otherwise).
 - Computed inside the Ware-Sync loop, same cadence as the network prices.

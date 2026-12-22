@@ -52,13 +52,14 @@ tracked in the [TODO](../TODO.md); released changes in the
   the mod load fine without it.
 
 - [x] **Economy + drones + build parts ware-selection mode** — auto-configure mode 3
-  adds `drone` and `buildsupply` tagged wares.
+  adds `drone` and `stationbuilding` tagged wares.
 
 - [x] **Sell-role price bias** — NPC buyers paying above the average market price
   receive up to a 2× score boost:
   `score = min(src, dst) * clamp(buyer_price / avg_price, 0.5, 2.0) / (dist + 1)`.
 
-- [x] **Full localisation** — all player-visible strings use t-file lookups
+- [ ] **Full localisation** — menus use t-file lookups; the two Lua tabs and the settings
+  tooltips are still hard-coded in German
   (`{55701, N}`); English (l044) and German (l049) resources are complete.
 
 - [x] **Network Trade tab** — per-ware sell/buy thresholds (network fill %) and

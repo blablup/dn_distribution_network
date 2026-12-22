@@ -12,8 +12,7 @@ Right-click your **Reference DC** and choose:
 
 > **Custom Actions → Distribution Network → DN: Apply Auto-Configure**
 
-You can also enable **Continuous mode** (see below) so that Auto-Configure
-re-runs automatically at the start of every Ware-Sync cycle.
+This switches **continuous mode** on or off, see below.
 
 ---
 
@@ -68,20 +67,17 @@ Ware selection*:
 |---|---|
 | **Economy only** | Only wares your own stations actually produce or consume, plus everything required by active `buildtasks` (build storage / HQ research). No tag-based extras. |
 | **Economy + drones** *(default)* | The Economy-only set plus all wares tagged `drone` — so stations losing drones get restocked automatically. |
-| **Economy + drones + build parts** | Economy + drones + all wares tagged `buildsupply` (claytronics, hull parts, engine parts, plasma conductors, …). Pre-stocks build components even before any active build task is queued. |
+| **Economy + drones + build parts** | Economy + drones + all wares tagged `stationbuilding` (claytronics, hull parts, plasma conductors, turret components, …). Pre-stocks build components even before any active build task is queued. |
 | **All wares** | Everything `C.GetWares("")` returns, minus engine-internal categories (`missiononly`, `noplayerblueprint`, `buildmodule`, `ship`, `inventory`). Use this for one large universal warehouse. |
 
 ---
 
 ## Storage Allocation Notes
 
-### Why buy-limits instead of stock-limit overrides?
+### Storage slices and buy limits
 
-X4 keeps `SetContainerStockLimitOverride` behind a sandbox barrier when called
-from MD-event Lua handlers. Rather than reserving a hard storage slice per ware,
-the mod uses the ware's **buy-limit** as the effective stock target. X4's
-automatic cargo allocator then assigns physical storage proportionally to those
-limits.
+The mod sets the ware's storage allocation (`SetContainerStockLimitOverride`) and uses
+the same value as buy limit.
 
 ### Per-type caps
 
@@ -94,14 +90,9 @@ liquid wares would otherwise never reach 100 % utilisation.
 
 ## Continuous Mode
 
-Enable *Settings → Extension Options → Distribution Network → Auto-Configure →
-Run in sync loop* to have Auto-Configure re-run automatically at the start of
-every Ware-Sync cycle.
-
-This is useful while your economy is still growing — new mines and factories
-are picked up without any manual action.
-
----
+Auto-Configure is a **toggle** on the Reference DC. While active (`[ACTIVE]`), it re-runs
+at the start of every Ware-Sync cycle, so new mines and factories are picked up without
+any manual action. For a one-time run, switch it on and off again.
 
 ## Configuration Options
 
@@ -111,7 +102,6 @@ are picked up without any manual action.
 | Max share per ware | 15 % | Upper cap on any single ware's share of its transport group |
 | Min per ware | 5 000 m³ | Lower floor (~1 S-freighter load) per ware, applied only where the transport group still has room |
 | Demand reserve factor | 200 % | How much more storage a ware **with** its own consumer gets vs an equally-produced ware **without** one (200 % = twice as much) |
-| Run in sync loop | Off | Re-run Auto-Configure on every Ware-Sync cycle |
 
 ---
 

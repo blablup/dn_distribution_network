@@ -174,7 +174,8 @@ table `global.$dn_ship_roles` from them.
 
 ## Localisation
 
-All player-visible strings use `{55701, N}` t-file lookups — no hard-coded text
+Menu labels use `{55701, N}` t-file lookups. Exceptions (German only so far): both Lua
+tabs and the settings tooltips in `dn_menu.xml`. Apart from these, no hard-coded text
 in MD scripts. Both English (`l044`) and German (`l049`) resources are complete.
 
 To add a new language: copy either t-file, adjust the `<language id="">` attribute,

@@ -7,7 +7,36 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ## [Unreleased]
 
+Includes the fixes of the 2026-12-22 review. **Those are not yet tested in-game**; see
+the test list in `TODO.md`.
+
+### Changed (noticeable)
+- **Prio-DCs are really filled up to Max fill** and **managed prices leave the ware
+  minimum**. Both features had no effect before.
+- The **build-storage priority** setting is used now (was always 100). With a value below
+  a critical factory (base + 2·δ), factories go first.
+- **sn_mod_support_apis** is a required dependency (it was in practice).
+
 ### Fixed
+- **Prices:** the total price of an offer was compared instead of the unit price, and the
+  margin was lost in a money conversion. Affects managed and local prices, best buyer,
+  cheapest seller, relay discount and buy suppression.
+- **Loading** no longer cancels the running trades of all DN ships.
+- **Prio-DC / Local prices** flags take effect; the station dropdown switches them
+  correctly; removing a DC clears them.
+- **Temporary priority boost** works (was rejected by the engine, but reported as set).
+- **Sell/buy threshold back to 0** locks NPCs out again on all DCs.
+- **New Ref-DC** keeps its own configuration; the action is offered on any own station.
+- **Removing a DC** removes the fixed prices and per-ware rules set by the mod.
+- **Roles:** orphaned roles are cleaned up; removing a role removes the DN default order.
+- **One-shot orders** are restored if the trade fails, and use a trader that fits the ware.
+- **Sector ware ban** covers surplus traders, extra cargo and left-over storage limits.
+- **Extra cargo** of sell/buy trips respects the configured thresholds.
+- **Auto-Configure** mode "build parts" adds the build parts.
+- **Network Trade tab:** no stale values, no repeated one-shot orders, correct column limit.
+- **New game:** the mod starts without saving and loading first.
+- Sold DCs are dropped; debug level 0 silences the sync log; fewer engine errors from
+  wrecks and unfinished stations.
 - **Debug-log spam removed (~821 lines/session).** Two vestigial markers were
   written as MD `$variables` on the *ship* component, which the engine cannot set
   for a just-loaded or out-of-sector ship — logging `Failed to set component…`

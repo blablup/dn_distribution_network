@@ -7,6 +7,26 @@ Open verifications and known issues. Planned features live in the
 
 ## Open Verifications (need in-game testing)
 
+### Review fixes 2026-12-22 (branch `fix/review-2026-12-22`)
+
+- [ ] **Loading:** save with ships on the way, load: trades continue.
+- [ ] **Prices** (debug level 3): `[prices]` shows sell ≈ reference × (1 − margin) inside
+  the range, no `Loss of data` lines, the station UI shows the same price in Cr.
+- [ ] **Prio-DC:** load log says `Prio-DCs: 1`; it is filled above Min fill; the dropdown
+  switches Prio on and off.
+- [ ] **Priority boost** on a build storage and a factory: `PRIO-BOOST` at level 3, still
+  active after save/load, can be cleared.
+- [ ] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own
+  freighters still load. Repeat with a buy threshold (closed per-ware buy rule is new).
+- [ ] **Roles:** unassign a ship via vanilla, role is gone after 2-3 min (`aufgeräumt`), no
+  correctly assigned ship loses its role. Remove a role: ship behaves normally again.
+- [ ] **New Ref-DC** with a different setup keeps its storage allocation.
+- [ ] **Remove a DC** with managed prices: prices back to automatic.
+- [ ] **One-shot order**, also with several trader types on a DC.
+- [ ] **New game:** mark a DC, sync runs, no hang.
+
+### Older items
+
 - [ ] **Temporary priority boost** — right-click a build storage or factory →
   *Distribution Network → DN: Boost priority temporarily*. Verify: the action appears
   on a **dock-less build storage** (previously had no DN menu); the chosen target
@@ -98,11 +118,12 @@ Open verifications and known issues. Planned features live in the
 
 ## Known Bugs / Small Fixes
 
-- [ ] **`SetContainerNPCTrade` sandbox restriction** — the automatic *"Do not trade
-  with others"* policy applied on DC marking may silently fail on some setups; the
-  interact-menu action inherits the same restriction. Needs either a UI-event-driven
-  dispatch or an alternative API call.
-  **Workaround:** set the policy manually in the station UI.
+- [ ] **Demand override of the fairness check has no effect** (`dn_core.xml`, `OVERRIDE
+  Fairness`): it only logs, the candidate is dropped. Do NOT simply enable it: the logs
+  show pairs of DCs overriding in both directions (ping-pong). Decision needed.
+
+- [ ] **Unreachable sectors:** `gatedistance` is -1 without a path, the code only handles
+  null. Not seen in any log or save so far.
 
 - [x] **`$dn_park` marker set fails (all out-of-sector ships, not just some)** —
   `set_value $ship.$dn_park` failed 100% for just-loaded / out-of-sector ships

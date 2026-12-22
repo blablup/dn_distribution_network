@@ -7,7 +7,7 @@
 | Mod | Required? | Notes |
 |---|---|---|
 | **sn_mod_support_apis** | **Yes** | Provides the Simple Menu API (global options menu) and Interact Menu API (right-click actions). Steam Workshop ID: `2042901274`. |
-| **kuertee_ui_extensions** | Recommended | Enables the *Custom Actions Group* feature so all DN actions appear as a tidy sub-menu instead of scattered individual entries. Also required for the Station Info Network Trade tab. |
+| **kuertee_ui_extensions** | **Yes** | Enables the *Custom Actions Group* feature so all DN actions appear as a tidy sub-menu instead of scattered individual entries. Also required for the Station Info Network Trade tab. |
 
 ---
 
@@ -21,7 +21,7 @@ treat it as a mandatory extension for any savegame created with it active.
 
 - All persistent state (DC list, reference DC, priority DCs, ship roles, all
   settings, Network-Trade config) lives in blackboard values on `player.entity`
-  and in component markers (`$ship.pilot.$dn_role` etc.). These are part of the
+  and MD globals. These are part of the
   universe save and are reconstructed by `DN_Init` on every game load.
 - The `save` attribute only controls whether the extension is **required** to
   load a save — it does not control whether data is written. Switching it to
@@ -62,15 +62,6 @@ alongside DN without issues:
 
 ## Known Limitations
 
-### `SetContainerNPCTrade` is sandbox-restricted
-
-The automatic *"Do not trade with others"* policy applied when a station is marked
-as a DC may silently fail on some setups because `SetContainerNPCTrade` is
-restricted in the MD-event Lua context.
-
-**Workaround:** Set the *"Do not trade with others"* policy manually in the vanilla
-station UI after marking a station as a DC.
-
 ### DC ↔ DC delta not fully verified with asymmetric sizes
 
 The DC ↔ DC minimum delta threshold still needs end-to-end verification with
@@ -84,11 +75,12 @@ vanilla auto-trade does, but expect hours to days of in-game time before a skill
 star is gained. Set debug level ≥ 2 to log the current Management skill every
 cycle so you can monitor progression.
 
-### Un-marking a DC does not reset trade rules
+### Un-marking a DC does not reset the station trade rule and limits
 
 When you remove a station's DC status, the mod does **not** reset the
 *"Do not trade with others"* global trade rule that was applied on marking.
-Re-enable NPC trading manually in the station UI if needed.
+Re-enable NPC trading manually in the station UI if needed. Per-ware buy/sell limits
+stay as well. Fixed prices and per-ware rules set by the mod are removed.
 
 ---
 

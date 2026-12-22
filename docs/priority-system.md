@@ -22,11 +22,11 @@ responds to shortages at different destination types.
 Each destination type has an independent **base priority** value, configurable
 in the settings:
 
-| Setting | Default | Typical range |
+| Setting | Default | Range |
 |---|---|---|
-| Build-storage priority | 90 | 0–200 |
-| Factory priority | 65 | 0–200 |
-| DC priority | 40 | 0–200 |
+| Build-storage priority | 100 | 50–200 |
+| Factory priority | 45 | 10–100 |
+| DC priority | 40 | 10–100 |
 
 Build storage uses a **flat** priority (no stages). Factories and DCs use
 the five-stage system described below.
@@ -110,30 +110,29 @@ score = priority / (jumps + 1) + jitter
   workload evenly across wares instead of always picking the first ware with
   a given priority. Ties are broken randomly.
 
-For Surplus Trader orders a **price bias** is applied instead of the distance
-penalty alone:
+Surplus Traders pick the buyer with the highest **unit price** in range and rank the
+wares by possible revenue:
 
 ```
-score = min(src_qty, dst_qty) * clamp(buyer_price / avg_price, 0.5, 2.0) / (dist + 1)
+sell score = unit_price * min(src_qty, dst_qty)
+buy score  = min(src_qty, dst_qty) * clamp(avg_price / seller_price, 0.5, 2.0) / (dist + 1)
 ```
-
-NPC buyers paying above the average market price receive up to a 2× score boost.
 
 ---
 
 ## Worked Example
 
-Settings: *Build-storage 90, Factory 65, DC 40, Stage delta 30*
+Settings: *Build-storage 100, Factory 45, DC 40, Stage delta 20* (defaults)
 
 | Situation | Calculation | Score |
 |---|---|---|
-| Build-storage trade | flat 90 | **90** |
-| Factory at 5 % silicon (Critical) | 65 + 2·30 | **125** — beats build-storage |
-| Factory at 20 % silicon (Low) | 65 + 30 | **95** |
-| Factory at 50 % silicon (Normal) | 65 + 0 | **65** |
-| Prio-DC at 10 % fill (Low) | 40 + 30 | **70** |
-| Prio-DC at 60 % fill (Good) | 40 − 30 | **10** |
-| Normal DC at 15 % fill (Low) | 40 + 30 | **70** |
+| Build-storage trade | flat 100 | **100** |
+| Factory at 5 % silicon (Critical) | 45 + 2·20 | **85** |
+| Factory at 20 % silicon (Low) | 45 + 20 | **65** |
+| Factory at 50 % silicon (Normal) | 45 + 0 | **45** |
+| Prio-DC at 10 % fill (Low) | 40 + 20 | **60** |
+| Prio-DC at 60 % fill (Good) | 40 − 20 | **20** |
+| Normal DC at 15 % fill (Low) | 40 + 20 | **60** |
 | Normal DC at 25 % fill (Normal) | skipped | — |
 
 ---

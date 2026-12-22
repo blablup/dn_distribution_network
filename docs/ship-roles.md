@@ -55,7 +55,7 @@ Distribution Network → Ship park behaviour*:
 
 | Mode | Effect |
 |---|---|
-| **Keep in DC sector** *(near — default)* | The ship undocks from any other station and flies to the DC's sector but does **not** dock. Fastest re-deployment, no traffic on the DC's pier. |
+| **Keep in DC sector** *(near — default)* | A ship outside the DC's sector flies back there but does **not** dock. A ship already in the sector stays where it is, also if docked. Fastest re-deployment, no traffic on the DC's pier. |
 | **Dock at DC** *(docked)* | The ship docks at its commander DC and stays there until a new trade order is queued. Best for busy sectors or for visual / roleplay reasons. |
 
 Both Collector/Distributor and Surplus Trader ships honour this setting.
