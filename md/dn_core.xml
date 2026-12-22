@@ -2269,8 +2269,8 @@
           </do_if>
           <!-- For 'remove': remove the current dn_collect order -->
           <do_if value="$role == 'remove'">
-            <do_if value="$ship.orders.count gt 0 and $ship.orders.{1}.id == 'dn_collect'">
-              <cancel_all_orders object="$ship"/>
+            <do_if value="@$ship.defaultorder.id == 'dn_collect'">
+              <cancel_order order="$ship.defaultorder"/>
             </do_if>
           </do_if>
           <!-- Persistence: write the role change to the player.entity flat lists
@@ -2303,8 +2303,8 @@
             <remove_value name="$ship.pilot.$dn_role"/>
           </do_if>
           <!-- Remove the DN order if present -->
-          <do_if value="$ship.orders.count gt 0 and $ship.orders.{1}.id == 'dn_collect'">
-            <cancel_all_orders object="$ship"/>
+          <do_if value="@$ship.defaultorder.id == 'dn_collect'">
+            <cancel_order order="$ship.defaultorder"/>
           </do_if>
           <!-- Remove the colored role tag from the name again -->
           <substitute_text source="$ship.knownname" text="$dn_basename">
