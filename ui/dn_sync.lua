@@ -622,7 +622,8 @@ end
 -- the vanilla station menu -- NOT via ffi.C.*: the raw C variant is
 -- "restricted" (protected UI mode since X4 7.5) and throws "Access to FFI function ...
 -- is restricted!". Both set only the price of THIS station (DC), never the market.
-local function applyManagedPrices(pid, tgtID64, localPrices)
+-- release: DC is being removed -> clear all our overrides, set nothing.
+local function applyManagedPrices(pid, tgtID64, localPrices, release)
     local dcKey = "dc" .. tostring(tgtID64)
 
     -- Overrides of this DC that we last set -- persistent blackboard map
@@ -643,8 +644,8 @@ local function applyManagedPrices(pid, tgtID64, localPrices)
     -- Then do NOTHING (neither set nor clear) -- otherwise a
     -- nil flag would be treated like "deactivated" and all overrides wrongly removed.
     local flag = GetNPCBlackboard(pid, "$dn_manage_prices")
-    if flag == nil then return end
-    local enabled = (flag == 1 or flag == true)
+    if flag == nil and not release then return end
+    local enabled = not release and (flag == 1 or flag == true)
     local isLocal = (type(localPrices) == "table")
     local desired = {}   -- ["ware|B"/"ware|S"] = price
     if enabled then
@@ -1769,6 +1770,26 @@ local function onTradeRules(_, seq)
 end
 
 RegisterEvent("DN.Sync", onSyncRequest)
+-- DN.ReleaseDC - station is no longer a DC: remove the fixed prices DN set and close
+-- the per-ware rules DN opened. Limits and the station rule stay as they are.
+local function onReleaseDC()
+    local pid = getPlayerId()
+    if pid == 0 then return end
+    local station = GetNPCBlackboard(pid, "$dn_release_station")
+    SetNPCBlackboard(pid, "$dn_release_station", nil)
+    local id64 = station and toID64(station) or 0
+    if id64 == 0 then log("ReleaseDC: invalid station"); return end
+
+    applyManagedPrices(pid, id64, nil, true)
+    local allOwned, owned, dcKey = loadOwnedRules(pid, id64)
+    local function noneManaged() return false end
+    closeUnmanagedRules(id64, owned, "S", "sell", trSellApplied, noneManaged, resolveClosedRuleId(pid, id64, "sell"))
+    closeUnmanagedRules(id64, owned, "B", "buy",  trBuyApplied,  noneManaged, resolveClosedRuleId(pid, id64, "buy"))
+    allOwned[dcKey] = nil
+    SetNPCBlackboard(pid, "$dn_saved_tr_owned", allOwned)
+    log("ReleaseDC: prices and rules released for " .. tostring(id64))
+end
+RegisterEvent("DN.ReleaseDC",      onReleaseDC)
 RegisterEvent("DN.SetTradePolicy", onSetTradePolicy)
 RegisterEvent("DN.AutoConfigure",  onAutoConfigure)
 RegisterEvent("DN.CalcDemand",     onCalcDemand)

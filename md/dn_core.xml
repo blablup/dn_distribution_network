@@ -1116,8 +1116,8 @@
         </do_if>
         <do_else>
           <set_value name="$tgt_dc" exact="$dc_list.{$dci}"/>
-          <do_if value="not $tgt_dc.exists">
-            <!-- DC destroyed mid-cycle → skip -->
+          <do_if value="not $tgt_dc.exists or not global.$dn_dc_list.indexof.{$tgt_dc}">
+            <!-- DC destroyed or removed mid-cycle → skip -->
             <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
             <set_value name="global.$dn_sync_ti"  exact="0"/>
             <signal_cue cue="DN_Sync_Next"/>
@@ -2083,6 +2083,8 @@
         <do_if value="player.entity.$dn_saved_local_dcs?">
           <remove_from_list name="player.entity.$dn_saved_local_dcs" exact="$station"/>
         </do_if>
+        <set_value name="player.entity.$dn_release_station" exact="$station"/>
+        <raise_lua_event name="'DN.ReleaseDC'"/>
         <do_if value="global.$dn_ref_dc == $station">
           <set_value name="global.$dn_ref_dc" exact="null"/>
           <do_if value="$dnl ge 1"><debug_text text="'[DN][ERR][core] Ref-DC entfernt!'" filter="error"/></do_if>
