@@ -2857,6 +2857,7 @@
               <set_value name="$nt_best_ship"    exact="null"/>
               <set_value name="$nt_best_price"   exact="0"/>
               <set_value name="$nt_is_sell"      exact="$nt_action == 'sell_cont' or $nt_action == 'sell_once'"/>
+              <set_value name="$nt_wt"           exact="@$ntw.waretransport"/>
 
               <do_all exact="global.$dn_dc_list.count" counter="$ntbdci">
                 <set_value name="$ntbdc" exact="global.$dn_dc_list.{$ntbdci}"/>
@@ -2873,6 +2874,9 @@
                   <set_value name="$ntsh" exact="$nt_dc_ships.{$ntsi}"/>
                   <do_if value="not $ntsh.exists or $ntsh.tradeorders.count gt 0
                                 or $nt_used_ships.{$ntsh}?"><continue/></do_if>
+                  <do_if value="($nt_wt == waretransport.liquid and not @$ntsh.cargo.capacity.liquid)
+                                or ($nt_wt == waretransport.solid and not @$ntsh.cargo.capacity.solid)
+                                or ($nt_wt == waretransport.container and not @$ntsh.cargo.capacity.container)"><continue/></do_if>
                   <set_value name="$nt_ship_pick" exact="$ntsh"/>
                   <break/>
                 </do_all>
