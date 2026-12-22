@@ -712,7 +712,8 @@ local function applyManagedPrices(pid, tgtID64, localPrices, release)
     --    desired (real data -> remove outdated wares). An empty desired while
     --    ACTIVE usually means "table (still) empty this cycle" -> do NOT clear
     --    (prevents flicker while MD is just rebuilding the prices).
-    local doClears = (not enabled) or (next(desired) ~= nil)
+    --    A local table is complete when it arrives, so empty means "no NPC in range".
+    local doClears = (not enabled) or isLocal or (next(desired) ~= nil)
     if doClears then
         for key in pairs(prev) do
             if not desired[key] then
