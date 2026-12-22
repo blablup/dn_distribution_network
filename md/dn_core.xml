@@ -561,6 +561,10 @@
             <set_value name="$mon_dcset.{global.$dn_dc_list.{$mds}}" exact="true"/>
           </do_all>
           <set_value name="$orphans_cleared" exact="0"/>
+          <!-- Counter per ship; must be a table, $vars cannot be stored on ships. -->
+          <do_if value="not global.$dn_orphan_ticks?">
+            <set_value name="global.$dn_orphan_ticks" exact="table[]"/>
+          </do_if>
           <set_value name="$role_keys" exact="global.$dn_ship_roles.keys.list"/>
           <do_all exact="$role_keys.count" counter="$rk">
             <set_value name="$rsh" exact="$role_keys.{$rk}"/>
@@ -582,16 +586,16 @@
             </do_if>
             <do_if value="$mon_dc?">
               <!-- still subordinate to a DC → reset orphan counter -->
-              <do_if value="$rsh.$dn_orphan_ticks?"><remove_value name="$rsh.$dn_orphan_ticks"/></do_if>
+              <do_if value="global.$dn_orphan_ticks.{$rsh}?"><remove_value name="global.$dn_orphan_ticks.{$rsh}"/></do_if>
             </do_if>
             <do_else>
               <!-- (no longer) under a registered DC → increment counter;
                    from 2 cycles on, clear the orphaned role. -->
-              <set_value name="$rsh.$dn_orphan_ticks"
-                         exact="(if $rsh.$dn_orphan_ticks? then $rsh.$dn_orphan_ticks else 0) + 1"/>
-              <do_if value="$rsh.$dn_orphan_ticks ge 2">
+              <set_value name="global.$dn_orphan_ticks.{$rsh}"
+                         exact="(if global.$dn_orphan_ticks.{$rsh}? then global.$dn_orphan_ticks.{$rsh} else 0) + 1"/>
+              <do_if value="global.$dn_orphan_ticks.{$rsh} ge 2">
                 <signal_cue_instantly cue="DN_Remove_Ship_Role" param="$rsh"/>
-                <do_if value="$rsh.$dn_orphan_ticks?"><remove_value name="$rsh.$dn_orphan_ticks"/></do_if>
+                <remove_value name="global.$dn_orphan_ticks.{$rsh}"/>
                 <set_value name="$orphans_cleared" exact="$orphans_cleared + 1"/>
               </do_if>
             </do_else>
@@ -2286,7 +2290,10 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$ship" exact="event.param"/>
         <do_if value="$ship.isclass.ship and global.$dn_ship_roles?">
-          <set_value name="global.$dn_ship_roles.{$ship}" exact="null"/>
+          <!-- Remove the key: a null entry would be checked again every cycle -->
+          <do_if value="global.$dn_ship_roles.{$ship}?">
+            <remove_value name="global.$dn_ship_roles.{$ship}"/>
+          </do_if>
           <!-- Discard the sticky DC assignment (otherwise a stale entry lingers) -->
           <do_if value="global.$dn_ship_dc? and global.$dn_ship_dc.{$ship}?">
             <remove_value name="global.$dn_ship_dc.{$ship}"/>
