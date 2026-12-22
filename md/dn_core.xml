@@ -3261,12 +3261,12 @@
                 <do_if value="$s_dst_avail == null"><set_value name="$s_dst_avail" exact="@$s_dstoffer.amount"/></do_if>
                 <do_if value="$s_dst_avail == null or $s_dst_avail le 0"><continue/></do_if>
                 <!-- Cargo capacity: cargo.{ware}.max + fallback to transport class -->
+                <set_value name="$swt" exact="@$sopp.$ware.waretransport"/>
                 <set_value name="$sship_cap" exact="@$ship.cargo.{$sopp.$ware}.max"/>
                 <do_if value="not $sship_cap?"><set_value name="$sship_cap" exact="0"/></do_if>
                 <do_if value="$sship_cap le 0">
                   <set_value name="$svol" exact="@$sopp.$ware.volume"/>
                   <do_if value="not $svol? or $svol le 0"><set_value name="$svol" exact="1"/></do_if>
-                  <set_value name="$swt" exact="@$sopp.$ware.waretransport"/>
                   <do_if value="$swt == waretransport.liquid and @$ship.cargo.capacity.liquid gt 0">
                     <set_value name="$sship_cap" exact="$ship.cargo.capacity.liquid / $svol"/>
                   </do_if>
@@ -3301,12 +3301,14 @@
                 <set_value name="$s_min_slot" exact="$s_tc_cap / 20"/>
                 <set_value name="$s_pairs" exact="[]"/>
 
-                <do_if value="$s_rem gt $s_min_slot and @$sopp.$src.tradewares.list.count">
-                  <do_all exact="$sopp.$src.tradewares.list.count" counter="$smwi">
+                <!-- Extra wares only from $sell_opps: those passed sell_pct, min fill and
+                     sector bans. All of them share the source DC. -->
+                <do_if value="$s_rem gt $s_min_slot and $sell_opps.count gt 1">
+                  <do_all exact="$sell_opps.count" counter="$smwi">
                     <do_if value="$s_pairs.count ge 3"><break/></do_if>
                     <do_if value="$s_rem le $s_min_slot"><break/></do_if>
 
-                    <set_value name="$s_mw" exact="$sopp.$src.tradewares.list.{$smwi}"/>
+                    <set_value name="$s_mw" exact="$sell_opps.{$smwi}.$ware"/>
                     <do_if value="$s_mw == $sopp.$ware"><continue/></do_if>
                     <do_if value="@$s_mw.waretransport != $swt"><continue/></do_if>
 
@@ -3546,12 +3548,12 @@
                 <do_if value="$buy_done"><break/></do_if>
                 <set_value name="$bopp" exact="$buy_opps.{$boii}"/>
                 <!-- Cargo capacity: cargo.{ware}.max + fallback to transport class -->
+                <set_value name="$bwt" exact="@$bopp.$ware.waretransport"/>
                 <set_value name="$bship_cap" exact="@$ship.cargo.{$bopp.$ware}.max"/>
                 <do_if value="not $bship_cap?"><set_value name="$bship_cap" exact="0"/></do_if>
                 <do_if value="$bship_cap le 0">
                   <set_value name="$bvol" exact="@$bopp.$ware.volume"/>
                   <do_if value="not $bvol? or $bvol le 0"><set_value name="$bvol" exact="1"/></do_if>
-                  <set_value name="$bwt" exact="@$bopp.$ware.waretransport"/>
                   <do_if value="$bwt == waretransport.liquid and @$ship.cargo.capacity.liquid gt 0">
                     <set_value name="$bship_cap" exact="$ship.cargo.capacity.liquid / $bvol"/>
                   </do_if>
@@ -3586,12 +3588,14 @@
                 <set_value name="$b_min_slot" exact="$b_tc_cap / 20"/>
                 <set_value name="$b_pairs" exact="[]"/>
 
-                <do_if value="$b_rem gt $b_min_slot and @$bopp.$src.tradewares.list.count">
-                  <do_all exact="$bopp.$src.tradewares.list.count" counter="$bmwi">
+                <!-- Extra wares only from $buy_opps with the same route: those passed buy_pct. -->
+                <do_if value="$b_rem gt $b_min_slot and $buy_opps.count gt 1">
+                  <do_all exact="$buy_opps.count" counter="$bmwi">
                     <do_if value="$b_pairs.count ge 3"><break/></do_if>
                     <do_if value="$b_rem le $b_min_slot"><break/></do_if>
 
-                    <set_value name="$b_mw" exact="$bopp.$src.tradewares.list.{$bmwi}"/>
+                    <do_if value="$buy_opps.{$bmwi}.$src != $bopp.$src or $buy_opps.{$bmwi}.$dst != $bopp.$dst"><continue/></do_if>
+                    <set_value name="$b_mw" exact="$buy_opps.{$bmwi}.$ware"/>
                     <do_if value="$b_mw == $bopp.$ware"><continue/></do_if>
                     <do_if value="@$b_mw.waretransport != $bwt"><continue/></do_if>
 
