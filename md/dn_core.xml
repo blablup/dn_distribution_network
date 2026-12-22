@@ -6,9 +6,11 @@
     global.$dn_dc_list          Runtime: list of DC stations
     global.$dn_ref_dc           Runtime: reference DC
     global.$dn_sync_interval_s  Runtime: sync interval
-    $station.manager.$dn_is_dc    Persistent (via manager NPC)
-    $station.manager.$dn_is_ref   Persistent
-    $station.manager.$dn_ht_*     Persistent
+    player.entity.$dn_saved_dcs / _ref_dc / _prio_dcs / _local_dcs
+                                Persistent and the ONLY store for DC, ref, prio and
+                                local-price status. Test with "@<list>.indexof.{$station}".
+                                ("station.manager" does not exist in X4; $vars can only be
+                                stored on entities (NPC, player), not on stations or ships.)
 
     SHIP ROLES:
     global.$dn_ship_roles                    Runtime: table[ship -> 'transport'|'sell'].
@@ -24,7 +26,7 @@
 
     IMPORTANT: $component.blackboard is NOT available in MD scripts.
     Only aiscripts can access blackboard directly.
-    All runtime data is rebuilt from the manager blackboards / player.entity on every load.
+    All runtime data is rebuilt from player.entity on every load.
 -->
 <mdscript name="dn_core"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -333,10 +335,6 @@
             <set_value name="$saved_dc" exact="player.entity.$dn_saved_dcs.{$savei}"/>
             <do_if value="$saved_dc? and $saved_dc.exists and $saved_dc.isplayerowned">
               <append_to_list name="global.$dn_dc_list" exact="$saved_dc"/>
-              <!-- Set manager flag for Lua sync -->
-              <do_if value="$saved_dc.manager?">
-                <set_value name="$saved_dc.manager.$dn_is_dc" exact="true"/>
-              </do_if>
             </do_if>
           </do_all>
         </do_if>
@@ -345,27 +343,6 @@
                       and player.entity.$dn_saved_ref_dc.exists
                       and player.entity.$dn_saved_ref_dc.isplayerowned">
           <set_value name="global.$dn_ref_dc" exact="player.entity.$dn_saved_ref_dc"/>
-          <do_if value="player.entity.$dn_saved_ref_dc.manager?">
-            <set_value name="player.entity.$dn_saved_ref_dc.manager.$dn_is_ref" exact="true"/>
-          </do_if>
-        </do_if>
-        <!-- Restore prio DCs from player.entity -->
-        <do_if value="player.entity.$dn_saved_prio_dcs?">
-          <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$pdci">
-            <set_value name="$pdc" exact="player.entity.$dn_saved_prio_dcs.{$pdci}"/>
-            <do_if value="$pdc? and $pdc.exists and $pdc.manager?">
-              <set_value name="$pdc.manager.$dn_is_prio" exact="true"/>
-            </do_if>
-          </do_all>
-        </do_if>
-        <!-- Restore DCs with "local fixed prices" (own reach only) -->
-        <do_if value="player.entity.$dn_saved_local_dcs?">
-          <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$ldci">
-            <set_value name="$ldc" exact="player.entity.$dn_saved_local_dcs.{$ldci}"/>
-            <do_if value="$ldc? and $ldc.exists and $ldc.manager?">
-              <set_value name="$ldc.manager.$dn_local_prices" exact="true"/>
-            </do_if>
-          </do_all>
         </do_if>
 
         <!-- ═══ Reconstruct ship roles from persistence ═══
@@ -427,12 +404,7 @@
           <set_value name="$ref_name" exact="global.$dn_ref_dc.name"/>
         </do_if>
         <!-- Determine prio-DC count -->
-        <set_value name="$prio_count" exact="0"/>
-        <do_all exact="global.$dn_dc_list.count" counter="$pci">
-          <do_if value="global.$dn_dc_list.{$pci}.manager? and global.$dn_dc_list.{$pci}.manager.$dn_is_prio?">
-            <set_value name="$prio_count" exact="$prio_count + 1"/>
-          </do_if>
-        </do_all>
+        <set_value name="$prio_count" exact="if player.entity.$dn_saved_prio_dcs? then player.entity.$dn_saved_prio_dcs.count else 0"/>
 
         <do_if value="$dnl ge 2"><debug_text
           text="'[DN][INF][core] Geladen. DCs: ' + global.$dn_dc_list.count
@@ -1146,14 +1118,14 @@
               <set_value name="global.$dn_sb_sell_best.{$tgt_dc}" exact="table[]"/>
               <set_value name="global.$dn_sb_buy_best.{$tgt_dc}"  exact="table[]"/>
               <set_value name="global.$dn_sync_dc_prio" exact="0"/>
-              <do_if value="@$tgt_dc.manager.$dn_is_prio">
+              <do_if value="@player.entity.$dn_saved_prio_dcs.indexof.{$tgt_dc}">
                 <set_value name="global.$dn_sync_dc_prio" exact="1"/>
               </do_if>
               <!-- Local fixed prices only if the feature is on AND the DC is marked -->
               <set_value name="global.$dn_sync_lp_active" exact="false"/>
               <set_value name="global.$dn_sync_lp_prices" exact="null"/>
               <do_if value="global.$dn_manage_prices? and global.$dn_manage_prices == 1
-                            and @$tgt_dc.manager.$dn_local_prices
+                            and @player.entity.$dn_saved_local_dcs.indexof.{$tgt_dc}
                             and global.$dn_network_trade? and @global.$dn_network_trade.keys.count">
                 <set_value name="global.$dn_sync_lp_active" exact="true"/>
                 <set_value name="global.$dn_sync_lp_prices" exact="table[]"/>
@@ -2062,9 +2034,6 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <do_if value="$station.isclass.station and $station.isplayerowned">
-          <do_if value="$station.manager?">
-            <set_value name="$station.manager.$dn_is_dc" exact="true"/>
-          </do_if>
           <set_value name="$found" exact="false"/>
           <do_all exact="global.$dn_dc_list.count" counter="$i">
             <do_if value="global.$dn_dc_list.{$i} == $station">
@@ -2096,11 +2065,6 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
-        <do_if value="$station.manager?">
-          <set_value name="$station.manager.$dn_is_dc"          exact="null"/>
-          <set_value name="$station.manager.$dn_is_ref"         exact="null"/>
-          <set_value name="$station.manager.$dn_is_prio" exact="null"/>
-        </do_if>
         <do_if value="global.$dn_ref_dc == $station">
           <set_value name="global.$dn_ref_dc" exact="null"/>
           <do_if value="$dnl ge 1"><debug_text text="'[DN][ERR][core] Ref-DC entfernt!'" filter="error"/></do_if>
@@ -2126,16 +2090,8 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
-        <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc.exists">
-          <do_if value="global.$dn_ref_dc.manager?">
-            <set_value name="global.$dn_ref_dc.manager.$dn_is_ref" exact="null"/>
-          </do_if>
-        </do_if>
         <signal_cue_instantly cue="DN_Add_DC" param="$station"/>
         <set_value name="global.$dn_ref_dc" exact="$station"/>
-        <do_if value="$station.manager?">
-          <set_value name="$station.manager.$dn_is_ref" exact="true"/>
-        </do_if>
         <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Ref-DC: ' + $station.name" filter="error"/></do_if>
         <signal_cue_instantly cue="DN_Sync_Force"/>
         <signal_cue_instantly cue="DN_Save_State"/>
@@ -2147,12 +2103,8 @@
       <actions>
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
-        <!-- Check live state in the manager AND in player.entity -->
         <set_value name="$is_prio_now" exact="false"/>
-        <do_if value="$station.manager? and $station.manager.$dn_is_prio?">
-          <set_value name="$is_prio_now" exact="true"/>
-        </do_if>
-        <do_if value="not $is_prio_now and player.entity.$dn_saved_prio_dcs?">
+        <do_if value="player.entity.$dn_saved_prio_dcs?">
           <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$tpi">
             <do_if value="player.entity.$dn_saved_prio_dcs.{$tpi} == $station">
               <set_value name="$is_prio_now" exact="true"/>
@@ -2161,10 +2113,7 @@
         </do_if>
 
         <do_if value="$is_prio_now">
-          <!-- Remove prio status: from the manager blackboard AND the player.entity list -->
-          <do_if value="$station.manager?">
-            <set_value name="$station.manager.$dn_is_prio" exact="null"/>
-          </do_if>
+          <!-- Remove prio status from the player.entity list -->
           <do_if value="player.entity.$dn_saved_prio_dcs?">
             <set_value name="$new_prio_list" exact="[]"/>
             <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$rmi">
@@ -2178,12 +2127,7 @@
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Prio-DC/Werft OFF: ' + $station.name" filter="error"/></do_if>
         </do_if>
         <do_else>
-          <!-- Activate prio status: in the manager blackboard AND the player.entity list -->
-          <do_if value="$station.manager?">
-            <set_value name="$station.manager.$dn_is_prio" exact="true"/>
-            <set_value name="$station.manager.$dn_prio_val"
-                       exact="global.$dn_highthreshold_default"/>
-          </do_if>
+          <!-- Activate prio status in the player.entity list -->
           <do_if value="not player.entity.$dn_saved_prio_dcs?">
             <set_value name="player.entity.$dn_saved_prio_dcs" exact="[]"/>
           </do_if>
@@ -2195,8 +2139,7 @@
     </cue>
 
     <!-- ── Toggle local managed prices per DC ("own jump range only") ──
-         Marks/removes $dn_local_prices on the DC manager and mirrors the
-         state into a persistent player.entity list (survives manager
+         Adds/removes the DC in a persistent player.entity list (survives manager
          changes/save games). Only takes effect when managed prices are
          globally active. -->
     <cue name="DN_Toggle_Local_Prices" instantiate="true">
@@ -2205,10 +2148,7 @@
         <set_value name="$dnl" exact="if global.$dn_debug_level? then global.$dn_debug_level else 2"/>
         <set_value name="$station" exact="event.param"/>
         <set_value name="$is_local_now" exact="false"/>
-        <do_if value="$station.manager? and $station.manager.$dn_local_prices?">
-          <set_value name="$is_local_now" exact="true"/>
-        </do_if>
-        <do_if value="not $is_local_now and player.entity.$dn_saved_local_dcs?">
+        <do_if value="player.entity.$dn_saved_local_dcs?">
           <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$tli">
             <do_if value="player.entity.$dn_saved_local_dcs.{$tli} == $station">
               <set_value name="$is_local_now" exact="true"/>
@@ -2217,10 +2157,6 @@
         </do_if>
 
         <do_if value="$is_local_now">
-          <!-- Remove local managed prices: manager flag + player.entity list -->
-          <do_if value="$station.manager?">
-            <set_value name="$station.manager.$dn_local_prices" exact="null"/>
-          </do_if>
           <do_if value="player.entity.$dn_saved_local_dcs?">
             <set_value name="$new_local_list" exact="[]"/>
             <do_all exact="player.entity.$dn_saved_local_dcs.count" counter="$rli">
@@ -2234,10 +2170,6 @@
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][core] Lokale Festpreise OFF: ' + $station.name" filter="error"/></do_if>
         </do_if>
         <do_else>
-          <!-- Activate local managed prices: manager flag + player.entity list -->
-          <do_if value="$station.manager?">
-            <set_value name="$station.manager.$dn_local_prices" exact="true"/>
-          </do_if>
           <do_if value="not player.entity.$dn_saved_local_dcs?">
             <set_value name="player.entity.$dn_saved_local_dcs" exact="[]"/>
           </do_if>
@@ -4512,7 +4444,7 @@
                       </do_if>
                       <do_else>
                         <set_value name="$is_prio" exact="false"/>
-                        <do_if value="$dst.manager? and $dst.manager.$dn_is_prio?">
+                        <do_if value="@player.entity.$dn_saved_prio_dcs.indexof.{$dst}">
                           <set_value name="$is_prio" exact="true"/>
                         </do_if>
 
@@ -5421,9 +5353,7 @@
           </do_if>
         </do_else>
 
-        <!-- Prio-DC list: union of active manager.$dn_is_prio AND existing prio_dcs -->
-        <!-- This way prio status isn't lost if the manager hasn't set the
-             live state yet after save/load -->
+        <!-- Prio-DC list: drop destroyed stations -->
         <set_value name="$existing_prio" exact="[]"/>
         <do_if value="player.entity.$dn_saved_prio_dcs?">
           <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$epi">
@@ -5434,23 +5364,6 @@
           </do_all>
         </do_if>
         <set_value name="player.entity.$dn_saved_prio_dcs" exact="$existing_prio"/>
-        <!-- Also check all DCs that have $dn_is_prio in the manager state -->
-        <do_all exact="global.$dn_dc_list.count" counter="$pdci2">
-          <set_value name="$pdc2" exact="global.$dn_dc_list.{$pdci2}"/>
-          <do_if value="$pdc2.manager? and $pdc2.manager.$dn_is_prio?">
-            <!-- Only add if not already in there -->
-            <set_value name="$already" exact="false"/>
-            <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$ai">
-              <do_if value="player.entity.$dn_saved_prio_dcs.{$ai} == $pdc2">
-                <set_value name="$already" exact="true"/>
-              </do_if>
-            </do_all>
-            <do_if value="not $already">
-              <append_to_list name="player.entity.$dn_saved_prio_dcs" exact="$pdc2"/>
-            </do_if>
-          </do_if>
-        </do_all>
-
         <!-- Persist ship roles. -->
         <!-- For the UI overview tab (dn_network_overview_tab.lua), which shows -->
         <!-- the aggregate occupancy of collectors/distributors ('transport') and -->

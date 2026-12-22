@@ -201,10 +201,7 @@
           <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $st">
             <set_value name="$st_is_ref" exact="true"/>
           </do_if>
-          <do_if value="$st.manager? and $st.manager.$dn_is_prio?">
-            <set_value name="$st_is_prio" exact="true"/>
-          </do_if>
-          <do_if value="not $st_is_prio and player.entity.$dn_saved_prio_dcs?">
+          <do_if value="player.entity.$dn_saved_prio_dcs?">
             <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$mpi1">
               <do_if value="player.entity.$dn_saved_prio_dcs.{$mpi1} == $st">
                 <set_value name="$st_is_prio" exact="true"/>
@@ -271,7 +268,7 @@
         <do_if value="global.$dn_ref_dc? and global.$dn_ref_dc == $st">
           <set_value name="$was_ref" exact="true"/>
         </do_if>
-        <do_if value="$st.manager? and $st.manager.$dn_is_prio?">
+        <do_if value="@player.entity.$dn_saved_prio_dcs.indexof.{$st}">
           <set_value name="$was_prio" exact="true"/>
         </do_if>
 

@@ -59,10 +59,7 @@
               <set_value name="$is_ref" exact="true"/>
             </do_if>
             <set_value name="$is_ht" exact="false"/>
-            <do_if value="$obj.manager? and $obj.manager.$dn_is_prio?">
-              <set_value name="$is_ht" exact="true"/>
-            </do_if>
-            <do_if value="not $is_ht and player.entity.$dn_saved_prio_dcs?">
+            <do_if value="player.entity.$dn_saved_prio_dcs?">
               <do_all exact="player.entity.$dn_saved_prio_dcs.count" counter="$ipi">
                 <do_if value="player.entity.$dn_saved_prio_dcs.{$ipi} == $obj">
                   <set_value name="$is_ht" exact="true"/>
@@ -100,7 +97,7 @@
                  Nur fuer DCs; nur aktiv anklickbar, wenn Festpreise global an sind. -->
             <do_if value="$is_dc">
               <set_value name="$is_lp" exact="false"/>
-              <do_if value="$obj.manager? and $obj.manager.$dn_local_prices?">
+              <do_if value="@player.entity.$dn_saved_local_dcs.indexof.{$obj}">
                 <set_value name="$is_lp" exact="true"/>
               </do_if>
               <set_value name="$lp_text" exact="if $is_lp then {55701, 123} else {55701, 122}"/>

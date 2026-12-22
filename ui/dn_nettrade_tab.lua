@@ -147,17 +147,15 @@ local function isRefDC(object)
     return false
 end
 
--- ── Prio-DC-Erkennung ─────────────────────────────────────────────────────────
--- MD setzt auf dem Manager einer Prioritaets-DC das Flag $dn_is_prio.
+-- ── Prio-DC detection ─────────────────────────────────────────────────────────
+-- Prio status lives only in the player.entity list $dn_saved_prio_dcs.
 local function isPrioDC(object)
-    if not object or object == 0 then return false end
-    local ok, manager = pcall(function() return GetComponentData(object, "tradenpc") end)
-    if ok and manager then
-        local mgr64 = ConvertIDTo64Bit(manager)
-        if mgr64 and mgr64 ~= 0 then
-            local flag = GetNPCBlackboard(mgr64, "$dn_is_prio")
-            if flag == true or flag == 1 then return true end
-        end
+    if not object or object == 0 or not dnnt.playerId then return false end
+    local saved = GetNPCBlackboard(dnnt.playerId, "$dn_saved_prio_dcs")
+    if type(saved) ~= "table" then return false end
+    local objID = toID64(object)
+    for i = 1, #saved do
+        if toID64(saved[i]) == objID then return true end
     end
     return false
 end
