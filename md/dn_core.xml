@@ -2659,6 +2659,8 @@
         <set_value name="$once_completed"   exact="0"/>
         <do_all exact="$once_ships.count" counter="$ocsi">
           <set_value name="$ocs" exact="$once_ships.{$ocsi}"/>
+          <!-- A ship destroyed right before saving is a null key after loading -->
+          <do_if value="$ocs == null"><continue/></do_if>
           <set_value name="$ocm" exact="global.$dn_once_markers.{$ocs}"/>
           <set_value name="$ock"   exact="$ocm.$kind"/>
           <set_value name="$ocw"   exact="$ocm.$ware"/>
@@ -2689,15 +2691,16 @@
           <set_value name="$occ" exact="@$ocs.cargo.{$ocw}.count"/>
           <do_if value="not $occ?"><set_value name="$occ" exact="0"/></do_if>
           <do_if value="$occ gt 0">
-            <!-- Trade incomplete: rollback -->
+            <!-- Trade incomplete: restore what is still on board; the rest was delivered.
+                 (A trade aborted before pickup has no cargo and still counts as done.) -->
             <do_if value="global.$dn_network_trade.{$ocw}?">
               <do_if value="$ock == 'sell'">
                 <set_value name="global.$dn_network_trade.{$ocw}.$sell_once_units"
-                           exact="global.$dn_network_trade.{$ocw}.$sell_once_units + $oca"/>
+                           exact="global.$dn_network_trade.{$ocw}.$sell_once_units + [$oca, $occ].min"/>
               </do_if>
               <do_elseif value="$ock == 'buy'">
                 <set_value name="global.$dn_network_trade.{$ocw}.$buy_once_units"
-                           exact="global.$dn_network_trade.{$ocw}.$buy_once_units + $oca"/>
+                           exact="global.$dn_network_trade.{$ocw}.$buy_once_units + [$oca, $occ].min"/>
               </do_elseif>
             </do_if>
             <set_value name="$once_rolled_back" exact="$once_rolled_back + 1"/>
