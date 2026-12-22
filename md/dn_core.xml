@@ -715,7 +715,7 @@
         <do_if value="global.$dn_sync_running? and global.$dn_sync_running">
           <set_value name="global.$dn_sync_pending" exact="true"/>
         </do_if>
-        <do_elseif value="not global.$dn_ref_dc?">
+        <do_elseif value="not global.$dn_ref_dc? or not global.$dn_ref_dc.exists">
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][sync] Kein Ref-DC.'" filter="error"/></do_if>
         </do_elseif>
         <do_elseif value="not global.$dn_dc_list? or global.$dn_dc_list.count lt 1">
@@ -1116,8 +1116,9 @@
         </do_if>
         <do_else>
           <set_value name="$tgt_dc" exact="$dc_list.{$dci}"/>
-          <do_if value="not $tgt_dc.exists or not global.$dn_dc_list.indexof.{$tgt_dc}">
-            <!-- DC destroyed or removed mid-cycle → skip -->
+          <do_if value="not $tgt_dc.exists or not global.$dn_dc_list.indexof.{$tgt_dc}
+                        or global.$dn_sync_refdc != global.$dn_ref_dc">
+            <!-- DC destroyed or removed, or Ref-DC changed mid-cycle → skip -->
             <set_value name="global.$dn_sync_dci" exact="$dci + 1"/>
             <set_value name="global.$dn_sync_ti"  exact="0"/>
             <signal_cue cue="DN_Sync_Next"/>
