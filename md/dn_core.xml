@@ -2861,6 +2861,9 @@
               <do_all exact="global.$dn_dc_list.count" counter="$ntbdci">
                 <set_value name="$ntbdc" exact="global.$dn_dc_list.{$ntbdci}"/>
                 <do_if value="not $ntbdc.exists"><continue/></do_if>
+                <!-- Sector ware bans: own traders neither sell nor buy a banned ware -->
+                <do_if value="global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1
+                              and @$ntw.illegalto.{$ntbdc.zone.policefaction}.{faction.player}"><continue/></do_if>
 
                 <!-- Ship of this DC available? -->
                 <do_if value="not $sell_ships_by_dc.{$ntbdc}?"><continue/></do_if>
@@ -4975,6 +4978,10 @@
                   <set_value name="$mw_ware" exact="$t_src.tradewares.list.{$mwi}"/>
                   <do_if value="$mw_ware == $t_ware"><continue/></do_if>
                   <do_if value="@$mw_ware.waretransport != $tw_wt"><continue/></do_if>
+                  <!-- Sector ware bans of the collecting DC and of the target -->
+                  <do_if value="global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1
+                                and (@$mw_ware.illegalto.{$dc.zone.policefaction}.{faction.player}
+                                     or @$mw_ware.illegalto.{$t_dst.zone.policefaction}.{faction.player})"><continue/></do_if>
 
                   <find_sell_offer tradepartner="$ship" seller="$t_src" result="$mw_so" wares="$mw_ware"/>
                   <do_if value="$mw_so == null"><continue/></do_if>
