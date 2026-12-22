@@ -4413,10 +4413,10 @@
                   <do_elseif value="$dst_is_dc">
                     <!-- Threshold logic:
                          fill = dst_count / dst_target  (e.g. 0.15 = 15%)
-                         < prio_min:           PRIO 80 (all DCs must reach this min first)
-                         < prio_max + prio-DC:  PRIO 50 (prio DCs are favored up to prio_max)
-                         < prio_max:           PRIO 30 (normal DCs are filled up to prio_max)
-                         >= prio_max:          SKIP   (DC is full enough)
+                         Prio-DC:   filled up to prio_max from any source.
+                         Normal DC: filled up to prio_max from factories/mines, but only
+                                    up to prio_min from other DCs.
+                         Priority falls with the fill stage, see below.
                          Plus fairness: source must have MORE fill than target.
                     -->
                     <set_value name="$dst_target" exact="@$dst.cargo.{$w}.target"/>
@@ -4499,8 +4499,9 @@
                                Good      (3) → fill < prio_max          ← "max fill" boundary
                                NearFull  (4) → fill >= prio_max
                              Skip rules:
-                               Normal DC: no supply from Normal on (≥ prio_min)
-                               Prio-DC: no supply from NearFull on (≥ prio_max) -->
+                               Any DC: no supply from NearFull on (≥ prio_max)
+                               Normal DC from another DC: no supply from Normal on
+                               (≥ prio_min), so wares do not circulate between DCs -->
                         <set_value name="$dc_thresh_krit" exact="global.$dn_prio_min_pct * 0.5f"/>
                         <set_value name="$dc_thresh_low"  exact="global.$dn_prio_min_pct"/>
                         <set_value name="$dc_thresh_mid"  exact="(global.$dn_prio_min_pct + global.$dn_prio_max_pct) * 0.5f"/>
@@ -4521,12 +4522,12 @@
                         </do_elseif>
 
                         <!-- Skip by DC type and stage -->
-                        <do_if value="not $is_prio and $stage ge 2">
-                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (normal DC ueber prio_min): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ' stage=' + $stage + ')'" filter="error"/></do_if>
+                        <do_if value="not $is_prio and $src_is_dc_check and $stage ge 2">
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (DC->normale DC ueber prio_min): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ' stage=' + $stage + ')'" filter="error"/></do_if>
                           <set_value name="$skip_dst" exact="true"/>
                         </do_if>
-                        <do_elseif value="$is_prio and $stage ge 4">
-                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (Prio-DC ueber prio_max): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ')'" filter="error"/></do_if>
+                        <do_elseif value="$stage ge 4">
+                          <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     skip dst (DC ueber prio_max): ' + $dst.name + ' für ' + $w.id + ' (fill=' + $dst_fill + ')'" filter="error"/></do_if>
                           <set_value name="$skip_dst" exact="true"/>
                         </do_elseif>
                         <do_else>

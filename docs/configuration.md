@@ -37,8 +37,8 @@ NPC trade is not opened/closed exactly at the configured threshold but at **thre
 
 | Setting | Default | Range | Description |
 |---|---|---|---|
-| **Min fill** | 20 % | 0–50 % | Every DC (normal and priority) is supplied up to this fill level. Below this threshold a DC is in the *Low* priority stage and receives preferential supply. |
-| **Max fill (Priority)** | 80 % | 50–100 % | Prio-DCs continue to receive supply up to this level. Normal DCs stop at *Min fill*. |
+| **Min fill** | 20 % | 0–50 % | Every DC is supplied up to this fill level first. Transfers from other DCs to a normal DC stop here. Below this threshold a DC is in the *Low* priority stage and receives preferential supply. |
+| **Max fill (Priority)** | 80 % | 50–100 % | Factories and mines fill every DC up to this level, with falling priority. Only Prio-DCs are also filled from other DCs up to here. |
 | **DC ↔ DC minimum delta** | 10 % | 0–50 % | DC-to-DC transfers only occur when the fill-level difference between source and destination exceeds this value. Prevents wares from sloshing back and forth between DCs at similar fill levels. Factory → DC and Mine → DC are not affected by this setting. |
 
 ---

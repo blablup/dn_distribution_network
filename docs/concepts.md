@@ -50,8 +50,8 @@ Two fill thresholds (configurable in the global settings) control the behaviour:
 
 | Threshold | Default | Effect |
 |---|---|---|
-| **Min fill** | 20 % | Every DC (normal and priority) is topped up to this level; normal DCs stop here |
-| **Max fill (Priority)** | 80 % | Prio-DCs continue to receive supply up to this level |
+| **Min fill** | 20 % | Every DC is topped up to this level first; transfers from other DCs to a normal DC stop here |
+| **Max fill (Priority)** | 80 % | Factories and mines fill every DC up to this level; Prio-DCs are also filled from other DCs |
 
 See the [Priority System](priority-system.md) for the full formula.
 

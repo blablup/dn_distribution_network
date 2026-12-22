@@ -14,6 +14,8 @@ Open verifications and known issues. Planned features live in the
   the range, no `Loss of data` lines, the station UI shows the same price in Cr.
 - [ ] **Prio-DC:** load log says `Prio-DCs: 1`; it is filled above Min fill; the dropdown
   switches Prio on and off.
+- [ ] **Normal DCs** rise above Min fill from factories/mines; after a while surplus
+  traders sell (`SELL` in the log). Prio and critical targets are still served first.
 - [ ] **Priority boost** on a build storage and a factory: `PRIO-BOOST` at level 3, still
   active after save/load, can be cleared.
 - [ ] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own

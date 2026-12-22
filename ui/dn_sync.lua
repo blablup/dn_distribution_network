@@ -2,7 +2,8 @@
 -- Distribution Network – dn_sync.lua
 -- Synchronizes ware settings from the reference DC to all DCs.
 -- Prio DCs get higher buy limits (prio_max_pct).
--- Normal DCs are capped at prio_min_pct.
+-- Collectors fill normal DCs up to prio_max_pct from factories/mines and up to
+-- prio_min_pct from other DCs (dn_core.xml).
 -- ============================================================
 
 local ffi = require("ffi")

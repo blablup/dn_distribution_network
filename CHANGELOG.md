@@ -13,6 +13,8 @@ the test list in `TODO.md`.
 ### Changed (noticeable)
 - **Prio-DCs are really filled up to Max fill** and **managed prices leave the ware
   minimum**. Both features had no effect before.
+- **Factories and mines fill normal DCs up to Max fill** (was Min fill), so sell thresholds
+  above Min fill can be reached. Transfers between DCs still stop at Min fill.
 - The **build-storage priority** setting is used now (was always 100). With a value below
   a critical factory (base + 2·δ), factories go first.
 - **sn_mod_support_apis** is a required dependency (it was in practice).

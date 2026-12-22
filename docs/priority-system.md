@@ -73,11 +73,12 @@ for a factory that is already well-stocked.
 |---|---|
 | < Min fill / 2 | Critical |
 | Min fill / 2 – Min fill | Low |
-| Min fill – midpoint | Normal → **skipped** |
-| midpoint – Max fill (Priority) | Good → skipped |
+| Min fill – midpoint | Normal → **skipped if the source is a DC** |
+| midpoint – Max fill (Priority) | Good → skipped if the source is a DC |
 | ≥ Max fill (Priority) | Almost full → skipped |
 
-Normal DCs are skipped once their fill level reaches **Min fill** (default 20 %).
+Factories and mines fill normal DCs up to **Max fill** (default 80 %). Other DCs supply
+them only up to **Min fill** (default 20 %), so wares do not circulate in the network.
 
 ### DC (Priority / Prio-DC)
 
@@ -133,7 +134,8 @@ Settings: *Build-storage 100, Factory 45, DC 40, Stage delta 20* (defaults)
 | Prio-DC at 10 % fill (Low) | 40 + 20 | **60** |
 | Prio-DC at 60 % fill (Good) | 40 − 20 | **20** |
 | Normal DC at 15 % fill (Low) | 40 + 20 | **60** |
-| Normal DC at 25 % fill (Normal) | skipped | — |
+| Normal DC at 25 % fill, from a factory (Normal) | 40 + 0 | **40** |
+| Normal DC at 25 % fill, from another DC (Normal) | skipped | — |
 
 ---
 
