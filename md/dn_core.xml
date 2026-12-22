@@ -935,7 +935,7 @@
             <set_value name="$p_maxbuy_npc" exact="null"/>
             <do_all exact="$pr_npc.count" counter="$pr_ni">
               <set_value name="$pnpc" exact="$pr_npc.{$pr_ni}"/>
-              <do_if value="not $pnpc.exists"><continue/></do_if>
+              <do_if value="not $pnpc.isoperational"><continue/></do_if>
               <!-- Always determine both cheapest seller and most expensive buyer:
                    depending on the price strategy each side may need the
                    other reference (mode 1/2). -->
@@ -1200,7 +1200,7 @@
               <set_value name="$minsell_n" exact="null"/>
               <do_all exact="$dc_npc.count" counter="$ni">
                 <set_value name="$npc" exact="$dc_npc.{$ni}"/>
-                <do_if value="not $npc.exists"><continue/></do_if>
+                <do_if value="not $npc.isoperational"><continue/></do_if>
                 <do_if value="$need_bo">
                   <find_buy_offer buyer="$npc" wares="$w" result="$bo"/>
                   <do_if value="$bo != null and @$bo.unitprice">
