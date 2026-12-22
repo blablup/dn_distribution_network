@@ -72,7 +72,9 @@ local function isSilent()
     if logState.t < 0 or now - logState.t > 1 then
         logState.t = now
         local ok, level = pcall(function()
-            return tonumber(GetNPCBlackboard(ConvertStringToLuaID(tostring(C.GetPlayerID())), "$dn_saved_debug_level"))
+            local player = C.GetPlayerID()
+            if player == nil or player == 0 then return nil end   -- main menu
+            return tonumber(GetNPCBlackboard(ConvertStringToLuaID(tostring(player)), "$dn_saved_debug_level"))
         end)
         logState.silent = ok and level == 0
     end
@@ -104,6 +106,25 @@ local function getPlayerId()
     local current = C.GetPlayerID()
     if current == nil or current == 0 then return 0 end
     return ConvertStringToLuaID(tostring(current))
+end
+
+-- Stable key of a station for saved tables. Component ids change on EVERY load, the
+-- idcode (e.g. QSR-975) does not. Same function in dn_nettrade_tab.lua.
+local function stationKey(id64)
+    local ok, code = pcall(GetComponentData, ConvertStringToLuaID(tostring(id64)), "idcode")
+    if not ok or not code or code == "" then return "dc" .. tostring(id64) end
+    return "dc" .. tostring(code):gsub("%W", "")
+end
+
+-- Read a saved table keyed by station. Drops entries of older versions, which used the
+-- component id and are meaningless after loading.
+local function loadStationTable(pid, name)
+    local t = GetNPCBlackboard(pid, name)
+    if type(t) ~= "table" then return {} end
+    for key in pairs(t) do
+        if tostring(key):match("^%$?dc%d+$") then t[key] = nil end
+    end
+    return t
 end
 
 -- Set storage-limit override (cargo-bay allocation). Prefers the GLOBAL
@@ -287,11 +308,10 @@ end
 
 -- Per-ware trade rules set by DN itself, so a rule left behind on the ref DC is not
 -- mistaken for a player rule. Persistent, same shape as $dn_saved_price_overrides:
---   $dn_saved_tr_owned = { ["dc"..id] = { ["ware|S"/"ware|B"] = ruleId } }
+--   $dn_saved_tr_owned = { [stationKey] = { ["ware|S"/"ware|B"] = ruleId } }
 local function loadOwnedRules(pid, id64)
-    local all = GetNPCBlackboard(pid, "$dn_saved_tr_owned")
-    if type(all) ~= "table" then all = {} end
-    local dcKey = "dc" .. tostring(id64)
+    local all = loadStationTable(pid, "$dn_saved_tr_owned")
+    local dcKey = stationKey(id64)
     if type(all[dcKey]) ~= "table" then all[dcKey] = {} end
     return all, all[dcKey], dcKey
 end
@@ -638,17 +658,16 @@ end
 -- is restricted!". Both set only the price of THIS station (DC), never the market.
 -- release: DC is being removed -> clear all our overrides, set nothing.
 local function applyManagedPrices(pid, tgtID64, localPrices, release)
-    local dcKey = "dc" .. tostring(tgtID64)
+    local dcKey = stationKey(tgtID64)
 
     -- Overrides of this DC that we last set -- persistent blackboard map
     -- (survives save/load, analogous to $dn_saved_limit_locks). So that when
     -- deactivating the fixed-price switch OR when a ware drops out of the network
     -- EXACTLY our overrides get removed again, without touching foreign prices
-    -- set manually by the player. Non-numeric keys ("dc"..id, "ware|B")
+    -- set manually by the player. Non-numeric keys (stationKey, "ware|B")
     -- -> safe from the blackboard integer-key conversion.
-    --   $dn_saved_price_overrides = { ["dc"..id] = { ["ware|B"]=true, ["ware|S"]=true } }
-    local allPrev = GetNPCBlackboard(pid, "$dn_saved_price_overrides")
-    if type(allPrev) ~= "table" then allPrev = {} end
+    --   $dn_saved_price_overrides = { [stationKey] = { ["ware|B"]=true, ["ware|S"]=true } }
+    local allPrev = loadStationTable(pid, "$dn_saved_price_overrides")
     local prev = allPrev[dcKey]
     if type(prev) ~= "table" then prev = {} end
 
@@ -1039,15 +1058,9 @@ local function onSyncRequest(_, seq)
     -- override). Lua-own persistent blackboard table, keyed by station ID
     -- with "dc" prefix (numeric string keys would be converted by X4 during the
     -- blackboard round-trip into integer keys -> reading with tostring(id) returns nil):
-    --   $dn_saved_limit_locks = { ["dc"..stationId] = { [wareId] = true } }
+    --   $dn_saved_limit_locks = { [stationKey] = { [wareId] = true } }
     -- For locked wares syncDC skips the cargo-bay allocation.
-    local tgtLocks = nil
-    do
-        local allLocks = GetNPCBlackboard(pid, "$dn_saved_limit_locks")
-        if type(allLocks) == "table" then
-            tgtLocks = allLocks["dc" .. tostring(tgtID64)]
-        end
-    end
+    local tgtLocks = loadStationTable(pid, "$dn_saved_limit_locks")[stationKey(tgtID64)]
 
     local isPrioDC = (prioFlag == 1) or (prioFlag == true)
     log(string.format("Job #%s: %s -> %s%s (%d Quell-Waren)",

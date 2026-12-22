@@ -410,14 +410,20 @@ end
 
 -- ── Lokale Lager-Limit-Sperre (per Ware + DC) ────────────────────────────────
 -- Persistente, Lua-eigene Blackboard-Tabelle auf der Player-Entity:
---   $dn_saved_limit_locks = { ["dc"..stationId] = { [wareId] = true } }
+--   $dn_saved_limit_locks = { [stationKey] = { [wareId] = true } }
 -- Gesetzt im NetTrade-Tab (nur Nicht-Ref-DCs), gelesen im Sync (dn_sync.lua):
 -- gesperrte Waren behalten ihr lokales Lager-Limit (Sync ueberschreibt nicht).
 -- WICHTIG: Der Stations-Key MUSS nicht-numerisch sein ("dc"-Prefix). X4 wandelt
 -- numerisch aussehende String-Keys ("71637") beim Blackboard-Round-Trip in echte
 -- Integer-Keys um → das Zurueck-Lesen mit tostring(id) liefert dann nil und die
 -- Sperre "klappte" nie zurueck. Mit Prefix bleibt es ein String-Key.
-local function lockStationKey(station64) return "dc" .. tostring(station64) end
+-- Component ids change on every load, so the key uses the idcode. Must match
+-- stationKey() in dn_sync.lua.
+local function lockStationKey(station64)
+    local ok, code = pcall(GetComponentData, ConvertStringToLuaID(tostring(station64)), "idcode")
+    if not ok or not code or code == "" then return "dc" .. tostring(station64) end
+    return "dc" .. tostring(code):gsub("%W", "")
+end
 -- Wert-Konvention: 1 = gesperrt (NICHT boolean true — X4-Blackboard speichert
 -- booleans nicht zuverlaessig zurueck; der Rest des Mods nutzt ueberall 0/1).
 local function lockTruthy(v) return v ~= nil and v ~= 0 and v ~= false end
