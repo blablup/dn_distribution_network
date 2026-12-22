@@ -112,8 +112,8 @@
              factory can be given higher priority for a limited time via right-click,
              so the DC net delivers more wares there. The boost adds
              $dn_prio_boost_amount to the computed target priority and expires
-             automatically after $dn_prio_boost_minutes game minutes (timestamp on the
-             station: $dn_prio_boost_until). -->
+             automatically after $dn_prio_boost_minutes game minutes (timestamps in
+             global.$dn_prio_boosts.{$station}; $vars cannot be stored on stations). -->
         <set_value name="global.$dn_prio_boost_amount"      exact="20"/>
         <set_value name="global.$dn_prio_boost_minutes"     exact="30"/>
         <!-- Idle park mode: 'near' (stay in DC sector) or 'docked' (dock at the DC) -->
@@ -4065,7 +4065,7 @@
                 <!-- Manual temporary prio boost (interact menu), consistent with
                      fetch assignment: while active, an already-loaded ship also
                      prefers the boosted target when unloading. -->
-                <do_if value="$cand.$dn_prio_boost_until? and player.age lt $cand.$dn_prio_boost_until">
+                <do_if value="global.$dn_prio_boosts? and global.$dn_prio_boosts.{$cand}? and player.age lt global.$dn_prio_boosts.{$cand}">
                   <set_value name="$cand_prio" exact="$cand_prio + global.$dn_prio_boost_amount"/>
                 </do_if>
 
@@ -4586,10 +4586,10 @@
                   <do_if value="$skip_dst or $prio le 0"><continue/></do_if>
 
                   <!-- Manual temporary prio boost (interact menu): as long as the
-                       timestamp on the target station lies in the future, the
+                       target's timestamp in $dn_prio_boosts lies in the future, the
                        target (build storage/factory) gets additional priority. Expires
                        automatically via a simple time comparison — no cleanup needed. -->
-                  <do_if value="$dst.$dn_prio_boost_until? and player.age lt $dst.$dn_prio_boost_until">
+                  <do_if value="global.$dn_prio_boosts? and global.$dn_prio_boosts.{$dst}? and player.age lt global.$dn_prio_boosts.{$dst}">
                     <set_value name="$prio" exact="$prio + global.$dn_prio_boost_amount"/>
                     <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     PRIO-BOOST +' + global.$dn_prio_boost_amount + ' fuer ' + $dst.name + ' (' + $w.id + ') -> prio=' + $prio" filter="error"/></do_if>
                   </do_if>
