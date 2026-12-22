@@ -26,7 +26,10 @@ the test list in `TODO.md`.
   correctly; removing a DC clears them.
 - **Temporary priority boost** works (was rejected by the engine, but reported as set).
 - **Sell/buy threshold back to 0** locks NPCs out again on all DCs.
-- **New Ref-DC** keeps its own configuration; the action is offered on any own station.
+- **Local storage locks** and the record of managed prices survive loading (they were tied
+  to an id that changes on every load). **Existing locks have to be set once more.**
+- **New Ref-DC** keeps its own configuration; for the first setup the action is offered on
+  any own station.
 - **Removing a DC** removes the fixed prices and per-ware rules set by the mod.
 - **Roles:** orphaned roles are cleaned up; removing a role removes the DN default order.
 - **One-shot orders** are restored if the trade fails, and use a trader that fits the ware.

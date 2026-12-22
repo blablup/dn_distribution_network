@@ -18,6 +18,7 @@ Open verifications and known issues. Planned features live in the
   active after save/load, can be cleared.
 - [ ] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own
   freighters still load. Repeat with a buy threshold (closed per-ware buy rule is new).
+- [ ] **Local storage lock** in the Network Trade tab: set, save, load, still set.
 - [ ] **Roles:** unassign a ship via vanilla, role is gone after 2-3 min (`aufgeräumt`), no
   correctly assigned ship loses its role. Remove a role: ship behaves normally again.
 - [ ] **New Ref-DC** with a different setup keeps its storage allocation.

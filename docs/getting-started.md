@@ -13,7 +13,8 @@ This guide walks you through setting up Distribution Network for the first time.
 
 ## Step 1 — Set your Reference DC
 
-Right-click the station you want to use as your main warehouse and choose:
+Right-click the station you want to use as your main warehouse and choose (once a
+Reference DC exists, the action is only offered on stations that are already a DC):
 
 > **Custom Actions → Distribution Network → DN: Set as Reference DC**
 

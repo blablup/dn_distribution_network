@@ -145,6 +145,10 @@ einmalige Anwendung = aktivieren + wieder deaktivieren.
 - **Die Default-Order steht nie in `orders`**: `$ship.defaultorder` prüfen, mit
   `<cancel_order order="$ship.defaultorder"/>` entfernen.
 - **`event_game_loaded` feuert nicht im neuen Spiel**: zusätzlich `md.Setup.GameStart`.
+- **Komponenten-IDs ändern sich bei jedem Laden.** Gespeicherte Lua-Tabellen nie mit
+  `"dc"..id` verschlüsseln, sondern mit dem `idcode` (`stationKey()` in `dn_sync.lua`).
+  MD-Referenzen in Listen und Tabellen sind davon nicht betroffen.
+- **`$x?` ist auch bei `null` wahr.** Bei vorbelegten Variablen `$x != null` nutzen.
 - **Regeln, die der Mod selbst setzt, merken** (`$dn_saved_tr_owned`), sonst hält er sie
   später für Spielerregeln.
 
