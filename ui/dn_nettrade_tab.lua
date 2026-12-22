@@ -49,6 +49,7 @@ local dnnt = {
     cache          = nil,     -- aggregierte Ware-Daten pro Render
     lastStation    = nil,     -- detect Station-Wechsel → cache invalidate
     drafts         = {},      -- {ware = {sell_pct=N, buy_pct=N, sell_once=N, buy_once=N}}
+    draftTimes     = {},      -- {ware = real time of the last edit}
     onlyConfigured = false,   -- Filter Toggle State
     aggregateAll   = false,   -- Belegung über ALLE DCs aggregiert anzeigen (nur DC)
     expanded       = {},      -- Set: { [wareId] = true } aufgeklappte Waren (mehrere moeglich)
@@ -364,9 +365,14 @@ local function collectAggregateWares()
 end
 
 -- ── Slider-Wert nach MD senden via UI-triggered Event ────────────────────────
+-- Drafts only bridge the time until MD has stored the value (seconds, real time).
+local DRAFT_LIFETIME = 2
+local function realTime() return (GetCurRealTime and GetCurRealTime()) or 0 end
+
 local function sendUpdate(wareId, kind, value)
     -- Draft wird vom Aufrufer gesetzt (Unit/Key-konsistent mit getWareConfig).
     if not dnnt.drafts[wareId] then dnnt.drafts[wareId] = {} end
+    dnnt.draftTimes[wareId] = realTime()
 
     -- Update fuer MD vorbereiten.
     -- WICHTIG: Die Lua→MD-Blackboard-Bruecke setzt verschachtelte Tabellen-Keys
@@ -549,8 +555,12 @@ local function addSliderRow(ftable, id, label, sliderOpts, onConfirm)
     row[4].handlers.onSliderCellConfirm     = function(_, val) latest = val end
     row[4].handlers.onSliderCellDeactivated = function()
         menu.noupdate = false
-        onConfirm(math.floor((latest or 0) + 0.5))
-        menu.refreshInfoFrame()
+        local value = math.floor((latest or 0) + 0.5)
+        -- An unmoved slider must not send its value again (would repeat one-shot orders).
+        if value ~= math.floor((sliderOpts.start or 0) + 0.5) then
+            onConfirm(value)
+            menu.refreshInfoFrame()
+        end
     end
 end
 
@@ -664,6 +674,9 @@ local function renderTab(infoFrame, instance)
     local wares = {}
     for _, w in ipairs(dnnt.cache) do
         local wc = getWareConfig(cfg, w.id)
+        if dnnt.drafts[w.id] and realTime() - (dnnt.draftTimes[w.id] or 0) > DRAFT_LIFETIME then
+            dnnt.drafts[w.id] = nil
+        end
         if dnnt.drafts[w.id] then
             for k, v in pairs(dnnt.drafts[w.id]) do wc[k] = v end
         end
@@ -771,6 +784,7 @@ local function renderTab(infoFrame, instance)
         -- MD erst im naechsten Frame verarbeitet; das refreshInfoFrame() direkt
         -- nach dem Klick laese sonst noch den ALTEN Wert → Checkbox springt zurueck.
         local autoOn = isAutoConfigEnabled()
+        if realTime() - (dnnt.autoConfigDraftTime or 0) > DRAFT_LIFETIME then dnnt.autoConfigDraft = nil end
         if dnnt.autoConfigDraft ~= nil then autoOn = dnnt.autoConfigDraft end
         local acRow = ftable:addRow("dnnt_autoconfig", { fixed = true })
         acRow[1]:createCheckBox(autoOn, { active = true, height = rh, width = rh })
@@ -779,6 +793,7 @@ local function renderTab(infoFrame, instance)
             -- MD toggeln lassen. DN_Toggle_AutoConfig flippt seinen Wert; da der
             -- Draft den gewuenschten Zielzustand haelt, bleiben beide konsistent.
             dnnt.autoConfigDraft = checked and true or false
+            dnnt.autoConfigDraftTime = realTime()
             signalUIEvent("NetTradeToggleAuto")
             menu.refreshInfoFrame()
         end
