@@ -2634,7 +2634,7 @@
         <!-- ════════════════════════════════════════════════════════════════
              ONCE-ORDER COMPLETION CHECK
              ════════════════════════════════════════════════════════════════
-             Before every sell cycle: check ships with $dn_once_marker.
+             Before every sell cycle: check ships in $dn_once_markers.
 
              Logic (see plan: 'order stays active'):
                - Ship destroyed         → reservation rollback (free the units again)
@@ -2642,13 +2642,17 @@
                - Ship idle + cargo > 0  → trade incomplete → rollback (re-schedule)
                - Ship idle + cargo == 0 → trade successful → delete marker, units stay decremented
         ════════════════════════════════════════════════════════════════════ -->
-        <find_ship name="$once_all_ships" space="player.galaxy" multiple="true"/>
+        <!-- Markers live in global.$dn_once_markers.{$ship}: $vars cannot be stored on
+             ships, and find_ship would not return a destroyed one. -->
+        <do_if value="not global.$dn_once_markers?">
+          <set_value name="global.$dn_once_markers" exact="table[]"/>
+        </do_if>
+        <set_value name="$once_ships" exact="global.$dn_once_markers.keys.list"/>
         <set_value name="$once_rolled_back" exact="0"/>
         <set_value name="$once_completed"   exact="0"/>
-        <do_all exact="$once_all_ships.count" counter="$ocsi">
-          <set_value name="$ocs" exact="$once_all_ships.{$ocsi}"/>
-          <do_if value="not $ocs.$dn_once_marker?"><continue/></do_if>
-          <set_value name="$ocm" exact="$ocs.$dn_once_marker"/>
+        <do_all exact="$once_ships.count" counter="$ocsi">
+          <set_value name="$ocs" exact="$once_ships.{$ocsi}"/>
+          <set_value name="$ocm" exact="global.$dn_once_markers.{$ocs}"/>
           <set_value name="$ock"   exact="$ocm.$kind"/>
           <set_value name="$ocw"   exact="$ocm.$ware"/>
           <set_value name="$oca"   exact="$ocm.$amount"/>
@@ -2667,6 +2671,7 @@
             </do_if>
             <set_value name="$once_rolled_back" exact="$once_rolled_back + 1"/>
             <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade]   ROLLBACK (Schiff zerstoert): ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/></do_if>
+            <remove_value name="global.$dn_once_markers.{$ocs}"/>
             <continue/>
           </do_if>
 
@@ -2695,7 +2700,7 @@
             <set_value name="$once_completed" exact="$once_completed + 1"/>
             <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade]   COMPLETE: ' + $ocs.idcode + ' ' + $ock + ' ' + $oca + ' ' + $ocw.id" filter="error"/></do_if>
           </do_else>
-          <remove_value name="$ocs.$dn_once_marker"/>
+          <remove_value name="global.$dn_once_markers.{$ocs}"/>
         </do_all>
         <do_if value="$once_rolled_back gt 0 or $once_completed gt 0">
           <do_if value="$dnl ge 2"><debug_text text="'[DN][INF][nettrade] Once-Check: ' + $once_completed + ' fertig, ' + $once_rolled_back + ' rollback'" filter="error"/></do_if>
@@ -3036,7 +3041,7 @@
               <!-- Once-Order-Reservierung: Marker + eager Decrement -->
               <do_if value="$nt_action == 'sell_once'">
                 <do_if value="$nt_best_ship.exists">
-                  <set_value name="$nt_best_ship.$dn_once_marker"
+                  <set_value name="global.$dn_once_markers.{$nt_best_ship}"
                              exact="table[$kind='sell', $ware=$ntw, $amount=$nt_amount]"/>
                 </do_if>
                 <set_value name="global.$dn_network_trade.{$ntw}.$sell_once_units"
@@ -3045,7 +3050,7 @@
               </do_if>
               <do_elseif value="$nt_action == 'buy_once'">
                 <do_if value="$nt_best_ship.exists">
-                  <set_value name="$nt_best_ship.$dn_once_marker"
+                  <set_value name="global.$dn_once_markers.{$nt_best_ship}"
                              exact="table[$kind='buy', $ware=$ntw, $amount=$nt_amount]"/>
                 </do_if>
                 <set_value name="global.$dn_network_trade.{$ntw}.$buy_once_units"
