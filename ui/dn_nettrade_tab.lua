@@ -1142,10 +1142,12 @@ local function init()
     -- Tab fuehrt zu einem "14 columns while max is 13" Validation-Error und
     -- crasht die komplette Info-Seite.
     --
-    -- ZAEHLEN BEVOR EINFUEGEN: nur einfuegen wenn noch Platz ist. Bei < 13
-    -- existierenden Kategorien fuegen wir den Tab ein, sonst skipen wir
+    -- ZAEHLEN BEVOR EINFUEGEN: nur einfuegen wenn noch Platz ist, sonst skipen
     -- (Tab nicht sichtbar, aber kein Crash). Nutzer kann durch Deaktivieren
-    -- eines anderen Tab-Mods Platz schaffen.
+    -- eines anderen Tab-Mods Platz schaffen. createOrdersMenuHeader uses 3
+    -- columns in addition to one per category.
+    local HEADER_EXTRA_COLS = 3
+    local maxCols = (Helper and Helper.maxTableCols) or 13
     config = type(menu.uix_getConfig) == "function" and menu.uix_getConfig() or nil
     if config and config.infoCategories then
         local objectInfoIdx, ssaIdx, alreadyAdded = nil, nil, false
@@ -1159,10 +1161,10 @@ local function init()
         log("infoCategories aktuell: " .. existingCount .. " Eintraege")
         if alreadyAdded then
             log("NetTrade-Tab bereits in Liste")
-        elseif existingCount >= 13 then
-            -- Hard limit erreicht. Tab nicht einfuegen → kein Crash.
+        elseif existingCount + 1 + HEADER_EXTRA_COLS > maxCols then
+            -- Hard limit reached. Do not insert the tab -> no crash.
             log("KEIN Tab eingefuegt: " .. existingCount
-                .. " Eintraege >= 13-col-Limit. Bitte einen anderen Tab-Mod "
+                .. " Eintraege, Spaltenlimit " .. maxCols .. " erreicht. Bitte einen anderen Tab-Mod "
                 .. "deaktivieren wenn das NetTrade-Tab im Stations-Info-Panel "
                 .. "erscheinen soll. NetTrade-UI ist weiterhin im ESC-Menue "
                 .. "(Optionen -> Distribution Network -> Netzwerk-Handel) erreichbar.")

@@ -53,7 +53,7 @@ gehen verloren.
 - Tab registrieren über `info_sub_menu_to_show` / `info_sub_menu_is_valid_for` /
   `info_sub_menu_create` (`menu.registerCallback`, MapMenu).
 - **13-Spalten-Limit im Tab-Strip:** vor dem Einfügen in `config.infoCategories`
-  zählen; bei ≥13 nicht einfügen (sonst Validation-Crash der Info-Seite).
+  zählen; der Header braucht 3 Spalten extra, also ab 10 Kategorien nicht einfügen (sonst Validation-Crash der Info-Seite).
 - **`is_valid_for` für ALLE spielereigenen Stationen** zurückgeben (nicht nur einen
   Subtyp), sonst wird beim Stationswechsel der aktive Tab ungültig und das Info-Fenster
   „verschwindet". Inhaltlichen Sonderfall via Hinweistext im `create` abfangen.
