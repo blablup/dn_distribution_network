@@ -579,7 +579,7 @@
             <do_if value="not $rsh.exists or not $rsh.isplayerowned"><continue/></do_if>
             <!-- Resolve DC live via the commander chain (up to 5 levels to the station) -->
             <set_value name="$mon_dc" exact="null"/>
-            <do_if value="$rsh.commander?">
+            <do_if value="@$rsh.commander">
               <set_value name="$mon_top" exact="$rsh.commander"/>
               <do_all exact="5" counter="$mlvl">
                 <do_if value="$mon_top.isclass.station"><break/></do_if>
@@ -590,7 +590,7 @@
                 <set_value name="$mon_dc" exact="$mon_top"/>
               </do_if>
             </do_if>
-            <do_if value="$mon_dc?">
+            <do_if value="$mon_dc != null">
               <!-- still subordinate to a DC → reset orphan counter -->
               <do_if value="global.$dn_orphan_ticks.{$rsh}?"><remove_value name="global.$dn_orphan_ticks.{$rsh}"/></do_if>
             </do_if>
