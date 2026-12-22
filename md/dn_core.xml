@@ -42,7 +42,11 @@
     <!-- ══════════ INITIALIZATION ══════════ -->
     <cue name="DN_Init">
       <conditions>
-        <event_game_loaded/>
+        <check_any>
+          <event_game_loaded/>
+          <!-- New game only (never on load) -->
+          <event_cue_signalled cue="md.Setup.GameStart"/>
+        </check_any>
       </conditions>
       <actions>
         <!-- Log level (0=silent 1=ERR 2=INF 3=DBG). Default 2, if not yet set. -->
