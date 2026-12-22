@@ -415,8 +415,7 @@
           </do_if>
           <!-- Ensure dn_collect park order -->
           <do_if value="$rs.$dn_busy?"><remove_value name="$rs.$dn_busy"/></do_if>
-          <do_if value="$rs.orders.count == 0 or $rs.orders.{1}.id != 'dn_collect'">
-            <cancel_all_orders object="$rs"/>
+          <do_if value="@$rs.defaultorder.id != 'dn_collect'">
             <create_order object="$rs" id="'dn_collect'" default="true"/>
           </do_if>
         </do_all>
