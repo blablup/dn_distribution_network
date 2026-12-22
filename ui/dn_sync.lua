@@ -65,8 +65,22 @@ pcall(function()
     ]]
 end)
 
+-- Debug level 0 (options menu) silences the log. Re-read at most once per second.
+local logState = { t = -1, silent = false }
+local function isSilent()
+    local now = (GetCurRealTime and GetCurRealTime()) or 0
+    if logState.t < 0 or now - logState.t > 1 then
+        logState.t = now
+        local ok, level = pcall(function()
+            return tonumber(GetNPCBlackboard(ConvertStringToLuaID(tostring(C.GetPlayerID())), "$dn_saved_debug_level"))
+        end)
+        logState.silent = ok and level == 0
+    end
+    return logState.silent
+end
+
 local function log(msg)
-    if type(DebugError) == "function" then
+    if type(DebugError) == "function" and not isSilent() then
         DebugError("[DN][lua] " .. tostring(msg))
     end
 end
