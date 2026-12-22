@@ -115,6 +115,13 @@ local function setStockOverride(id64, ware, units)
     return has
 end
 
+-- Remove the storage-limit override. Exists only as a bare Lua global; the engine
+-- does not export it, so there is no C. fallback.
+local function clearStockOverride(id64, ware)
+    local ok, err = pcall(function() ClearContainerStockLimitOverride(id64, ware) end)
+    if not ok then log("clear storage limit failed for " .. tostring(ware) .. ": " .. tostring(err)) end
+end
+
 -- Cargo capacities by transport type
 local function getCargoCapacities(id64)
     local caps = {}
@@ -340,6 +347,7 @@ local function syncDC(srcData, tgtID64, isPrioDC, prioMinPct, prioMaxPct, mgSell
                         if setStockOverride(tgtID64, ware, keep) then nOvr = nOvr + 1 end
                         tgt.storageLimit = keep
                     else
+                        clearStockOverride(tgtID64, ware)
                         tgt.storageLimit = 0
                     end
                     log("  verbotene Ware -> kein Lagerplatz reserviert: " .. tostring(ware))
