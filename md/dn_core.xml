@@ -4122,6 +4122,8 @@
 
                 <set_value name="$gd" exact="@$ship.sector.gatedistance.{$cand.sector}"/>
                 <include_actions ref="DN_Normalize_Distance"/>
+                <!-- 9999 = no path from the ship's own sector: never a target -->
+                <do_if value="$gd ge 9999"><continue/></do_if>
                 <set_value name="$cand_dist" exact="$gd"/>
                 <set_value name="$cand_score" exact="$cand_prio * 1.0f / ($cand_dist + 1)"/>
                 <append_to_list name="$dump_cands" exact="table[$dest=$cand, $score=$cand_score]"/>
