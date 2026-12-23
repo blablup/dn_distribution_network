@@ -32,7 +32,7 @@
     <t id="110">[REF-DC]</t>
     <t id="111">[DC]</t>
     <t id="112">[Prio-DC]</t>
-    <t id="113">[─]</t>
+    <t id="113">[-]</t>
 
     <!-- Interact Menu – dynamic action text fragments -->
     <t id="116">DN: Collector/Distributor</t>
@@ -55,7 +55,7 @@
     <t id="202">Remove Role</t>
     <t id="210">[Collector]</t>
     <t id="211">[Trader]</t>
-    <t id="212">[─]</t>
+    <t id="212">[-]</t>
 
     <!-- Settings (old) -->
     <t id="300">Sync interval (seconds)</t>

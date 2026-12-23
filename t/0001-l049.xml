@@ -32,7 +32,7 @@
     <t id="110">[REF-DC]</t>
     <t id="111">[DC]</t>
     <t id="112">[Prio-DC]</t>
-    <t id="113">[─]</t>
+    <t id="113">[-]</t>
 
     <!-- Interact Menu – dynamische Aktionstexte (Fragmente) -->
     <t id="116">DN: Sammler/Verteiler</t>
@@ -55,7 +55,7 @@
     <t id="202">Rolle entfernen</t>
     <t id="210">[Sammler]</t>
     <t id="211">[Händler]</t>
-    <t id="212">[─]</t>
+    <t id="212">[-]</t>
 
     <!-- Einstellungen alt -->
     <t id="300">Sync-Intervall (Sekunden)</t>
