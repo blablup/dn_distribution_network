@@ -149,6 +149,11 @@ einmalige Anwendung = aktivieren + wieder deaktivieren.
   `"dc"..id` verschlüsseln, sondern mit dem `idcode` (`stationKey()` in `dn_sync.lua`).
   MD-Referenzen in Listen und Tabellen sind davon nicht betroffen.
 - **`$x?` ist auch bei `null` wahr.** Bei vorbelegten Variablen `$x != null` nutzen.
+- **`gatedistance` ist -1 ohne Weg** (nicht null): `le $max` ist dann wahr. Nach dem Lesen
+  `DN_Normalize_Distance` einbinden. -1 nie dauerhaft cachen, Tore können später öffnen.
+- **Höchstens 40 Dropdowns gleichzeitig**, weitere fehlen einfach. Lange Listen über
+  `DN_Page_Calc` / `DN_Page_Buttons` aufteilen.
+- **UI-Schrift kennt `–` und `─` nicht** (leeres Kästchen, `[?]`; `— → ← Δ` ungeprüft): ASCII verwenden.
 - **Regeln, die der Mod selbst setzt, merken** (`$dn_saved_tr_owned`), sonst hält er sie
   später für Spielerregeln.
 

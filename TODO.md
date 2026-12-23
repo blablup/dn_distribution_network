@@ -33,6 +33,11 @@ Open verifications and known issues. Planned features live in the
 - [x] **New game:** mark a DC, sync runs, no hang.
   *(in-game 2026-12-23: Ref-DC set, sync incl. queued second run finished)*
 
+- [ ] **Menu paging:** station and ship pages show 30 entries with a dropdown in every row,
+  previous/next work, changing a role stays on the page. Network trade page still pages.
+- [ ] **Characters:** no boxes or `[?]` in tab headers, menu and dropdowns ("Diff.", `[-]`);
+  the active time window is readable.
+
 ### Older items
 
 - [ ] **Temporary priority boost** — right-click a build storage or factory →
@@ -127,8 +132,9 @@ Open verifications and known issues. Planned features live in the
 
 ## Known Bugs / Small Fixes
 
-- [ ] **Unreachable sectors:** `gatedistance` is -1 without a path, the code only handles
-  null. Not seen in any log or save so far.
+- [x] **Unreachable sectors:** `gatedistance` is -1 without a path, the code only handled
+  null. Fixed with `DN_Normalize_Distance`; no such sector in any log or save so far, so
+  not seen in-game.
 
 - [x] **`$dn_park` marker set fails (all out-of-sector ships, not just some)** —
   `set_value $ship.$dn_park` failed 100% for just-loaded / out-of-sector ships

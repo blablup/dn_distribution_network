@@ -40,6 +40,11 @@ the test list in `TODO.md`.
 - **Auto-Configure** mode "build parts" adds the build parts.
 - **Network Trade tab:** no stale values, no repeated one-shot orders, correct column limit.
 - **New game:** the mod starts without saving and loading first.
+- **Station and ship lists in the menu** are split into pages of 30. The engine shows at
+  most 40 dropdowns, so further rows had no role dropdown.
+- **Unreadable characters** in tab headers and menu texts (dashes, arrows, delta, role
+  "none") and the unreadable active time window in the network overview.
+- **Unreachable sectors** (no gate connection) are no longer treated as in range.
 - Sold DCs are dropped; debug level 0 silences the sync log; fewer engine errors from
   wrecks and unfinished stations.
 - **Debug-log spam removed (~821 lines/session).** Two vestigial markers were
