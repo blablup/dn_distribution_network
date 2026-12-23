@@ -717,7 +717,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1090}, $wordwrap=true,
-                       $mouseOverText='Mindest-Lagerziel pro Ware (in m³), das die Auto-Konfiguration vergibt — sofern die Transportgruppe noch Platz hat. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.']"/>
+                       $mouseOverText='Mindest-Lagerziel pro Ware (in m³), das die Auto-Konfiguration vergibt - sofern die Transportgruppe noch Platz hat. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=20000, $start=global.$dn_autoconfig_min_vol,
@@ -813,7 +813,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1055},
-                       $mouseOverText='Wieviel des Bedarfs einer Fabrik an die nächste verbundene DC weitergegeben wird — pro Tor-Sprung. 60% = jede um einen Sprung weiter entfernte DC bekommt 60% des Bedarfs der vorigen. Höher = Bedarf zieht weiter durchs Netz, niedriger = bleibt lokal.']"/>
+                       $mouseOverText='Wieviel des Bedarfs einer Fabrik an die nächste verbundene DC weitergegeben wird - pro Tor-Sprung. 60% = jede um einen Sprung weiter entfernte DC bekommt 60% des Bedarfs der vorigen. Höher = Bedarf zieht weiter durchs Netz, niedriger = bleibt lokal.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=30, $max=90, $start=global.$dn_demand_decay * 100,
@@ -928,7 +928,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1073},
-                       $mouseOverText='AUS: jede DC nutzt die normale, dynamische X4-Preisbildung (Preise schwanken automatisch mit Angebot/Nachfrage). AN: der Mod setzt auf allen DCs feste Kauf-/Verkaufspreise, ausgerichtet am besten erreichbaren NPC-Preis ± Marge — so werden die DCs für NPCs und eigene Händler zur attraktivsten Anlaufstelle.']"/>
+                       $mouseOverText='AUS: jede DC nutzt die normale, dynamische X4-Preisbildung (Preise schwanken automatisch mit Angebot/Nachfrage). AN: der Mod setzt auf allen DCs feste Kauf-/Verkaufspreise, ausgerichtet am besten erreichbaren NPC-Preis ± Marge - so werden die DCs für NPCs und eigene Händler zur attraktivsten Anlaufstelle.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -980,7 +980,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1078},
-                       $mouseOverText='Stärke des Tiebreakers in Prioritäts-Punkten: je höher der Wert, desto stärker wird Überschuss zur DC nahe dem teuersten erreichbaren NPC-Käufer gelenkt. Zum Größenvergleich: Bedarfs-Boost ~50, Stufen-Delta ~20 — Werte um 5–10 wirken als feiner Tiebreaker, ohne den echten Bedarf zu überstimmen (8 zieht etwas stärker als 6). 0 = aus. Benötigt aktive zentrale Preisverwaltung.']"/>
+                       $mouseOverText='Stärke des Tiebreakers in Prioritäts-Punkten: je höher der Wert, desto stärker wird Überschuss zur DC nahe dem teuersten erreichbaren NPC-Käufer gelenkt. Zum Größenvergleich: Bedarfs-Boost ~50, Stufen-Delta ~20 - Werte um 5-10 wirken als feiner Tiebreaker, ohne den echten Bedarf zu überstimmen (8 zieht etwas stärker als 6). 0 = aus. Benötigt aktive zentrale Preisverwaltung.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=20, $start=global.$dn_price_boost_magnitude,
