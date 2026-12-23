@@ -724,7 +724,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     -- Haupt-Section-Header
     local headerRow = ftable:addRow(false, Helper.headerRowProperties)
     headerRow[1]:setColSpan(totalCols)
-                :createText("DN \226\128\147 Netzwerk-\195\156bersicht", Helper.headerRowCenteredProperties)
+                :createText("DN - Netzwerk-\195\156bersicht", Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
     -- Plain table (kein RowGroup): funktioniert auf X4 8.x und 9.x identisch.
@@ -968,7 +968,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     local wh = tblOrGroup:addRow(true, Helper.headerRowProperties)
                     wh[2]:createText("Ware",    Helper.headerRowCenteredProperties)
                     wh[3]:createText("Bestand", Helper.headerRowCenteredProperties)
-                    wh[4]:createText("\206\148 " .. windowLabel(), Helper.headerRowCenteredProperties)
+                    wh[4]:createText("Diff. " .. windowLabel(), Helper.headerRowCenteredProperties)
                     wh[5]:setColSpan(WIDE):createText("Limit / Belegung", Helper.headerRowCenteredProperties)
                     numDisplayed = numDisplayed + 1
 
@@ -1179,7 +1179,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
         local pl  = data.sellPL or { wares = {}, total = 0, ships = 0 }
         local hdr = tblOrGroup:addRow(false, Helper.headerRowProperties)
         hdr[1]:setColSpan(totalCols):createText(
-            "\195\156berschuss-H\195\164ndler \226\128\147 Gewinn/Verlust (" .. tostring(pl.ships or 0) .. " Schiffe)",
+            "\195\156berschuss-H\195\164ndler - Gewinn/Verlust (" .. tostring(pl.ships or 0) .. " Schiffe)",
             Helper.headerRowCenteredProperties)
         numDisplayed = numDisplayed + 1
         renderPLExpandable("Gesamt", pl, dno.expandedSellPL, function()

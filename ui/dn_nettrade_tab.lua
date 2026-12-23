@@ -764,7 +764,7 @@ local function renderTab(infoFrame, instance)
     local hRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
     hRow[1]:setColSpan(9):createText(
         string.format("%s  (%d Waren)",
-            aggregateMode and "Netzwerk-Handel — alle DCs aggregiert"
+            aggregateMode and "Netzwerk-Handel - alle DCs aggregiert"
                 or (isDC and "Netzwerk-Handel" or "Lager-Belegung"),
             numWares),
         { halign = "center", fontsize = fs, font = "Helper.standardFontBold" })

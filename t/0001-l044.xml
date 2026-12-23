@@ -50,8 +50,8 @@
     <t id="135">When enabled, distribution centers ignore wares that are illegal in their sector: no buy offer, no reserved storage (existing stock is kept), and their own collectors/surplus-traders won't handle them. Other centers may still drain existing stock to where the ware is legal. Off by default.</t>
 
     <!-- Ship Roles -->
-    <t id="200">Role → Collector / Distributor</t>
-    <t id="201">Role → Surplus Trader</t>
+    <t id="200">Role: Collector / Distributor</t>
+    <t id="201">Role: Surplus Trader</t>
     <t id="202">Remove Role</t>
     <t id="210">[Collector]</t>
     <t id="211">[Trader]</t>
@@ -97,7 +97,7 @@
     <t id="1041">Economy + drones</t>
     <t id="1042">All wares</t>
     <t id="1043">Economy + drones + build parts</t>
-    <t id="1044">(Manual: right-click Ref-DC → Actions → Apply Auto-Config)</t>
+    <t id="1044">(Manual: right-click Ref-DC &gt; Actions &gt; Apply Auto-Config)</t>
     <t id="1045">Temp boost duration (min):</t>
     <t id="1090">Min per ware (S-freighter):</t>
     <t id="1097">Demand reserve factor:</t>
@@ -143,7 +143,7 @@
     <t id="1081">Attract trade (DC = best partner)</t>
     <t id="1082">Player margin (max profit/unit)</t>
     <t id="1083">Mixed (attract sells, cheap buys)</t>
-    <t id="1084">(Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer — NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller — best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.)</t>
+    <t id="1084">(Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer - NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller - best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.)</t>
 
     <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule); renumbered 1091+ to avoid ID collisions -->
     <t id="1091">NetTrade NPC rule loop:</t>
@@ -184,14 +184,14 @@
 
     <!-- Network Trade page -->
     <t id="1300">Network Trade</t>
-    <t id="1301">← Back to main menu</t>
+    <t id="1301">&lt; Back to main menu</t>
     <t id="1302">&lt;&lt; Previous page</t>
     <t id="1303">Next page &gt;&gt;</t>
     <t id="1304">Show configured wares only</t>
     <t id="1305">[X] Show configured wares only</t>
     <t id="1306">No Ref-DC set. Mark a DC as REF first.</t>
     <t id="1307">No wares configured. Disable filter to see all wares.</t>
-    <t id="1308">Ref-DC has no wares yet – run Auto-Config or Sync first.</t>
+    <t id="1308">Ref-DC has no wares yet - run Auto-Config or Sync first.</t>
     <t id="1310">Sell from network fill:</t>
     <t id="1311">Buy until network fill:</t>
     <t id="1312">Sell once (units):</t>
@@ -216,7 +216,7 @@
     <!-- DC Storage Aggregation (ids 2000+) -->
     <t id="2000">DC Network Storage</t>
     <t id="2010">Show all DCs aggregated</t>
-    <t id="2011">← Per Station</t>
+    <t id="2011">&lt; Per Station</t>
     <t id="2012">Show aggregated storage across all Distribution Centers</t>
     <t id="2020">Ware</t>
     <t id="2021">Stock m³</t>

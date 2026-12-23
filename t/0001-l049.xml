@@ -50,8 +50,8 @@
     <t id="135">Wenn aktiv, ignorieren Distributionszentren in ihrem Sektor verbotene Waren: kein Kaufangebot, kein reservierter Lagerplatz (vorhandener Bestand bleibt), und ihre eigenen Sammler/Überschuss-Händler fassen sie nicht an. Andere Zentren dürfen vorhandenen Bestand dorthin abziehen, wo die Ware legal ist. Standard: aus.</t>
 
     <!-- Schiffsrollen -->
-    <t id="200">Rolle → Sammler / Verteiler</t>
-    <t id="201">Rolle → Überschuss-Händler</t>
+    <t id="200">Rolle: Sammler / Verteiler</t>
+    <t id="201">Rolle: Überschuss-Händler</t>
     <t id="202">Rolle entfernen</t>
     <t id="210">[Sammler]</t>
     <t id="211">[Händler]</t>
@@ -97,7 +97,7 @@
     <t id="1041">Wirtschaft + Drohnen</t>
     <t id="1042">Alle Waren handeln</t>
     <t id="1043">Wirtschaft + Drohnen + Bauteile</t>
-    <t id="1044">(Manuell: Ref-DC anklicken → Aktionen → DN: Auto-Konfiguration anwenden)</t>
+    <t id="1044">(Manuell: Ref-DC anklicken &gt; Aktionen &gt; DN: Auto-Konfiguration anwenden)</t>
     <t id="1045">Temp Boost Dauer (Min):</t>
     <t id="1090">Mindestmenge pro Ware (S-Frachter):</t>
     <t id="1097">Bedarf-Reservefaktor:</t>
@@ -143,7 +143,7 @@
     <t id="1081">Handel anziehen (DC = bester Partner)</t>
     <t id="1082">Spieler-Marge (max Gewinn/Einheit)</t>
     <t id="1083">Gemischt (Verkauf anziehen, Einkauf günstig)</t>
-    <t id="1084">(Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer — NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer — höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.)</t>
+    <t id="1084">(Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer - NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer - höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.)</t>
 
     <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel); umnummeriert ab 1091 wegen ID-Kollisionen -->
     <t id="1091">NetTrade NPC-Regel-Loop:</t>
@@ -184,14 +184,14 @@
 
     <!-- Netzwerk-Handel Seite -->
     <t id="1300">Netzwerk-Handel</t>
-    <t id="1301">← Zurück zum Hauptmenü</t>
+    <t id="1301">&lt; Zurück zum Hauptmenü</t>
     <t id="1302">&lt;&lt; Vorige Seite</t>
     <t id="1303">Nächste Seite &gt;&gt;</t>
     <t id="1304">Nur konfigurierte Waren anzeigen</t>
     <t id="1305">[X] Nur konfigurierte Waren anzeigen</t>
     <t id="1306">Keine Ref-DC gesetzt. Markiere zuerst eine DC als REF.</t>
     <t id="1307">Keine Waren konfiguriert. Filter ausschalten um alle Waren zu sehen.</t>
-    <t id="1308">Ref-DC hat noch keine Waren – bitte Auto-Konfig oder Sync ausführen.</t>
+    <t id="1308">Ref-DC hat noch keine Waren - bitte Auto-Konfig oder Sync ausführen.</t>
     <t id="1310">Verkauf ab Netzwerk-Füllung:</t>
     <t id="1311">Einkauf bis Netzwerk-Füllung:</t>
     <t id="1312">Einmal verkaufen (Einheiten):</t>
@@ -216,7 +216,7 @@
     <!-- DC Lager-Aggregation (ids 2000+) -->
     <t id="2000">DC Netzwerk-Lager</t>
     <t id="2010">Alle DCs aggregiert anzeigen</t>
-    <t id="2011">← Pro Station</t>
+    <t id="2011">&lt; Pro Station</t>
     <t id="2012">Aggregierten Lagerbestand aller Distributionszentren anzeigen</t>
     <t id="2020">Ware</t>
     <t id="2021">Bestand m³</t>
