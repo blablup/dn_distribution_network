@@ -744,7 +744,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
             cell:createButton({ bgColor = active and Color["row_background_selected"] or Color["row_background_unselectable"] })
                 :setText(w.label, {
                     halign = "center",
-                    color  = active and (Color["text_positive"] or Color["text_normal"]) or Color["text_normal"],
+                    color  = Color["text_normal"],  -- text_positive is unreadable on the selected background
                 })
             cell.handlers.onClick = function()
                 dno.plWindow = w.key
