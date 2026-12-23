@@ -154,6 +154,8 @@ einmalige Anwendung = aktivieren + wieder deaktivieren.
 - **Höchstens 40 Dropdowns gleichzeitig**, weitere fehlen einfach. Lange Listen über
   `DN_Page_Calc` / `DN_Page_Buttons` aufteilen.
 - **UI-Schrift kennt `–` und `─` nicht** (leeres Kästchen, `[?]`; `— → ← Δ` ungeprüft): ASCII verwenden.
+- **Klammern in `t/*.xml` sind Kommentare**: `(…)` wird nicht angezeigt, sichtbare Klammern
+  als `\(…\)` schreiben. Lange Texte brauchen `$wordwrap=true` (Standard: aus).
 - **Regeln, die der Mod selbst setzt, merken** (`$dn_saved_tr_owned`), sonst hält er sie
   später für Spielerregeln.
 

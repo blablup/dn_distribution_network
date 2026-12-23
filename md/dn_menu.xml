@@ -623,7 +623,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1027}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1027}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -685,7 +685,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1033}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1033}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -703,7 +703,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1035},
+          param="table[$col=1, $text={55701, 1035}, $wordwrap=true,
                        $mouseOverText='Maximales Lager-Limit (in % der Stations-Kapazität), das die Auto-Konfiguration pro Ware vergibt.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
@@ -716,7 +716,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1090},
+          param="table[$col=1, $text={55701, 1090}, $wordwrap=true,
                        $mouseOverText='Mindest-Lagerziel pro Ware (in m³), das die Auto-Konfiguration vergibt — sofern die Transportgruppe noch Platz hat. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
@@ -768,7 +768,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1044}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1044}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -849,7 +849,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1060}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1060}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -882,7 +882,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1065}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1065}, $wordwrap=true]"/>
 
         <!-- Schiff-Tags (farbiges Rollen-Präfix im Namen) -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -903,7 +903,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1069}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1069}, $wordwrap=true]"/>
 
         <!-- Aktion: Tags jetzt auf bestehende Schiffe anwenden (nur fehlende) -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -958,7 +958,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1084}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1084}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -974,7 +974,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1077}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1077}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -990,7 +990,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1079}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1079}, $wordwrap=true]"/>
 
         <!-- NPC-Zugriffs-Puffer (ehemals faelschlich als 'Spieler-Marge' angezeigt
              wegen Text-ID-Kollision). Regelt, wieviel Reserve über dem Schwellwert
@@ -1014,7 +1014,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1096}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1096}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>
@@ -1043,7 +1043,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1025}]"/>
+          param="table[$col=1, $colSpan=3, $text={55701, 1025}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>

@@ -44,6 +44,8 @@ the test list in `TODO.md`.
   most 40 dropdowns, so further rows had no role dropdown.
 - **Unreadable characters** in tab headers and menu texts (dashes, arrows, delta, role
   "none") and the unreadable active time window in the network overview.
+- **Hints in the settings menu are visible** (they were blank rows), as are all texts in
+  parentheses, e.g. units and option details. X4 drops unescaped parentheses in texts.
 - **Unreachable sectors** (no gate connection) are no longer treated as in range.
 - Sold DCs are dropped; debug level 0 silences the sync log; fewer engine errors from
   wrecks and unfinished stations.

@@ -40,14 +40,14 @@
     <t id="118">DN: Rolle entfernen</t>
     <t id="119"> [AKTIV]</t>
     <t id="120"> Schiffe</t>
-    <t id="122">DN: Lokale Preise (nur eigene Reichweite)</t>
-    <t id="123">DN: Lokale Preise AUS (Netzwerk-Preis nutzen)</t>
+    <t id="122">DN: Lokale Preise \(nur eigene Reichweite\)</t>
+    <t id="123">DN: Lokale Preise AUS \(Netzwerk-Preis nutzen\)</t>
     <t id="130">DN: Priorität temporär erhöhen</t>
     <t id="131">DN: Prioritäts-Boost aufheben</t>
     <t id="132">DN: Als Sammler/Verteiler zuweisen</t>
     <t id="133">DN: Als Überschuss-Händler zuweisen</t>
     <t id="134">DN: Sektor-Warenverbote beachten</t>
-    <t id="135">Wenn aktiv, ignorieren Distributionszentren in ihrem Sektor verbotene Waren: kein Kaufangebot, kein reservierter Lagerplatz (vorhandener Bestand bleibt), und ihre eigenen Sammler/Überschuss-Händler fassen sie nicht an. Andere Zentren dürfen vorhandenen Bestand dorthin abziehen, wo die Ware legal ist. Standard: aus.</t>
+    <t id="135">Wenn aktiv, ignorieren Distributionszentren in ihrem Sektor verbotene Waren: kein Kaufangebot, kein reservierter Lagerplatz \(vorhandener Bestand bleibt\), und ihre eigenen Sammler/Überschuss-Händler fassen sie nicht an. Andere Zentren dürfen vorhandenen Bestand dorthin abziehen, wo die Ware legal ist. Standard: aus.</t>
 
     <!-- Schiffsrollen -->
     <t id="200">Rolle: Sammler / Verteiler</t>
@@ -58,10 +58,10 @@
     <t id="212">[-]</t>
 
     <!-- Einstellungen alt -->
-    <t id="300">Sync-Intervall (Sekunden)</t>
-    <t id="301">Prio-DC Schwellwert (%)</t>
-    <t id="302">Überschuss ab (%)</t>
-    <t id="303">Debug-Level (0=stumm, 3=alles)</t>
+    <t id="300">Sync-Intervall \(Sekunden\)</t>
+    <t id="301">Prio-DC Schwellwert \(%\)</t>
+    <t id="302">Überschuss ab \(%\)</t>
+    <t id="303">Debug-Level \(0=stumm, 3=alles\)</t>
 
     <!-- Einstellungen Sektion-Header -->
     <t id="1010">Intervalle</t>
@@ -76,92 +76,92 @@
     <t id="1022">Prio-DC Min-Füllung:</t>
     <t id="1023">Prio-DC Max-Füllung:</t>
     <t id="1026">DC-DC Mindest-Delta:</t>
-    <t id="1027">(Zwischen DCs erst transportieren wenn Füllstand-Differenz größer ist)</t>
+    <t id="1027">Zwischen DCs erst transportieren wenn Füllstand-Differenz größer ist</t>
 
     <!-- Einstellungen Labels – Prioritäts-Basiswerte -->
     <t id="1028">Prioritäts-Basiswerte</t>
     <t id="1029">Baulager:</t>
-    <t id="1030">Fabrik (Basis):</t>
-    <t id="1031">DC (Basis):</t>
-    <t id="1032">Stufen-Delta (+/-):</t>
-    <t id="1033">(Kritisch=base+2δ, Niedrig=base+δ, Normal=base, Gut=base-δ, FastVoll=base-2δ)</t>
+    <t id="1030">Fabrik \(Basis\):</t>
+    <t id="1031">DC \(Basis\):</t>
+    <t id="1032">Stufen-Delta \(+/-\):</t>
+    <t id="1033">Kritisch = base + 2 x delta, Niedrig = base + delta, Normal = base, Gut = base - delta, FastVoll = base - 2 x delta</t>
 
     <!-- Einstellungen Labels – Auto-Konfiguration -->
     <t id="1034">DC-Lager Auto-Konfiguration</t>
-    <t id="1035">Max-Anteil pro Ware (Container):</t>
+    <t id="1035">Max-Anteil pro Ware \(Container\):</t>
     <t id="1036">Im Sync-Loop:</t>
-    <t id="1037">Aus (manuell auslösen)</t>
-    <t id="1038">An (jeden Sync-Zyklus)</t>
+    <t id="1037">Aus \(manuell auslösen\)</t>
+    <t id="1038">An \(jeden Sync-Zyklus\)</t>
     <t id="1039">Ware-Auswahl:</t>
-    <t id="1040">Nur Wirtschaft (eigene Waren)</t>
+    <t id="1040">Nur Wirtschaft \(eigene Waren\)</t>
     <t id="1041">Wirtschaft + Drohnen</t>
     <t id="1042">Alle Waren handeln</t>
     <t id="1043">Wirtschaft + Drohnen + Bauteile</t>
-    <t id="1044">(Manuell: Ref-DC anklicken &gt; Aktionen &gt; DN: Auto-Konfiguration anwenden)</t>
-    <t id="1045">Temp Boost Dauer (Min):</t>
-    <t id="1090">Mindestmenge pro Ware (S-Frachter):</t>
+    <t id="1044">Manuell: Ref-DC anklicken &gt; Aktionen &gt; DN: Auto-Konfiguration anwenden</t>
+    <t id="1045">Temp Boost Dauer \(Min\):</t>
+    <t id="1090">Mindestmenge pro Ware \(S-Frachter\):</t>
     <t id="1097">Bedarf-Reservefaktor:</t>
 
     <!-- Einstellungen Labels – Bedarfssteuerung -->
     <t id="1050">Bedarfssteuerung Spieler-Fabriken</t>
     <t id="1051">Bedarfsbasierte Prio:</t>
-    <t id="1052">Aus (klassisches Schema)</t>
-    <t id="1053">An (verbrauchsabhängig)</t>
+    <t id="1052">Aus \(klassisches Schema\)</t>
+    <t id="1053">An \(verbrauchsabhängig\)</t>
     <t id="1054">Boost-Stärke:</t>
     <t id="1055">Bedarf-Weitergabe/Sprung:</t>
     <t id="1056">Voll-Versorgt-Dauer:</t>
     <t id="1057">Baulager einbeziehen:</t>
     <t id="1058">Nein</t>
     <t id="1059">Ja</t>
-    <t id="1060">(Misst Verbrauch der Fabriken; Bedarf zieht Waren bevorzugt durchs DC-Netz)</t>
+    <t id="1060">Misst Verbrauch der Fabriken; Bedarf zieht Waren bevorzugt durchs DC-Netz</t>
 
     <!-- Einstellungen Labels – Park-Verhalten -->
     <t id="1061">Schiff-Park-Verhalten</t>
     <t id="1062">Idle-Schiffe:</t>
     <t id="1063">In DC-Sektor halten</t>
     <t id="1064">Am DC andocken</t>
-    <t id="1065">(Wirkt auf Sammler/Verteiler und Überschuss-Händler ohne aktuellen Auftrag)</t>
+    <t id="1065">Wirkt auf Sammler/Verteiler und Überschuss-Händler ohne aktuellen Auftrag</t>
 
     <!-- Einstellungen Labels – Schiff-Tags -->
-    <t id="1066">Schiff-Tags (Namen):</t>
+    <t id="1066">Schiff-Tags \(Namen\):</t>
     <t id="1067">Aus</t>
-    <t id="1068">An (farbiges Rollen-Tag)</t>
-    <t id="1069">(Benennt Schiffe um: 'DN-C - ' für Sammler/Verteiler, 'DN-T - ' für Überschuss-Händler)</t>
+    <t id="1068">An \(farbiges Rollen-Tag\)</t>
+    <t id="1069">Benennt Schiffe um: 'DN-C - ' für Sammler/Verteiler, 'DN-T - ' für Überschuss-Händler</t>
     <t id="1070">Tags jetzt auf bestehende Schiffe anwenden</t>
-    <t id="1071">(Wendet farbige Rollen-Tags auf alle bestehenden DN-Schiffe an; fehlende Tags werden ergänzt)</t>
+    <t id="1071">Wendet farbige Rollen-Tags auf alle bestehenden DN-Schiffe an; fehlende Tags werden ergänzt</t>
 
     <!-- Einstellungen Labels – Festpreise -->
     <t id="1072">Preisermittlung</t>
     <t id="1073">DC-Preise zentral verwalten:</t>
     <t id="1074">Aus</t>
-    <t id="1075">An (DCs = beste Preise)</t>
+    <t id="1075">An \(DCs = beste Preise\)</t>
     <t id="1076">Preis-Marge:</t>
-    <t id="1077">(Setzt pro Netzwerk-Handel-Ware den DC-Kauf-/Verkaufspreis auf den besten erreichbaren NPC-Preis ± Marge, damit NPCs und eigene Händler die DCs bevorzugen. Nur konfigurierte Waren, läuft im Ware-Sync.)</t>
-    <t id="1078">Verkaufs-Boost (DC):</t>
-    <t id="1079">(Kleiner Collector-Tiebreaker: lenkt Überschuss zur DC, die dem teuersten erreichbaren NPC-Käufer am nächsten ist. Bleibt unter dem Bedarfs-Boost. Benötigt aktive Festpreise.)</t>
+    <t id="1077">Setzt pro Netzwerk-Handel-Ware den DC-Kauf-/Verkaufspreis auf den besten erreichbaren NPC-Preis ± Marge, damit NPCs und eigene Händler die DCs bevorzugen. Nur konfigurierte Waren, läuft im Ware-Sync.</t>
+    <t id="1078">Verkaufs-Boost \(DC\):</t>
+    <t id="1079">Kleiner Collector-Tiebreaker: lenkt Überschuss zur DC, die dem teuersten erreichbaren NPC-Käufer am nächsten ist. Bleibt unter dem Bedarfs-Boost. Benötigt aktive Festpreise.</t>
     <t id="1080">Preis-Strategie:</t>
-    <t id="1081">Handel anziehen (DC = bester Partner)</t>
-    <t id="1082">Spieler-Marge (max Gewinn/Einheit)</t>
-    <t id="1083">Gemischt (Verkauf anziehen, Einkauf günstig)</t>
-    <t id="1084">(Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer - NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer - höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.)</t>
+    <t id="1081">Handel anziehen \(DC = bester Partner\)</t>
+    <t id="1082">Spieler-Marge \(max Gewinn/Einheit\)</t>
+    <t id="1083">Gemischt \(Verkauf anziehen, Einkauf günstig\)</t>
+    <t id="1084">Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer - NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer - höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.</t>
 
     <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel); umnummeriert ab 1091 wegen ID-Kollisionen -->
     <t id="1091">NetTrade NPC-Regel-Loop:</t>
     <t id="1092">NPC-Zugriffs-Puffer:</t>
-    <t id="1093">ca. S-Frachter (~2000 m³)</t>
-    <t id="1094">ca. M-Frachter (~10000 m³)</t>
-    <t id="1095">ca. L-Frachter (~30000 m³)</t>
-    <t id="1096">(Wie weit über/unter dem konfigurierten Schwellwert der NPC-Handel geöffnet/geschlossen wird. ~Durchschnitts-Frachtmenge eines S/M/L-Transporters, damit eigene Frachter zuerst zugreifen. Bereits angemeldete Transfers (Reservierungen) werden einbezogen.)</t>
+    <t id="1093">ca. S-Frachter \(~2000 m³\)</t>
+    <t id="1094">ca. M-Frachter \(~10000 m³\)</t>
+    <t id="1095">ca. L-Frachter \(~30000 m³\)</t>
+    <t id="1096">Wie weit über/unter dem konfigurierten Schwellwert der NPC-Handel geöffnet/geschlossen wird. ~Durchschnitts-Frachtmenge eines S/M/L-Transporters, damit eigene Frachter zuerst zugreifen. Bereits angemeldete Transfers \(Reservierungen\) werden einbezogen.</t>
 
     <!-- Status-Seite – Füllungs-Aufschlüsselung (Tooltip) -->
-    <t id="1520">Lagerfüllung (Bestand/Ziel):</t>
+    <t id="1520">Lagerfüllung \(Bestand/Ziel\):</t>
     <t id="1521">Container</t>
     <t id="1522">Fest</t>
     <t id="1523">Flüssig</t>
 
     <!-- Einstellungen Labels – Debug -->
     <t id="1024">Debug-Level:</t>
-    <t id="1025">(0 = stumm, 1 = Fehler, 2 = Info, 3 = Alles)</t>
+    <t id="1025">0 = stumm, 1 = Fehler, 2 = Info, 3 = Alles</t>
 
     <!-- Stationen / Schiffe Liste -->
     <t id="1100">Station</t>
@@ -169,7 +169,7 @@
     <t id="1102">Status</t>
     <t id="1103">DN-Rolle</t>
     <t id="1110">Schiff</t>
-    <t id="1111">DC (Kommandeur)</t>
+    <t id="1111">DC \(Kommandeur\)</t>
     <t id="1112">Rolle</t>
     <t id="1120">Keine DC-Untergebenen. Schiffe als Untergebene einer DC-Station zuweisen.</t>
 
@@ -177,9 +177,9 @@
     <t id="1200">Ware-Sync jetzt ausführen</t>
     <t id="1201">Frachter-Loop jetzt ausführen</t>
     <t id="1202">[DBG] Status-Dump ins Log</t>
-    <t id="1203">(Startet sofort einen vollständigen Ware-Sync im gesamten DC-Netzwerk)</t>
-    <t id="1204">(Startet sofort den Frachter-Sammel-Loop für alle registrierten DCs)</t>
-    <t id="1205">(Schreibt aktuellen Netzwerk-Status und Konfiguration ins Logfile)</t>
+    <t id="1203">Startet sofort einen vollständigen Ware-Sync im gesamten DC-Netzwerk</t>
+    <t id="1204">Startet sofort den Frachter-Sammel-Loop für alle registrierten DCs</t>
+    <t id="1205">Schreibt aktuellen Netzwerk-Status und Konfiguration ins Logfile</t>
     <t id="1213">Schnellaktionen</t>
 
     <!-- Netzwerk-Handel Seite -->
@@ -194,8 +194,8 @@
     <t id="1308">Ref-DC hat noch keine Waren - bitte Auto-Konfig oder Sync ausführen.</t>
     <t id="1310">Verkauf ab Netzwerk-Füllung:</t>
     <t id="1311">Einkauf bis Netzwerk-Füllung:</t>
-    <t id="1312">Einmal verkaufen (Einheiten):</t>
-    <t id="1313">Einmal kaufen (Einheiten):</t>
+    <t id="1312">Einmal verkaufen \(Einheiten\):</t>
+    <t id="1313">Einmal kaufen \(Einheiten\):</t>
 
     <!-- Status-Seite -->
     <t id="1500">Netzwerk-Status</t>

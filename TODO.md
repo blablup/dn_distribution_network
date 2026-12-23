@@ -37,6 +37,9 @@ Open verifications and known issues. Planned features live in the
   previous/next work, changing a role stays on the page. Network trade page still pages.
 - [ ] **Characters:** no boxes or `[?]` in tab headers, menu and dropdowns ("Diff.", `[-]`);
   the active time window is readable.
+- [ ] **Settings hints:** the former blank rows show their text, long ones wrap completely
+  (price strategy, managed prices, NPC access buffer); no visible backslashes; labels and
+  dropdown options with parentheses are not cut off.
 
 ### Older items
 

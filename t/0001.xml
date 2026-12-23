@@ -40,14 +40,14 @@
     <t id="118">DN: Remove Role</t>
     <t id="119"> [ACTIVE]</t>
     <t id="120"> ships</t>
-    <t id="122">DN: Local prices (own range only)</t>
-    <t id="123">DN: Local prices OFF (use network price)</t>
+    <t id="122">DN: Local prices \(own range only\)</t>
+    <t id="123">DN: Local prices OFF \(use network price\)</t>
     <t id="130">DN: Boost priority temporarily</t>
     <t id="131">DN: Clear priority boost</t>
     <t id="132">DN: Assign as Collector/Distributor</t>
     <t id="133">DN: Assign as Surplus Trader</t>
     <t id="134">DN: Respect sector ware bans</t>
-    <t id="135">When enabled, distribution centers ignore wares that are illegal in their sector: no buy offer, no reserved storage (existing stock is kept), and their own collectors/surplus-traders won't handle them. Other centers may still drain existing stock to where the ware is legal. Off by default.</t>
+    <t id="135">When enabled, distribution centers ignore wares that are illegal in their sector: no buy offer, no reserved storage \(existing stock is kept\), and their own collectors/surplus-traders won't handle them. Other centers may still drain existing stock to where the ware is legal. Off by default.</t>
 
     <!-- Ship Roles -->
     <t id="200">Role: Collector / Distributor</t>
@@ -58,10 +58,10 @@
     <t id="212">[-]</t>
 
     <!-- Settings (old) -->
-    <t id="300">Sync interval (seconds)</t>
-    <t id="301">Priority DC threshold (%)</t>
-    <t id="302">Surplus from (%)</t>
-    <t id="303">Debug level (0=silent, 3=verbose)</t>
+    <t id="300">Sync interval \(seconds\)</t>
+    <t id="301">Priority DC threshold \(%\)</t>
+    <t id="302">Surplus from \(%\)</t>
+    <t id="303">Debug level \(0=silent, 3=verbose\)</t>
 
     <!-- Settings section headers -->
     <t id="1010">Intervals</t>
@@ -76,92 +76,92 @@
     <t id="1022">Prio-DC Min Fill:</t>
     <t id="1023">Prio-DC Max Fill:</t>
     <t id="1026">DC-DC min delta:</t>
-    <t id="1027">(Transfer between DCs only when fill difference exceeds this)</t>
+    <t id="1027">Transfer between DCs only when fill difference exceeds this</t>
 
     <!-- Settings Labels – Priority base values -->
     <t id="1028">Priority base values</t>
     <t id="1029">Build-storage:</t>
-    <t id="1030">Factory (base):</t>
-    <t id="1031">DC (base):</t>
-    <t id="1032">Stage delta (+/-):</t>
-    <t id="1033">(Critical=base+2δ, Low=base+δ, Normal=base, Good=base-δ, Full=base-2δ)</t>
+    <t id="1030">Factory \(base\):</t>
+    <t id="1031">DC \(base\):</t>
+    <t id="1032">Stage delta \(+/-\):</t>
+    <t id="1033">Critical = base + 2 x delta, Low = base + delta, Normal = base, Good = base - delta, Full = base - 2 x delta</t>
 
     <!-- Settings Labels – Auto-Configure -->
     <t id="1034">DC Storage Auto-Configure</t>
-    <t id="1035">Max share per ware (container):</t>
+    <t id="1035">Max share per ware \(container\):</t>
     <t id="1036">Sync-loop:</t>
-    <t id="1037">Off (manual trigger)</t>
-    <t id="1038">On (every sync cycle)</t>
+    <t id="1037">Off \(manual trigger\)</t>
+    <t id="1038">On \(every sync cycle\)</t>
     <t id="1039">Ware selection:</t>
-    <t id="1040">Economy only (own wares)</t>
+    <t id="1040">Economy only \(own wares\)</t>
     <t id="1041">Economy + drones</t>
     <t id="1042">All wares</t>
     <t id="1043">Economy + drones + build parts</t>
-    <t id="1044">(Manual: right-click Ref-DC &gt; Actions &gt; Apply Auto-Config)</t>
-    <t id="1045">Temp boost duration (min):</t>
-    <t id="1090">Min per ware (S-freighter):</t>
+    <t id="1044">Manual: right-click Ref-DC &gt; Actions &gt; Apply Auto-Config</t>
+    <t id="1045">Temp boost duration \(min\):</t>
+    <t id="1090">Min per ware \(S-freighter\):</t>
     <t id="1097">Demand reserve factor:</t>
 
     <!-- Settings Labels – Factory supply / demand -->
-    <t id="1050">Factory supply (player stations)</t>
+    <t id="1050">Factory supply \(player stations\)</t>
     <t id="1051">Demand-based priority:</t>
-    <t id="1052">Off (classic scheme)</t>
-    <t id="1053">On (consumption-based)</t>
+    <t id="1052">Off \(classic scheme\)</t>
+    <t id="1053">On \(consumption-based\)</t>
     <t id="1054">Boost strength:</t>
     <t id="1055">Demand carry per hop:</t>
     <t id="1056">Fully-supplied duration:</t>
     <t id="1057">Include build-storage:</t>
     <t id="1058">No</t>
     <t id="1059">Yes</t>
-    <t id="1060">(Measures factory consumption; demand pulls wares preferentially through the DC network)</t>
+    <t id="1060">Measures factory consumption; demand pulls wares preferentially through the DC network</t>
 
     <!-- Settings Labels – Park behaviour -->
     <t id="1061">Ship park behaviour</t>
     <t id="1062">Idle ships:</t>
     <t id="1063">Keep in DC sector</t>
     <t id="1064">Dock at DC</t>
-    <t id="1065">(Applies to Collectors and Surplus Traders without current orders)</t>
+    <t id="1065">Applies to Collectors and Surplus Traders without current orders</t>
 
     <!-- Settings Labels – Ship tags -->
-    <t id="1066">Ship tags (names):</t>
+    <t id="1066">Ship tags \(names\):</t>
     <t id="1067">Off</t>
-    <t id="1068">On (coloured role tag)</t>
-    <t id="1069">(Renames ships: 'DN-C - ' for Collectors, 'DN-T - ' for Surplus Traders)</t>
+    <t id="1068">On \(coloured role tag\)</t>
+    <t id="1069">Renames ships: 'DN-C - ' for Collectors, 'DN-T - ' for Surplus Traders</t>
     <t id="1070">Apply tags to existing ships now</t>
-    <t id="1071">(Applies coloured role tags to all existing DN ships; missing tags are added)</t>
+    <t id="1071">Applies coloured role tags to all existing DN ships; missing tags are added</t>
 
     <!-- Settings Labels – Managed prices -->
     <t id="1072">Price determination</t>
     <t id="1073">Manage DC prices centrally:</t>
     <t id="1074">Off</t>
-    <t id="1075">On (DCs = best prices)</t>
+    <t id="1075">On \(DCs = best prices\)</t>
     <t id="1076">Price margin:</t>
-    <t id="1077">(Sets each Network-Trade ware's DC buy/sell price to the best reachable NPC price ± margin, so NPCs and your own traders favour the DCs. Configured wares only, runs in the Ware-Sync.)</t>
-    <t id="1078">Sell-Boost (DC):</t>
-    <t id="1079">(Small Collector tie-breaker: steers surplus toward the DC nearest the most expensive reachable NPC buyer. Kept below the demand boost. Requires managed prices on.)</t>
+    <t id="1077">Sets each Network-Trade ware's DC buy/sell price to the best reachable NPC price ± margin, so NPCs and your own traders favour the DCs. Configured wares only, runs in the Ware-Sync.</t>
+    <t id="1078">Sell-Boost \(DC\):</t>
+    <t id="1079">Small Collector tie-breaker: steers surplus toward the DC nearest the most expensive reachable NPC buyer. Kept below the demand boost. Requires managed prices on.</t>
     <t id="1080">Pricing strategy:</t>
-    <t id="1081">Attract trade (DC = best partner)</t>
-    <t id="1082">Player margin (max profit/unit)</t>
-    <t id="1083">Mixed (attract sells, cheap buys)</t>
-    <t id="1084">(Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer - NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller - best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.)</t>
+    <t id="1081">Attract trade \(DC = best partner\)</t>
+    <t id="1082">Player margin \(max profit/unit\)</t>
+    <t id="1083">Mixed \(attract sells, cheap buys\)</t>
+    <t id="1084">Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer - NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller - best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.</t>
 
     <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule); renumbered 1091+ to avoid ID collisions -->
     <t id="1091">NetTrade NPC rule loop:</t>
     <t id="1092">NPC access buffer:</t>
-    <t id="1093">approx. S-freighter (~2000 m³)</t>
-    <t id="1094">approx. M-freighter (~10000 m³)</t>
-    <t id="1095">approx. L-freighter (~30000 m³)</t>
-    <t id="1096">(How far above/below the configured threshold NPC trade opens/closes. ~average cargo of one S/M/L transporter, so your own freighters get first pick. Reservations of planned transfers are included.)</t>
+    <t id="1093">approx. S-freighter \(~2000 m³\)</t>
+    <t id="1094">approx. M-freighter \(~10000 m³\)</t>
+    <t id="1095">approx. L-freighter \(~30000 m³\)</t>
+    <t id="1096">How far above/below the configured threshold NPC trade opens/closes. ~average cargo of one S/M/L transporter, so your own freighters get first pick. Reservations of planned transfers are included.</t>
 
     <!-- Status page – fill breakdown tooltip -->
-    <t id="1520">Storage fill (stock/target):</t>
+    <t id="1520">Storage fill \(stock/target\):</t>
     <t id="1521">Container</t>
     <t id="1522">Solid</t>
     <t id="1523">Liquid</t>
 
     <!-- Settings Labels – Debug -->
     <t id="1024">Debug Level:</t>
-    <t id="1025">(0 = silent, 1 = errors, 2 = info, 3 = verbose)</t>
+    <t id="1025">0 = silent, 1 = errors, 2 = info, 3 = verbose</t>
 
     <!-- Stations / Ships List -->
     <t id="1100">Station</t>
@@ -169,7 +169,7 @@
     <t id="1102">Status</t>
     <t id="1103">DN Role</t>
     <t id="1110">Ship</t>
-    <t id="1111">DC (Commander)</t>
+    <t id="1111">DC \(Commander\)</t>
     <t id="1112">Role</t>
     <t id="1120">No DC subordinates. Assign ships as subordinates of a DC station.</t>
 
@@ -177,9 +177,9 @@
     <t id="1200">Run ware sync now</t>
     <t id="1201">Run freighter loop now</t>
     <t id="1202">[DBG] Dump status to log</t>
-    <t id="1203">(Immediately starts a full ware sync across the entire DC network)</t>
-    <t id="1204">(Immediately starts the freighter collection loop for all registered DCs)</t>
-    <t id="1205">(Writes current network status and configuration to the log file)</t>
+    <t id="1203">Immediately starts a full ware sync across the entire DC network</t>
+    <t id="1204">Immediately starts the freighter collection loop for all registered DCs</t>
+    <t id="1205">Writes current network status and configuration to the log file</t>
     <t id="1213">Quick Actions</t>
 
     <!-- Network Trade page -->
@@ -194,8 +194,8 @@
     <t id="1308">Ref-DC has no wares yet - run Auto-Config or Sync first.</t>
     <t id="1310">Sell from network fill:</t>
     <t id="1311">Buy until network fill:</t>
-    <t id="1312">Sell once (units):</t>
-    <t id="1313">Buy once (units):</t>
+    <t id="1312">Sell once \(units\):</t>
+    <t id="1313">Buy once \(units\):</t>
 
     <!-- Status page -->
     <t id="1500">Network Status</t>
