@@ -159,10 +159,69 @@
       </actions>
     </cue>
 
+    <!-- ══════════ PAGING (shared by stations, ships, network trade) ══════════
+         The engine shows at most 40 dropdowns at once, so long lists are split.
+         Only one list page is open at a time, so they share global.$dn_menu_list_page.
+         It is set to 1 when a list is opened (DN_Menu_OnSelect) and kept on refresh.
+    ══════════════════════════════════════════════════════════════════════════ -->
+    <!-- In: $num_visible (entries), $page_size.
+         Out: $cur_page (limited to 1..$total_pages), $total_pages, $page_start, $page_end. -->
+    <library name="DN_Page_Calc" purpose="include_actions">
+      <actions>
+        <do_if value="not global.$dn_menu_list_page?">
+          <set_value name="global.$dn_menu_list_page" exact="1"/>
+        </do_if>
+        <set_value name="$total_pages"  exact="if $num_visible gt 0 then ($num_visible + $page_size - 1) / $page_size else 1"/>
+        <do_if value="global.$dn_menu_list_page gt $total_pages">
+          <set_value name="global.$dn_menu_list_page" exact="$total_pages"/>
+        </do_if>
+        <do_if value="global.$dn_menu_list_page lt 1">
+          <set_value name="global.$dn_menu_list_page" exact="1"/>
+        </do_if>
+        <set_value name="$cur_page"   exact="global.$dn_menu_list_page"/>
+        <set_value name="$page_start" exact="($cur_page - 1) * $page_size + 1"/>
+        <set_value name="$page_end"   exact="[$cur_page * $page_size, $num_visible].min"/>
+      </actions>
+    </library>
+
+    <!-- Row with previous/next page and the position. Needs DN_Page_Calc before.
+         The buttons are always visible, but inactive on the first/last page. -->
+    <library name="DN_Page_Buttons" purpose="include_actions">
+      <actions>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=true, $echo='pagination']"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=1, $echo='prev_page', $onClick=DN_Menu_OnClick,
+                       $text=table[$text={55701, 1302}],
+                       $active=(if $cur_page gt 1 then true else false)]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
+          param="table[$col=2, $echo='next_page', $onClick=DN_Menu_OnClick,
+                       $text=table[$text={55701, 1303}],
+                       $active=(if $cur_page lt $total_pages then true else false)]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=3, $halign='center',
+                       $text='' + $cur_page + ' / ' + $total_pages + '  (' + $num_visible + ')']"/>
+      </actions>
+    </library>
+
     <!-- ══════════ STATIONSLISTE ══════════ -->
     <cue name="DN_Fill_Stations" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
+        <!-- Alle Spielerstationen ermitteln -->
+        <find_station name="$all_found" space="player.galaxy" multiple="true"/>
+        <set_value name="$stations" exact="[]"/>
+        <do_all exact="$all_found.count" counter="$fi">
+          <do_if value="$all_found.{$fi}.isplayerowned">
+            <append_to_list name="$stations" exact="$all_found.{$fi}"/>
+          </do_if>
+        </do_all>
+
+        <set_value name="$num_visible" exact="$stations.count"/>
+        <set_value name="$page_size"   exact="30"/>
+        <include_actions ref="DN_Page_Calc"/>
+        <include_actions ref="DN_Page_Buttons"/>
+
         <!-- Spalten-Header -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
@@ -175,17 +234,8 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text=' ']"/>
 
-        <!-- Alle Spielerstationen ermitteln -->
-        <find_station name="$all_found" space="player.galaxy" multiple="true"/>
-        <set_value name="$stations" exact="[]"/>
-        <do_all exact="$all_found.count" counter="$fi">
-          <do_if value="$all_found.{$fi}.isplayerowned">
-            <append_to_list name="$stations" exact="$all_found.{$fi}"/>
-          </do_if>
-        </do_all>
-
-        <do_all exact="$stations.count" counter="$i">
-          <set_value name="$st" exact="$stations.{$i}"/>
+        <do_all exact="$page_end - $page_start + 1" counter="$i">
+          <set_value name="$st" exact="$stations.{$page_start + $i - 1}"/>
 
           <!-- Aktuellen Status ermitteln -->
           <set_value name="$st_is_dc"   exact="false"/>
@@ -309,20 +359,6 @@
     <cue name="DN_Fill_Ships" instantiate="true">
       <conditions><event_cue_signalled/></conditions>
       <actions>
-        <!-- Spalten-Header -->
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text={55701, 1110}]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=2, $text={55701, 1111}]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=3, $text={55701, 1112}]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false, $borderBelow=true]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $text=' ']"/>
-
         <!-- Alle Spieler-Schiffe mit DC-Kommandeur ermitteln -->
         <find_ship name="$all_found_s" space="player.galaxy" multiple="true"/>
         <set_value name="$all_ships" exact="[]"/>
@@ -333,7 +369,7 @@
         </do_all>
 
         <set_value name="$dc_list"   exact="global.$dn_dc_list"/>
-        <set_value name="$found_any" exact="false"/>
+        <set_value name="$dc_ships"  exact="[]"/>
 
         <do_all exact="$all_ships.count" counter="$k">
           <set_value name="$ship"    exact="$all_ships.{$k}"/>
@@ -355,39 +391,63 @@
           </do_if>
 
           <do_if value="$ship_dc != null">
-            <set_value name="$found_any" exact="true"/>
-            <set_value name="$ship_role" exact="
-              if global.$dn_ship_roles? and global.$dn_ship_roles.{$ship}?
-              then global.$dn_ship_roles.{$ship} else null"/>
-
-            <!-- Startindex: 1=keine 2=Sammler 3=Händler -->
-            <set_value name="$ship_opt" exact="
-              if $ship_role == 'transport' then 2
-              else if $ship_role == 'sell' then 3
-              else 1"/>
-
-            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-              param="table[$selectable=true]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-              param="table[$col=1, $text=$ship.name]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-              param="table[$col=2, $text=$ship_dc.name]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
-              param="table[
-                $col=3, $colspan=1,
-                $echo=$ship,
-                $options=[
-                  table[$text={55701, 212}],
-                  table[$text={55701, 210}],
-                  table[$text={55701, 211}]
-                ],
-                $startOption=$ship_opt,
-                $onDropDownConfirmed=DN_Ship_Dropdown
-              ]"/>
+            <append_to_list name="$dc_ships" exact="table[$ship=$ship, $dc=$ship_dc]"/>
           </do_if>
         </do_all>
 
-        <do_if value="not $found_any">
+        <set_value name="$num_visible" exact="$dc_ships.count"/>
+        <set_value name="$page_size"   exact="30"/>
+        <include_actions ref="DN_Page_Calc"/>
+        <include_actions ref="DN_Page_Buttons"/>
+
+        <!-- Spalten-Header -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text={55701, 1110}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=2, $text={55701, 1111}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=3, $text={55701, 1112}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false, $borderBelow=true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $text=' ']"/>
+
+        <do_all exact="$page_end - $page_start + 1" counter="$k">
+          <set_value name="$ship"    exact="$dc_ships.{$page_start + $k - 1}.$ship"/>
+          <set_value name="$ship_dc" exact="$dc_ships.{$page_start + $k - 1}.$dc"/>
+          <set_value name="$ship_role" exact="
+            if global.$dn_ship_roles? and global.$dn_ship_roles.{$ship}?
+            then global.$dn_ship_roles.{$ship} else null"/>
+
+          <!-- Startindex: 1=keine 2=Sammler 3=Händler -->
+          <set_value name="$ship_opt" exact="
+            if $ship_role == 'transport' then 2
+            else if $ship_role == 'sell' then 3
+            else 1"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+            param="table[$selectable=true]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=1, $text=$ship.name]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+            param="table[$col=2, $text=$ship_dc.name]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
+            param="table[
+              $col=3, $colspan=1,
+              $echo=$ship,
+              $options=[
+                table[$text={55701, 212}],
+                table[$text={55701, 210}],
+                table[$text={55701, 211}]
+              ],
+              $startOption=$ship_opt,
+              $onDropDownConfirmed=DN_Ship_Dropdown
+            ]"/>
+        </do_all>
+
+        <do_if value="$num_visible == 0">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
             param="table[$selectable=false]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
@@ -1014,9 +1074,6 @@
         <do_if value="not global.$dn_nettrade_only_configured?">
           <set_value name="global.$dn_nettrade_only_configured" exact="false"/>
         </do_if>
-        <do_if value="not global.$dn_nettrade_page?">
-          <set_value name="global.$dn_nettrade_page" exact="1"/>
-        </do_if>
         <set_value name="$only_cfg" exact="global.$dn_nettrade_only_configured"/>
         <set_value name="$page_size" exact="6"/>
 
@@ -1047,16 +1104,7 @@
         </do_if>
 
         <set_value name="$num_visible"  exact="$visible_wares.count"/>
-        <set_value name="$total_pages"  exact="if $num_visible gt 0 then ($num_visible + $page_size - 1) / $page_size else 1"/>
-        <do_if value="global.$dn_nettrade_page gt $total_pages">
-          <set_value name="global.$dn_nettrade_page" exact="$total_pages"/>
-        </do_if>
-        <do_if value="global.$dn_nettrade_page lt 1">
-          <set_value name="global.$dn_nettrade_page" exact="1"/>
-        </do_if>
-        <set_value name="$cur_page"   exact="global.$dn_nettrade_page"/>
-        <set_value name="$page_start" exact="($cur_page - 1) * $page_size + 1"/>
-        <set_value name="$page_end"   exact="[$cur_page * $page_size, $num_visible].min"/>
+        <include_actions ref="DN_Page_Calc"/>
 
         <debug_text text="'[DN][INF][menu] Fill_NetTrade: page=' + $cur_page + '/' + $total_pages + ' visible=' + $num_visible" filter="error"/>
 
@@ -1065,7 +1113,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $colSpan=3,
-                       $text={55701, 1300} + ' - ' + $cur_page + ' / ' + $total_pages + '  (' + $num_visible + ')',
+                       $text={55701, 1300},
                        $halign='center', $font='Helper.standardFontBold',
                        $titleColor='Color.row_title']"/>
 
@@ -1075,18 +1123,7 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
           param="table[$col=1, $echo='back', $onClick=DN_Menu_OnClick, $text=table[$text={55701, 3}]]"/>
 
-        <!-- Pagination: Vorige/Nächste Seite nebeneinander, immer sichtbar.
-             Vorige ist auf Seite 1 inaktiv, Nächste auf der letzten Seite. -->
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=true, $echo='nt_pagination']"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=1, $echo='nt_prev_page', $onClick=DN_Menu_OnClick,
-                       $text=table[$text={55701, 1302}],
-                       $active=(if $cur_page gt 1 then true else false)]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button"
-          param="table[$col=2, $echo='nt_next_page', $onClick=DN_Menu_OnClick,
-                       $text=table[$text={55701, 1303}],
-                       $active=(if $cur_page lt $total_pages then true else false)]"/>
+        <include_actions ref="DN_Page_Buttons"/>
 
         <!-- Filter als Checkbox -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
@@ -1285,7 +1322,7 @@
       <conditions><event_cue_signalled/></conditions>
       <actions>
         <set_value name="global.$dn_nettrade_only_configured" exact="event.param.$checked == 1"/>
-        <set_value name="global.$dn_nettrade_page" exact="1"/>
+        <set_value name="global.$dn_menu_list_page" exact="1"/>
         <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
       </actions>
@@ -1761,11 +1798,13 @@
 
         <do_if value="$echo == 'nav_stations'">
           <set_value name="global.$dn_menu_page" exact="'stations'"/>
+          <set_value name="global.$dn_menu_list_page" exact="1"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_if>
         <do_elseif value="$echo == 'nav_ships'">
           <set_value name="global.$dn_menu_page" exact="'ships'"/>
+          <set_value name="global.$dn_menu_list_page" exact="1"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
@@ -1776,7 +1815,7 @@
         </do_elseif>
         <do_elseif value="$echo == 'nav_nettrade'">
           <set_value name="global.$dn_menu_page"      exact="'nettrade'"/>
-          <set_value name="global.$dn_nettrade_page"  exact="1"/>
+          <set_value name="global.$dn_menu_list_page"  exact="1"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
@@ -1795,7 +1834,7 @@
              Zeilen-Selektion soll daher nichts tun (kein Doppel-Auslösen). -->
         <do_elseif value="$echo == 'action_sync' or $echo == 'action_collect'
                        or $echo == 'action_dump' or $echo == 'action_retag'
-                       or $echo == 'nt_pagination' or $echo == 'nt_filter'">
+                       or $echo == 'pagination' or $echo == 'nt_filter'">
           <set_value name="$noop" exact="0"/>
         </do_elseif>
         <do_else>
@@ -1832,18 +1871,18 @@
         <do_elseif value="$echo == 'action_retag'">
           <signal_cue_instantly cue="md.dn_core.DN_Retag_Ships_Force"/>
         </do_elseif>
-        <do_elseif value="$echo == 'nt_prev_page'">
-          <do_if value="global.$dn_nettrade_page? and global.$dn_nettrade_page gt 1">
-            <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page - 1"/>
+        <do_elseif value="$echo == 'prev_page'">
+          <do_if value="global.$dn_menu_list_page? and global.$dn_menu_list_page gt 1">
+            <set_value name="global.$dn_menu_list_page" exact="global.$dn_menu_list_page - 1"/>
             <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
             <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
           </do_if>
         </do_elseif>
-        <do_elseif value="$echo == 'nt_next_page'">
-          <do_if value="not global.$dn_nettrade_page?">
-            <set_value name="global.$dn_nettrade_page" exact="1"/>
+        <do_elseif value="$echo == 'next_page'">
+          <do_if value="not global.$dn_menu_list_page?">
+            <set_value name="global.$dn_menu_list_page" exact="1"/>
           </do_if>
-          <set_value name="global.$dn_nettrade_page" exact="global.$dn_nettrade_page + 1"/>
+          <set_value name="global.$dn_menu_list_page" exact="global.$dn_menu_list_page + 1"/>
           <set_value name="global.$dn_menu_refresh_pending" exact="true"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
         </do_elseif>
