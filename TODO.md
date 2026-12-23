@@ -9,7 +9,8 @@ Open verifications and known issues. Planned features live in the
 
 ### Review fixes 2026-12-22 (branch `fix/review-2026-12-22`)
 
-- [ ] **Loading:** save with ships on the way, load: trades continue.
+- [x] **Loading:** save with ships on the way, load: trades continue.
+  *(in-game 2026-12-23: two one-shot trades in flight survived save/load and completed)*
 - [ ] **Prices** (debug level 3): `[prices]` shows sell ≈ reference × (1 − margin) inside
   the range, no `Loss of data` lines, the station UI shows the same price in Cr.
 - [ ] **Prio-DC:** load log says `Prio-DCs: 1`; it is filled above Min fill; the dropdown
@@ -18,15 +19,19 @@ Open verifications and known issues. Planned features live in the
   traders sell (`SELL` in the log). Prio and critical targets are still served first.
 - [ ] **Priority boost** on a build storage and a factory: `PRIO-BOOST` at level 3, still
   active after save/load, can be cleared.
-- [ ] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own
+- [x] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own
   freighters still load. Repeat with a buy threshold (closed per-ware buy rule is new).
-- [ ] **Local storage lock** in the Network Trade tab: set, save, load, still set.
+  *(in-game 2026-12-23: sell and buy rules released on all open DCs in the next cycle)*
+- [x] **Local storage lock** in the Network Trade tab: set, save, load, still set.
+  *(in-game 2026-12-23: still active after save/load, sync skips the ware)*
 - [ ] **Roles:** unassign a ship via vanilla, role is gone after 2-3 min (`aufgeräumt`), no
   correctly assigned ship loses its role. Remove a role: ship behaves normally again.
 - [ ] **New Ref-DC** with a different setup keeps its storage allocation.
-- [ ] **Remove a DC** with managed prices: prices back to automatic.
+- [x] **Remove a DC** with managed prices: prices back to automatic.
+  *(in-game 2026-12-23: 22 fixed prices and the rules released)*
 - [ ] **One-shot order**, also with several trader types on a DC.
-- [ ] **New game:** mark a DC, sync runs, no hang.
+- [x] **New game:** mark a DC, sync runs, no hang.
+  *(in-game 2026-12-23: Ref-DC set, sync incl. queued second run finished)*
 
 ### Older items
 
@@ -39,7 +44,7 @@ Open verifications and known issues. Planned features live in the
   correctly shows **no** boost action. Confirm the time math `player.age + N * 60s`
   resolves to the expected wall-clock duration.
 
-- [ ] **Default trade rule auto-creation** — *"Do not trade with others"* is created
+- [x] **Default trade rule auto-creation** — *"Do not trade with others"* is created
   lazily on the first DC assignment (`ui/dn_sync.lua`,
   `ensureClosedTradeRule` / `getEnsuredClosedRuleId`).
   - Test: start a new game, mark a station as DC, then check the log for
@@ -48,6 +53,7 @@ Open verifications and known issues. Planned features live in the
     `id=1 owner="player" factions="player" allow="1"`).
   - The code is fully `pcall`-wrapped and falls back to rule `1` on error, so it
     cannot block anything.
+  *(in-game 2026-12-23: rule created, ID=1)*
 
 - [ ] **Per-DC local-price override** — verify end-to-end: the interact toggle sets and
   clears the flag, the flag survives save/load, a flagged DC's prices differ from the
