@@ -24,26 +24,32 @@ Open verifications and known issues. Planned features live in the
   *(in-game 2026-12-23: sell and buy rules released on all open DCs in the next cycle)*
 - [x] **Local storage lock** in the Network Trade tab: set, save, load, still set.
   *(in-game 2026-12-23: still active after save/load, sync skips the ware)*
-- [ ] **Roles:** unassign a ship via vanilla, role is gone after 2-3 min (`aufgeräumt`), no
+- [x] **Roles:** unassign a ship via vanilla, role is gone after 2-3 min (`aufgeräumt`), no
   correctly assigned ship loses its role. Remove a role: ship behaves normally again.
-- [ ] **New Ref-DC** with a different setup keeps its storage allocation.
+  *(in-game 2026-12-24: role removed in the menu, ship back on the vanilla trade order; after the loss of a DC its 19 roles were cleared after 1-2 min)*
+- [x] **New Ref-DC** with a different setup keeps its storage allocation.
+  *(in-game 2026-12-24: changed with auto configuration off, the new Ref-DC kept its own amounts, the others followed)*
 - [x] **Remove a DC** with managed prices: prices back to automatic.
   *(in-game 2026-12-23: 22 fixed prices and the rules released)*
-- [ ] **One-shot order**, also with several trader types on a DC.
+- [x] **One-shot order**, also with several trader types on a DC.
+  *(in-game 2026-12-24: one-shot purchase of 200 units scheduled at the cheapest seller)*
 - [x] **New game:** mark a DC, sync runs, no hang.
   *(in-game 2026-12-23: Ref-DC set, sync incl. queued second run finished)*
 
-- [ ] **Menu paging:** station and ship pages show 30 entries with a dropdown in every row,
+- [x] **Menu paging:** station and ship pages show 30 entries with a dropdown in every row,
   previous/next work, changing a role stays on the page. Network trade page still pages.
-- [ ] **Characters:** no boxes or `[?]` in tab headers, menu and dropdowns ("Diff.", `[-]`);
+  *(in-game 2026-12-24: 40 stations, 228 ships, 60 wares; page kept after a role change)*
+- [x] **Characters:** no boxes or `[?]` in tab headers, menu and dropdowns ("Diff.", `[-]`);
   the active time window is readable.
-- [ ] **Settings hints:** the former blank rows show their text, long ones wrap completely
+  *(in-game 2026-12-24: map tab and options menu)*
+- [x] **Settings hints:** the former blank rows show their text, long ones wrap completely
   (price strategy, managed prices, NPC access buffer); no visible backslashes; labels and
   dropdown options with parentheses are not cut off.
+  *(in-game 2026-12-24: all hints readable)*
 
 ### Older items
 
-- [ ] **Temporary priority boost** — right-click a build storage or factory →
+- [x] **Temporary priority boost** — right-click a build storage or factory →
   *Distribution Network → DN: Boost priority temporarily*. Verify: the action appears
   on a **dock-less build storage** (previously had no DN menu); the chosen target
   receives more deliveries (look for `[DN][INF][collect] PRIO-BOOST +N` at debug level
@@ -51,6 +57,7 @@ Open verifications and known issues. Planned features live in the
   timestamp survives save/load; *Clear priority boost* removes it immediately; and a DC
   correctly shows **no** boost action. Confirm the time math `player.age + N * 60s`
   resolves to the expected wall-clock duration.
+  *(in-game 2026-12-24: action offered on a build storage, `PRIO-BOOST +20`, cleared at once)*
 
 - [x] **Default trade rule auto-creation** — *"Do not trade with others"* is created
   lazily on the first DC assignment (`ui/dn_sync.lua`,
@@ -63,11 +70,12 @@ Open verifications and known issues. Planned features live in the
     cannot block anything.
   *(in-game 2026-12-23: rule created, ID=1)*
 
-- [ ] **Per-DC local-price override** — verify end-to-end: the interact toggle sets and
+- [x] **Per-DC local-price override** — verify end-to-end: the interact toggle sets and
   clears the flag, the flag survives save/load, a flagged DC's prices differ from the
   network price when its own range is smaller, and a ware with no local NPC correctly
   gets **no** override (no fallback). Check the `[prices] LOKALE Festpreise …` log and
   the Lua `Festpreise: … LOKAL` line.
+  *(in-game 2026-12-24: flag set, prices written with `LOKAL`, still active after save and load)*
 
 - [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
   sizes (small DC vs. very large Prio-DC). *(Log-verified working: 24.7k correct
@@ -134,6 +142,9 @@ Open verifications and known issues. Planned features live in the
 ---
 
 ## Known Bugs / Small Fixes
+
+- [x] **Lost DC:** ships without a commander were filed under null (script errors) and the
+  fallback to the last known DC never worked. Fixed and checked in-game 2026-12-24.
 
 - [x] **Unreachable sectors:** `gatedistance` is -1 without a path, the code only handled
   null. Fixed with `DN_Normalize_Distance`; no such sector in any log or save so far, so
