@@ -1400,11 +1400,10 @@
                 </do_all>
                 <do_if value="not $sttop.isclass.station"><set_value name="$sttop" exact="null"/></do_if>
               </do_if>
-              <do_if value="not $sttop? and global.$dn_ship_dc? and global.$dn_ship_dc.{$stship}?
-                            and global.$dn_ship_dc.{$stship}.exists">
+              <do_if value="$sttop == null and global.$dn_ship_dc? and @global.$dn_ship_dc.{$stship}.exists">
                 <set_value name="$sttop" exact="global.$dn_ship_dc.{$stship}"/>
               </do_if>
-              <do_if value="not $sttop? or $sttop != $stdc"><continue/></do_if>
+              <do_if value="$sttop == null or $sttop != $stdc"><continue/></do_if>
 
               <set_value name="$strole" exact="@global.$dn_ship_roles.{$stship}"/>
               <set_value name="$stidle" exact="false"/>

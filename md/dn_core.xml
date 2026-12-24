@@ -3698,7 +3698,7 @@
                 <do_if value="@$ship.cargo.list.count and $ship.cargo.list.count gt 0">
                   <set_value name="$sdump_ware" exact="$ship.cargo.list.{1}"/>
                 </do_if>
-                <do_if value="$sdump_ware?">
+                <do_if value="$sdump_ware != null">
                   <set_value name="$sdump_amount" exact="@$ship.cargo.{$sdump_ware}.count"/>
                   <do_if value="not $sdump_amount?"><set_value name="$sdump_amount" exact="0"/></do_if>
                   <do_if value="$sdump_amount gt 0">
@@ -3902,7 +3902,8 @@
                 <set_value name="$dc_home_c" exact="$top_cmd_c"/>
               </do_if>
             </do_if>
-            <do_if value="$dc_home_c?">
+            <!-- Compare with null: "$x?" is also true for a variable that holds null. -->
+            <do_if value="$dc_home_c != null">
               <!-- Resolved live → update the sticky cache (authoritative). -->
               <set_value name="global.$dn_ship_dc.{$gcs}" exact="$dc_home_c"/>
             </do_if>
@@ -3910,12 +3911,12 @@
               <!-- Commander transiently unresolvable → use the last known DC,
                    provided it still exists and is a current DC. Prevents
                    freshly assigned collectors from flickering in/out. -->
-              <do_if value="global.$dn_ship_dc.{$gcs}? and global.$dn_ship_dc.{$gcs}.exists
+              <do_if value="@global.$dn_ship_dc.{$gcs}.exists
                             and global.$dn_collect_dcset.{global.$dn_ship_dc.{$gcs}}?">
                 <set_value name="$dc_home_c" exact="global.$dn_ship_dc.{$gcs}"/>
               </do_if>
             </do_else>
-            <do_if value="not $dc_home_c?"><continue/></do_if>
+            <do_if value="$dc_home_c == null"><continue/></do_if>
             <do_if value="not $transport_ships_by_dc.{$dc_home_c}?">
               <set_value name="$transport_ships_by_dc.{$dc_home_c}" exact="[]"/>
             </do_if>
@@ -4063,7 +4064,7 @@
               <do_if value="@$ship.cargo.list.count and $ship.cargo.list.count gt 0">
                 <set_value name="$dump_ware" exact="$ship.cargo.list.{1}"/>
               </do_if>
-              <do_if value="not $dump_ware?"><continue/></do_if>
+              <do_if value="$dump_ware == null"><continue/></do_if>
               <set_value name="$dump_amount" exact="@$ship.cargo.{$dump_ware}.count"/>
               <do_if value="not $dump_amount? or $dump_amount le 0"><continue/></do_if>
               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]     ' + $ship.idcode + ': hat ' + $dump_amount + ' ' + $dump_ware.id + ' → suche Abnehmer'" filter="error"/></do_if>
