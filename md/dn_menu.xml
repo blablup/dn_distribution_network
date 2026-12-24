@@ -148,13 +148,13 @@
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text='Hinweis',
+          param="table[$col=1, $colSpan=3, $text={55701, 1013},
                        $font='Helper.standardFontBold', $titleColor='Color.row_title']"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $colSpan=3,
-                       $text='Die DN-Netzwerk-Uebersicht erscheint als eigener Tab im Karten-Menue Mein Besitz. Sind dort zu viele Mods aktiv, die eigene Tabs anlegen, kann die Tab-Leiste ueberlaufen und Mein Besitz laesst sich nicht mehr oeffnen. In dem Fall einen anderen Tab-Mod deaktivieren.',
+                       $text={55701, 1014},
                        $wordwrap=true]"/>
       </actions>
     </cue>
@@ -606,6 +606,11 @@
                        $step=1, $suffix='%', $echo='slider_dc_delta',
                        $onSliderCellConfirm=DN_Slider_Confirm]"/>
 
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
+          param="table[$selectable=false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
+          param="table[$col=1, $colSpan=3, $text={55701, 1027}, $wordwrap=true]"/>
+
         <!-- Sektor-Warenverbote respektieren: Checkbox-Zeile. Text links (col 1),
              Checkbox rechts (col 3). Der Klick delegiert an
              md.dn_core.DN_Toggle_Sector_Bans (globaler Schalter, Persistenz +
@@ -619,11 +624,6 @@
           param="table[$col=3, $colSpan=1, $halign='right', $echo='sector_bans', $onClick=DN_Sector_Bans_Set,
                        $checked=(global.$dn_respect_sector_bans? and global.$dn_respect_sector_bans == 1),
                        $width='Helper.standardButtonHeight', $height='Helper.standardButtonHeight']"/>
-
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
-          param="table[$selectable=false]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
-          param="table[$col=1, $colSpan=3, $text={55701, 1027}, $wordwrap=true]"/>
 
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"
           param="table[$selectable=false, $borderBelow=true]"/>

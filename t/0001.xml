@@ -67,6 +67,8 @@
     <t id="1010">Intervals</t>
     <t id="1011">DC Network</t>
     <t id="1012">Miscellaneous</t>
+    <t id="1013">Note</t>
+    <t id="1014">The DN network overview is a tab of its own in the map menu "Property Owned". If too many mods add tabs there, the tab bar can overflow and "Property Owned" no longer opens. In that case disable another tab mod.</t>
 
     <!-- Settings Labels – Intervals -->
     <t id="1020">Ware Sync:</t>
@@ -142,7 +144,7 @@
     <t id="1080">Pricing strategy:</t>
     <t id="1081">Attract trade \(DC = best partner\)</t>
     <t id="1082">Player margin \(max profit/unit\)</t>
-    <t id="1083">Mixed \(attract sells, cheap buys\)</t>
+    <t id="1083">Mixed</t>
     <t id="1084">Attract: sell just under the cheapest NPC seller, buy just above the most expensive NPC buyer - NPCs prefer the DC. Player margin: sell near the most expensive NPC buyer, buy near the cheapest NPC seller - best per-unit profit, but NPCs come less on their own. Mixed: attract sells, cheap buys.</t>
 
     <!-- Settings Labels – NetTrade NPC access (stock-gated trade rule); renumbered 1091+ to avoid ID collisions -->

@@ -67,6 +67,8 @@
     <t id="1010">Intervalle</t>
     <t id="1011">DC-Netzwerk</t>
     <t id="1012">Sonstiges</t>
+    <t id="1013">Hinweis</t>
+    <t id="1014">Die DN-Netzwerk-Übersicht erscheint als eigener Tab im Kartenmenü "Mein Besitz". Sind dort zu viele Mods mit eigenen Tabs aktiv, kann die Tab-Leiste überlaufen und "Mein Besitz" lässt sich nicht mehr öffnen. In dem Fall einen anderen Tab-Mod deaktivieren.</t>
 
     <!-- Einstellungen Labels – Intervalle -->
     <t id="1020">Ware-Sync:</t>
@@ -142,7 +144,7 @@
     <t id="1080">Preis-Strategie:</t>
     <t id="1081">Handel anziehen \(DC = bester Partner\)</t>
     <t id="1082">Spieler-Marge \(max Gewinn/Einheit\)</t>
-    <t id="1083">Gemischt \(Verkauf anziehen, Einkauf günstig\)</t>
+    <t id="1083">Gemischt</t>
     <t id="1084">Anziehen: Verkauf knapp unter billigstem NPC-Verkäufer, Einkauf knapp über teuerstem NPC-Käufer - NPCs bevorzugen die DC. Spieler-Marge: Verkauf nahe teuerstem NPC-Käufer, Einkauf nahe billigstem NPC-Verkäufer - höchster Gewinn pro Einheit, aber NPCs kommen seltener von selbst. Gemischt: Verkauf anziehen, Einkauf günstig.</t>
 
     <!-- Einstellungen Labels – NetTrade NPC-Zugriff (bestandsgesteuerte Handelsregel); umnummeriert ab 1091 wegen ID-Kollisionen -->
