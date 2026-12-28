@@ -212,6 +212,36 @@
     <t id="1509">No DCs registered.</t>
     <t id="1510">Ref-DC:</t>
 
+    <!-- Settings - tooltips -->
+    <t id="1601">How often the network copies the storage limits of the Ref-DC to all DCs and recalculates prices and demand. Shorter = faster reaction, but more CPU load.</t>
+    <t id="1602">How often idle Collectors/Distributors and Surplus Traders are given new orders.</t>
+    <t id="1603">How often stock levels are checked to decide whether NPCs may trade \(Network Trade\). Sets how quickly the trade rule switches between OPEN and CLOSED.</t>
+    <t id="1604">How long the priority boost set by right-click on a build storage or factory lasts before it ends automatically. Added priority: +</t>
+    <t id="1605">Every DC is supplied first until it reaches this fill level. Deliveries from other DCs to a normal DC stop here; only Prio-DCs are filled further.</t>
+    <t id="1606">Factories and mines fill every DC up to this level; other DCs do so only for Prio-DCs. Nothing is delivered above it.</t>
+    <t id="1607">Minimum difference in fill level between two DCs before wares are moved from one to the other. Prevents constant back and forth.</t>
+    <t id="1608">Priority of deliveries to build storage. Higher = supplied first.</t>
+    <t id="1609">Base priority for delivering production wares to your own factories.</t>
+    <t id="1610">Base priority for deliveries to distribution centers.</t>
+    <t id="1611">Priority difference between the fill stages. Larger = clearer order, smaller = more even distribution.</t>
+    <t id="1612">Largest share of a station's container storage that Auto-Configure gives to a single ware.</t>
+    <t id="1613">Minimum storage per ware \(in m³\) that Auto-Configure assigns, as long as the storage type has room. Prevents uselessly small limits. For reference: small S transporter ~1500 m³, average S transporter ~3000 m³, average M transporter ~10000 m³.</t>
+    <t id="1614">How much more storage Auto-Configure reserves for wares that you consume yourself \(factory or build storage\), compared with wares of equal output that you do not consume \(pure surplus\). 200% = twice the storage, 100% = the same.</t>
+    <t id="1615">Which wares Auto-Configure includes: economy wares only, plus drones, plus drones and build parts, or all wares.</t>
+    <t id="1616">On: deliveries follow the measured consumption of the factories, and DCs near them are supplied first. Off: only the fill level counts.</t>
+    <t id="1617">Highest amount by which factory demand raises the priority of a DC \(in priority points\). Higher = wares in demand are favoured more.</t>
+    <t id="1618">How much of a factory's demand reaches the DCs per jump. 60% = a DC one jump further away sees only 60% of it. Higher = demand reaches further through the network, lower = it stays local.</t>
+    <t id="1619">A factory counts as fully supplied when its stock lasts this long. Longer = factories are supplied earlier and hold larger reserves.</t>
+    <t id="1620">Whether the demand of build storage \(station construction\) is included.</t>
+    <t id="1621">Where ships without orders wait: in space in the sector of their DC, or docked at the DC.</t>
+    <t id="1622">Puts a coloured role tag in front of the ship name \(DN-C or DN-T\), so the ships are easier to spot.</t>
+    <t id="1623">Off: every DC uses normal X4 pricing, prices change with supply and demand. On: the mod sets fixed buy and sell prices on all DCs, based on the NPC prices in range.</t>
+    <t id="1624">Decides whether DC prices are chosen to attract NPC trade or to earn the most per unit. Only has an effect while DC prices are managed centrally.</t>
+    <t id="1625">Distance from the NPC reference price: DCs sell this much below it and buy this much above it.</t>
+    <t id="1626">Extra priority points for the DC closest to the highest-paying NPC buyer in range. For comparison: demand boost ~50, stage delta ~20. Values around 5-10 only break ties and do not override real demand. 0 = off. Requires centrally managed prices.</t>
+    <t id="1627">How much stock must be above the sell threshold before NPCs may buy. Larger = your own freighters get first pick. The steps roughly match the cargo of one transporter class.</t>
+    <t id="1628">Level of detail in the log. Higher values help with troubleshooting, but cost performance.</t>
+
     <!-- Custom Actions Group -->
     <t id="9000">Distribution Network</t>
 

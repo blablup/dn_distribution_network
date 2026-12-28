@@ -212,6 +212,36 @@
     <t id="1509">Keine DCs registriert.</t>
     <t id="1510">Ref-DC:</t>
 
+    <!-- Einstellungen - Tooltips -->
+    <t id="1601">Wie oft das Netzwerk die Lager-Limits der Ref-DC auf alle DCs überträgt und Preise und Bedarf neu berechnet. Kürzer = reaktiver, aber höhere CPU-Last.</t>
+    <t id="1602">Wie oft freie Sammler/Verteiler und Überschuss-Händler neue Aufträge bekommen.</t>
+    <t id="1603">Wie oft anhand des Bestands geprüft wird, ob NPCs handeln dürfen \(Netzwerk-Handel\). Bestimmt, wie schnell die Handelsregel zwischen OFFEN und ZU wechselt.</t>
+    <t id="1604">Wie lange der per Rechtsklick gesetzte Prioritäts-Boost für ein Baulager oder eine Fabrik wirkt, bevor er automatisch endet. Zuschlag auf die Priorität: +</t>
+    <t id="1605">Bis zu diesem Füllstand wird jede DC bevorzugt beliefert. Lieferungen von anderen DCs an eine normale DC enden hier, nur Prio-DCs werden darüber hinaus gefüllt.</t>
+    <t id="1606">Fabriken und Minen füllen jede DC bis zu diesem Füllstand, andere DCs füllen nur Prio-DCs so weit. Darüber wird nichts mehr angeliefert.</t>
+    <t id="1607">Mindest-Unterschied im Füllstand zwischen zwei DCs, damit ein Ausgleichstransport startet. Verhindert ständiges Hin und Her.</t>
+    <t id="1608">Priorität für Lieferungen an Baulager. Höher = wird bevorzugt beliefert.</t>
+    <t id="1609">Basis-Priorität für Lieferungen von Produktionswaren an eigene Fabriken.</t>
+    <t id="1610">Basis-Priorität für Lieferungen an Distributionszentren.</t>
+    <t id="1611">Prioritäts-Abstand zwischen den Füllstufen. Größer = klarere Reihenfolge, kleiner = gleichmäßigere Verteilung.</t>
+    <t id="1612">Größter Anteil am Containerlager einer Station, den die Auto-Konfiguration einer einzelnen Ware gibt.</t>
+    <t id="1613">Mindestlager pro Ware \(in m³\), das die Auto-Konfiguration vergibt, sofern im Lagertyp noch Platz ist. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.</t>
+    <t id="1614">Wie viel mehr Lager die Auto-Konfiguration für Waren mit eigenem Verbraucher \(Fabrik oder Baulager\) reserviert, verglichen mit gleich stark produzierten Waren ohne eigenen Verbraucher \(reiner Überschuss\). 200% = doppelt so viel Lager, 100% = gleich viel.</t>
+    <t id="1615">Welche Waren die Auto-Konfiguration berücksichtigt: nur Wirtschaftswaren, zusätzlich Drohnen, zusätzlich Drohnen und Bauteile, oder alle Waren.</t>
+    <t id="1616">An: Lieferungen richten sich nach dem gemessenen Verbrauch der Fabriken, und DCs in ihrer Nähe werden bevorzugt beliefert. Aus: nur der Füllstand zählt.</t>
+    <t id="1617">Wie stark der Bedarf der Fabriken die Priorität einer DC höchstens anhebt \(in Prioritäts-Punkten\). Höher = benötigte Waren werden stärker bevorzugt.</t>
+    <t id="1618">Wie viel vom Bedarf einer Fabrik pro Sprung bei den DCs ankommt. 60% = eine DC, die einen Sprung weiter entfernt ist, sieht nur noch 60% davon. Höher = Bedarf zieht weiter durchs Netz, niedriger = bleibt lokal.</t>
+    <t id="1619">Reicht der Bestand einer Fabrik für diese Zeit, gilt sie als voll versorgt. Länger = Fabriken werden früher und mit mehr Vorrat beliefert.</t>
+    <t id="1620">Ob der Bedarf der Baulager \(Stationsbau\) mitgerechnet wird.</t>
+    <t id="1621">Wo Schiffe ohne Auftrag warten: frei im Sektor ihrer DC oder an der DC angedockt.</t>
+    <t id="1622">Setzt ein farbiges Rollen-Tag vor den Schiffsnamen \(DN-C oder DN-T\). Erleichtert die Übersicht.</t>
+    <t id="1623">Aus: jede DC nutzt die normale X4-Preisbildung, Preise schwanken mit Angebot und Nachfrage. An: der Mod setzt auf allen DCs feste Kauf- und Verkaufspreise, ausgerichtet an den NPC-Preisen in Reichweite.</t>
+    <t id="1624">Legt fest, ob die DC-Preise NPC-Handel anziehen oder den höchsten Gewinn pro Einheit bringen sollen. Wirkt nur, wenn die DC-Preise zentral verwaltet werden.</t>
+    <t id="1625">Abstand zum NPC-Vergleichspreis: DCs verkaufen um diesen Anteil darunter und kaufen um diesen Anteil darüber.</t>
+    <t id="1626">Zusätzliche Prioritäts-Punkte für die DC, die dem teuersten NPC-Käufer in Reichweite am nächsten ist. Zum Vergleich: Bedarfs-Boost ~50, Stufen-Delta ~20. Werte um 5-10 entscheiden nur bei Gleichstand und überstimmen den echten Bedarf nicht. 0 = aus. Benötigt zentral verwaltete Preise.</t>
+    <t id="1627">So viel Ware muss über dem Verkaufs-Schwellwert liegen, bevor NPCs einkaufen dürfen. Größer = eigene Frachter greifen zuerst zu. Die Stufen entsprechen etwa der Fracht einer Transporter-Klasse.</t>
+    <t id="1628">Detailgrad der Log-Ausgaben. Höhere Werte helfen bei der Fehlersuche, kosten aber Leistung.</t>
+
     <!-- Custom Actions Group -->
     <t id="9000">Distribution Network</t>
 

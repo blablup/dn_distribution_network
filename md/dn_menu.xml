@@ -516,7 +516,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1020},
-                       $mouseOverText='Wie oft das Netzwerk die Lager-Limits aller DCs neu berechnet und Transporte plant. Kürzer = reaktiver, höhere CPU-Last.']"/>
+                       $mouseOverText={55701, 1601}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=60, $max=1800, $start=global.$dn_sync_interval_s,
@@ -527,7 +527,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1021},
-                       $mouseOverText='Takt, in dem Bestands- und Bedarfsdaten der DCs eingesammelt werden. Grundlage für alle Handelsentscheidungen.']"/>
+                       $mouseOverText={55701, 1602}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=30, $max=600, $start=global.$dn_collect_interval_s,
@@ -540,7 +540,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1091},
-                       $mouseOverText='Takt der bestandsgesteuerten NPC-Handelsfreigabe (Netzwerk-Handel-Tab). Bestimmt, wie schnell OFFEN/ZU umschaltet.']"/>
+                       $mouseOverText={55701, 1603}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=30, $max=600, $start=global.$dn_traderule_interval_s,
@@ -553,7 +553,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1045},
-                       $mouseOverText='Wie lange der per Rechtsklick gesetzte temporäre Prioritäts-Boost (+' + global.$dn_prio_boost_amount + ') für ein Baulager/eine Fabrik wirkt, bevor er automatisch zurückgesetzt wird.']"/>
+                       $mouseOverText={55701, 1604} + global.$dn_prio_boost_amount]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=5, $max=120, $start=global.$dn_prio_boost_minutes,
@@ -577,7 +577,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1022},
-                       $mouseOverText='Untere Füllgrenze einer Prioritäts-DC. Bis hierhin wird sie bevorzugt aufgefüllt, bevor normale DCs bedient werden.']"/>
+                       $mouseOverText={55701, 1605}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=50, $start=global.$dn_prio_min_pct * 100,
@@ -588,7 +588,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1023},
-                       $mouseOverText='Obere Füllgrenze einer Prioritäts-DC. Darüber gibt sie Ware an das restliche Netzwerk ab.']"/>
+                       $mouseOverText={55701, 1606}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=50, $max=100, $start=global.$dn_prio_max_pct * 100,
@@ -599,7 +599,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1026},
-                       $mouseOverText='Mindest-Füllstandsunterschied zwischen zwei DCs, damit ein Ausgleichstransport startet. Verhindert ständiges Hin-und-Her.']"/>
+                       $mouseOverText={55701, 1607}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=50, $start=global.$dn_dc_delta_min * 100,
@@ -642,7 +642,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1029},
-                       $mouseOverText='Prioritäts-Basiswert für Waren im Bauspeicher einer Station. Höher = wird bevorzugt beliefert.']"/>
+                       $mouseOverText={55701, 1608}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=50, $max=200, $start=global.$dn_prio_base_buildstorage,
@@ -653,7 +653,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1030},
-                       $mouseOverText='Prioritäts-Basiswert für Produktions-Eingangswaren einer Fabrik.']"/>
+                       $mouseOverText={55701, 1609}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=10, $max=100, $start=global.$dn_prio_base_factory,
@@ -664,7 +664,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1031},
-                       $mouseOverText='Prioritäts-Basiswert für reine Verteilzentren (DCs ohne eigene Produktion).']"/>
+                       $mouseOverText={55701, 1610}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=10, $max=100, $start=global.$dn_prio_base_dc,
@@ -675,7 +675,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1032},
-                       $mouseOverText='Prioritäts-Abstand zwischen den Bedarfsstufen. Größer = klarere Reihenfolge, kleiner = gleichmäßigere Verteilung.']"/>
+                       $mouseOverText={55701, 1611}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=5, $max=50, $start=global.$dn_prio_stage_delta,
@@ -704,7 +704,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1035}, $wordwrap=true,
-                       $mouseOverText='Maximales Lager-Limit (in % der Stations-Kapazität), das die Auto-Konfiguration pro Ware vergibt.']"/>
+                       $mouseOverText={55701, 1612}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=5, $max=50, $start=global.$dn_autoconfig_max_pct * 100,
@@ -717,7 +717,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1090}, $wordwrap=true,
-                       $mouseOverText='Mindest-Lagerziel pro Ware (in m³), das die Auto-Konfiguration vergibt - sofern die Transportgruppe noch Platz hat. Verhindert unsinnig kleine Limits. Richtwerte: kleiner S-Transporter ~1500 m³, durchschnittlicher S-Transporter ~3000 m³, durchschnittlicher M-Transporter ~10000 m³.']"/>
+                       $mouseOverText={55701, 1613}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=20000, $start=global.$dn_autoconfig_min_vol,
@@ -731,7 +731,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1097},
-                       $mouseOverText='Wieviel mehr Lager die Auto-Konfiguration für Waren mit EIGENEM Verbraucher (Produktions-Input einer Fabrik/Bauteil) reserviert, im Vergleich zu gleich stark produzierten Waren OHNE eigenen Verbraucher (reiner Überschuss). 200% = doppelt soviel Lager. 100% = gleich viel.']"/>
+                       $mouseOverText={55701, 1614}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=50, $max=300, $start=global.$dn_autoconfig_demand_factor * 100,
@@ -747,7 +747,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1039},
-                       $mouseOverText='Welche Waren-Kategorien die Auto-Konfiguration berücksichtigt: nur Wirtschaftswaren, zusätzlich Drohnen, zusätzlich Drohnen + Bauteile, oder alle Waren.']"/>
+                       $mouseOverText={55701, 1615}]"/>
         <!-- Anzeige-Reihenfolge: Nur Wirtschaft / +Drohnen / +Drohnen+Bauteile / Alle.
              Display-Index → Mode-Wert: 1→0, 2→1, 3→3, 4→2 (siehe DN_AC_AllWares_Confirm). -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
@@ -787,7 +787,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1051},
-                       $mouseOverText='Schaltet die dynamische Bedarfssteuerung ein/aus. Aktiv passt das Netzwerk Lager-Limits an den tatsächlichen Verbrauch an.']"/>
+                       $mouseOverText={55701, 1616}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -802,7 +802,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1054},
-                       $mouseOverText='Wie stark erkannter Bedarf das Lager-Limit anhebt. Höher = aggressiveres Vorhalten.']"/>
+                       $mouseOverText={55701, 1617}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=200, $start=global.$dn_demand_boost_magnitude,
@@ -813,7 +813,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1055},
-                       $mouseOverText='Wieviel des Bedarfs einer Fabrik an die nächste verbundene DC weitergegeben wird - pro Tor-Sprung. 60% = jede um einen Sprung weiter entfernte DC bekommt 60% des Bedarfs der vorigen. Höher = Bedarf zieht weiter durchs Netz, niedriger = bleibt lokal.']"/>
+                       $mouseOverText={55701, 1618}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=30, $max=90, $start=global.$dn_demand_decay * 100,
@@ -824,7 +824,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1056},
-                       $mouseOverText='Zeitspanne, die eine frisch aufgefüllte Ware als voll versorgt gilt, bevor das Netzwerk erneut Bedarf dafür anmeldet. Länger = ruhigeres Nachschub-Verhalten.']"/>
+                       $mouseOverText={55701, 1619}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=10, $max=120, $start=global.$dn_full_buffer_sec / 60,
@@ -835,7 +835,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1057},
-                       $mouseOverText='Ob der Bauspeicher (Stationsbau) in die Bedarfsberechnung einfließt.']"/>
+                       $mouseOverText={55701, 1620}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -868,7 +868,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1062},
-                       $mouseOverText='Wo Netzwerk-Schiffe ohne Auftrag warten: frei im Raum geparkt oder an einer DC angedockt.']"/>
+                       $mouseOverText={55701, 1621}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -889,7 +889,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1066},
-                       $mouseOverText='Färbt Netzwerk-Schiffe mit einem Rollen-Präfix im Namen (z.B. DIST). Erleichtert die Übersicht.']"/>
+                       $mouseOverText={55701, 1622}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -928,7 +928,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1073},
-                       $mouseOverText='AUS: jede DC nutzt die normale, dynamische X4-Preisbildung (Preise schwanken automatisch mit Angebot/Nachfrage). AN: der Mod setzt auf allen DCs feste Kauf-/Verkaufspreise, ausgerichtet am besten erreichbaren NPC-Preis ± Marge - so werden die DCs für NPCs und eigene Händler zur attraktivsten Anlaufstelle.']"/>
+                       $mouseOverText={55701, 1623}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -943,7 +943,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1080},
-                       $mouseOverText='Welcher Referenzpreis pro Seite verwendet wird: Handel anziehen (DC wird bester Partner) oder Spieler-Marge (hoechster Gewinn pro Einheit).']"/>
+                       $mouseOverText={55701, 1624}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -964,7 +964,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1076},
-                       $mouseOverText='Auf- bzw. Abschlag auf den Durchschnittspreis, mit dem die verwalteten DC-Preise gesetzt werden.']"/>
+                       $mouseOverText={55701, 1625}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=25, $start=global.$dn_price_margin * 100,
@@ -980,7 +980,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1078},
-                       $mouseOverText='Stärke des Tiebreakers in Prioritäts-Punkten: je höher der Wert, desto stärker wird Überschuss zur DC nahe dem teuersten erreichbaren NPC-Käufer gelenkt. Zum Größenvergleich: Bedarfs-Boost ~50, Stufen-Delta ~20 - Werte um 5-10 wirken als feiner Tiebreaker, ohne den echten Bedarf zu überstimmen (8 zieht etwas stärker als 6). 0 = aus. Benötigt aktive zentrale Preisverwaltung.']"/>
+                       $mouseOverText={55701, 1626}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=20, $start=global.$dn_price_boost_magnitude,
@@ -1000,7 +1000,7 @@
           param="table[$selectable=true]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1092},
-                       $mouseOverText='Reservepuffer an Ware über dem Verkaufs-Schwellwert, bevor NPCs einkaufen dürfen. Größer = eigene Frachter greifen zuerst zu. Die Stufen entsprechen etwa der Frachtmenge einer Transporter-Klasse.']"/>
+                       $mouseOverText={55701, 1627}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown"
           param="table[$col=2, $colspan=2,
                        $options=[
@@ -1033,7 +1033,7 @@
           param="table[$selectable=false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text"
           param="table[$col=1, $text={55701, 1024},
-                       $mouseOverText='Detailgrad der Log-Ausgaben (0=aus bis 3=ausführlich). Höhere Werte helfen bei der Fehlersuche, kosten aber Leistung.']"/>
+                       $mouseOverText={55701, 1628}]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider"
           param="table[$col=2, $colspan=2,
                        $min=0, $max=3, $start=global.$dn_debug_level,
