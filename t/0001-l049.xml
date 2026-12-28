@@ -242,6 +242,71 @@
     <t id="1627">So viel Ware muss über dem Verkaufs-Schwellwert liegen, bevor NPCs einkaufen dürfen. Größer = eigene Frachter greifen zuerst zu. Die Stufen entsprechen etwa der Fracht einer Transporter-Klasse.</t>
     <t id="1628">Detailgrad der Log-Ausgaben. Höhere Werte helfen bei der Fehlersuche, kosten aber Leistung.</t>
 
+    <!-- Tab Netzwerk-Handel (Stations-Info) -->
+    <t id="1700">Netzwerk-Handel - alle DCs aggregiert</t>
+    <t id="1701">Lager-Belegung</t>
+    <t id="1702">%s \(%d Waren\)</t>
+    <t id="1703">Diese Station: %s</t>
+    <t id="1704">Referenz-DC</t>
+    <t id="1705">Prioritäts-DC</t>
+    <t id="1706">Normale DC</t>
+    <t id="1707">Auto-Konfiguration AKTIV \(läuft im Sync-Loop\)</t>
+    <t id="1708">Auto-Konfiguration inaktiv</t>
+    <t id="1709">Synchronisiert Ware-Limits aller DCs von der Ref-DC.</t>
+    <t id="1710">Nur konfigurierte Waren</t>
+    <t id="1711">Nur Waren mit gesetzter Netzwerk-Handel-Konfiguration anzeigen</t>
+    <t id="1712">Belegung aller DCs</t>
+    <t id="1713">Belegung über alle registrierten DCs summiert anzeigen \(nur Ansicht\)</t>
+    <t id="1714">Handelsregel OFFEN \(NPC-Zugriff\)</t>
+    <t id="1715">Handelsregel ZU \(NPC gesperrt\)</t>
+    <t id="1716">Handelsregel, die gilt, wenn eine Ware gehandelt werden darf \(OFFEN\). Standard: keine Beschränkung.</t>
+    <t id="1717">Handelsregel, die gilt, wenn eine Ware nicht gehandelt werden soll \(ZU\). Standard: die Regel der Station.</t>
+    <t id="1718">Bestand</t>
+    <t id="1719">Limit</t>
+    <t id="1720">Auto</t>
+    <t id="1721">%Kap</t>
+    <t id="1722">Sperre</t>
+    <t id="1723">Keine Waren an dieser Station.</t>
+    <t id="1724">Lager-Limit dieser Ware lokal sperren \(Sync überschreibt es nicht\)</t>
+    <t id="1725">Belegung Stk.:</t>
+
+    <!-- Tab Netzwerk-Übersicht (Karte, Mein Besitz) -->
+    <t id="1800">DN Netzwerk</t>
+    <t id="1801">DN - Netzwerk-Übersicht</t>
+    <t id="1802">Kondensat</t>
+    <t id="1803">Stunde</t>
+    <t id="1804">Tag</t>
+    <t id="1805">Woche</t>
+    <t id="1806">Gewinn/Verlust-Zeitfenster:</t>
+    <t id="1807">Menge</t>
+    <t id="1808">Gewinn/Verlust</t>
+    <t id="1809">Keine Transaktionen im Zeitfenster.</t>
+    <t id="1810">DC-Stationen \(%d\)</t>
+    <t id="1811">Handel</t>
+    <t id="1812">Netzwerk-Handel dieser Station öffnen</t>
+    <t id="1813">Belegung nach Frachttyp</t>
+    <t id="1814">Frachttyp</t>
+    <t id="1815">Belegt</t>
+    <t id="1816">Kapazität</t>
+    <t id="1817">Keine Frachtkapazität.</t>
+    <t id="1818">Waren</t>
+    <t id="1819">Diff. %s</t>
+    <t id="1820">Limit / Belegung</t>
+    <t id="1821">Keine Waren.</t>
+    <t id="1822">Netto-Bestandsänderung im Zeitfenster \(Einkauf - Verkauf\).\nUmfasst direkte Stations-Trades und die Handelsaufträge\nder zugewiesenen Sammler/Verteiler.\nOhne Produktion/Verbrauch.</t>
+    <t id="1823">Transporter</t>
+    <t id="1824">Rolle \(gesamt\)</t>
+    <t id="1825">je Frachttyp: zugewiesen \(frei\) - frei = ohne Handelsauftrag bzw. unterwegs zur Parkposition</t>
+    <t id="1826">Sammler / Verteiler</t>
+    <t id="1827">Überschuss-Händler</t>
+    <t id="1828">NPC-Handel</t>
+    <t id="1829">Zugewiesene Schiffe</t>
+    <t id="1830">Keine zugewiesenen Schiffe.</t>
+    <t id="1831">%s \(aggregiert\) \(%d Schiffe\)</t>
+    <t id="1832">Keine Schiffe mit Frachtraum.</t>
+    <t id="1833">%s - Gewinn/Verlust \(%d Schiffe\)</t>
+    <t id="1834">Gesamt</t>
+
     <!-- Custom Actions Group -->
     <t id="9000">Distribution Network</t>
 

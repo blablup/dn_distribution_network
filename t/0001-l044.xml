@@ -242,6 +242,71 @@
     <t id="1627">How much stock must be above the sell threshold before NPCs may buy. Larger = your own freighters get first pick. The steps roughly match the cargo of one transporter class.</t>
     <t id="1628">Level of detail in the log. Higher values help with troubleshooting, but cost performance.</t>
 
+    <!-- Network Trade tab (station info) -->
+    <t id="1700">Network Trade - all DCs combined</t>
+    <t id="1701">Storage Allocation</t>
+    <t id="1702">%s \(%d wares\)</t>
+    <t id="1703">This station: %s</t>
+    <t id="1704">Reference DC</t>
+    <t id="1705">Priority DC</t>
+    <t id="1706">Normal DC</t>
+    <t id="1707">Auto-Configure ACTIVE \(runs with every sync\)</t>
+    <t id="1708">Auto-Configure inactive</t>
+    <t id="1709">Copies the ware limits of the Ref-DC to all DCs.</t>
+    <t id="1710">Configured wares only</t>
+    <t id="1711">Show only wares that are configured for Network Trade</t>
+    <t id="1712">All DCs combined</t>
+    <t id="1713">Show stock and limits summed up over all registered DCs \(view only\)</t>
+    <t id="1714">Trade rule OPEN \(NPC access\)</t>
+    <t id="1715">Trade rule CLOSED \(NPCs blocked\)</t>
+    <t id="1716">Trade rule used while a ware may be traded \(OPEN\). Default: no restriction.</t>
+    <t id="1717">Trade rule used while a ware must not be traded \(CLOSED\). Default: the rule of the station.</t>
+    <t id="1718">Stock</t>
+    <t id="1719">Limit</t>
+    <t id="1720">Auto</t>
+    <t id="1721">%Cap</t>
+    <t id="1722">Lock</t>
+    <t id="1723">No wares at this station.</t>
+    <t id="1724">Lock the storage limit of this ware on this station \(the sync does not overwrite it\)</t>
+    <t id="1725">Limit \(units\):</t>
+
+    <!-- Network overview tab (map, Property Owned) -->
+    <t id="1800">DN Network</t>
+    <t id="1801">DN - Network Overview</t>
+    <t id="1802">Condensate</t>
+    <t id="1803">Hour</t>
+    <t id="1804">Day</t>
+    <t id="1805">Week</t>
+    <t id="1806">Profit/loss period:</t>
+    <t id="1807">Amount</t>
+    <t id="1808">Profit/Loss</t>
+    <t id="1809">No transactions in this period.</t>
+    <t id="1810">DC Stations \(%d\)</t>
+    <t id="1811">Trade</t>
+    <t id="1812">Open Network Trade for this station</t>
+    <t id="1813">Usage by cargo type</t>
+    <t id="1814">Cargo type</t>
+    <t id="1815">Used</t>
+    <t id="1816">Capacity</t>
+    <t id="1817">No cargo capacity.</t>
+    <t id="1818">Wares</t>
+    <t id="1819">Diff. %s</t>
+    <t id="1820">Limit / Usage</t>
+    <t id="1821">No wares.</t>
+    <t id="1822">Net stock change in this period \(bought - sold\).\nIncludes direct station trades and the trade orders\nof the assigned Collectors/Distributors.\nWithout production/consumption.</t>
+    <t id="1823">Freighters</t>
+    <t id="1824">Role \(total\)</t>
+    <t id="1825">per cargo type: assigned \(idle\) - idle = no trade order, or on the way to the parking position</t>
+    <t id="1826">Collector</t>
+    <t id="1827">Surplus Trader</t>
+    <t id="1828">NPC trade</t>
+    <t id="1829">Assigned ships</t>
+    <t id="1830">No assigned ships.</t>
+    <t id="1831">%s \(combined\) \(%d ships\)</t>
+    <t id="1832">No ships with cargo space.</t>
+    <t id="1833">%s - Profit/Loss \(%d ships\)</t>
+    <t id="1834">Total</t>
+
     <!-- Custom Actions Group -->
     <t id="9000">Distribution Network</t>
 

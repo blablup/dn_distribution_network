@@ -30,7 +30,6 @@ local ffi = require("ffi")
 local C   = ffi.C
 
 local DN_NT_CATEGORY = "dn_network_trade"
-local DN_NT_PAGE     = 55701           -- selbe Text-Page wie restliche DN-Strings
 local DN_NT_MOD_ID   = "dn_nettrade_tab"
 
 -- Kategorie-ID des station_storage_allocation-Tabs (SSA). Wird AUSSCHLIESSLICH
@@ -763,9 +762,9 @@ local function renderTab(infoFrame, instance)
     -- Titel (DC: Netzwerk-Handel; sonst nur Lager-Belegung)
     local hRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
     hRow[1]:setColSpan(9):createText(
-        string.format("%s  (%d Waren)",
-            aggregateMode and "Netzwerk-Handel - alle DCs aggregiert"
-                or (isDC and "Netzwerk-Handel" or "Lager-Belegung"),
+        string.format(ReadText(55701, 1702),
+            aggregateMode and ReadText(55701, 1700)
+                or (isDC and ReadText(55701, 1300) or ReadText(55701, 1701)),
             numWares),
         { halign = "center", fontsize = fs, font = "Helper.standardFontBold" })
 
@@ -773,12 +772,12 @@ local function renderTab(infoFrame, instance)
     -- Alles als fixed-Zeilen → bleiben beim Scrollen oben sichtbar.
     if isDC then
         -- (a) DC-Typ-Hinweis (Referenz-DC / Prio-DC / normale DC).
-        local dcKind = isRef and "Referenz-DC"
-            or (isPrio and "Prioritaets-DC" or "Normale DC")
+        local dcKind = isRef and ReadText(55701, 1704)
+            or (isPrio and ReadText(55701, 1705) or ReadText(55701, 1706))
         local dcColor = isRef and (Color and Color["text_positive"])
             or (isPrio and (Color and Color["text_warning"]) or nil)
         local iRow = ftable:addRow(false, { fixed = true })
-        iRow[1]:setColSpan(9):createText("Diese Station: " .. dcKind,
+        iRow[1]:setColSpan(9):createText(string.format(ReadText(55701, 1703), dcKind),
             { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
         if dcColor then iRow[1].properties.color = dcColor end
 
@@ -802,14 +801,14 @@ local function renderTab(infoFrame, instance)
             menu.refreshInfoFrame()
         end
         acRow[2]:setColSpan(8):createText(
-            autoOn and "Auto-Konfiguration AKTIV (laeuft im Sync-Loop)"
-                or "Auto-Konfiguration inaktiv",
+            autoOn and ReadText(55701, 1707)
+                or ReadText(55701, 1708),
             { halign = "left", fontsize = fs })
 
         -- (c) Ware-Sync-Button (loest DN_Sync_Force aus → inkl. Auto-Konfig-Neuberechnung).
         local sRow = ftable:addRow("dnnt_sync", { fixed = true })
         sRow[1]:setColSpan(4):createButton({ height = rh, cellBGColor = Color and Color["row_background"] })
-            :setText("Ware-Sync ausfuehren", { halign = "center", fontsize = fs })
+            :setText(ReadText(55701, 1200), { halign = "center", fontsize = fs })
         sRow[1].handlers.onClick = function()
             signalUIEvent("NetTradeForceSync")
             dnnt.cache = nil
@@ -823,7 +822,7 @@ local function renderTab(infoFrame, instance)
             end
         end
         sRow[5]:setColSpan(5):createText(
-            "Synchronisiert Ware-Limits aller DCs von der Ref-DC.",
+            ReadText(55701, 1709),
             { halign = "left", fontsize = fs, color = Color and Color["text_inactive"] })
     end
 
@@ -833,24 +832,24 @@ local function renderTab(infoFrame, instance)
         local fRow = ftable:addRow("dnnt_filters", { fixed = true })
         -- (1) Filter "nur konfigurierte Waren" – col1 Checkbox, col2-3 Text.
         fRow[1]:createCheckBox(dnnt.onlyConfigured, { active = true, height = rh, width = rh,
-            mouseOverText = "Nur Waren mit gesetzter Netzwerk-Handel-Konfiguration anzeigen" })
+            mouseOverText = ReadText(55701, 1711) })
         fRow[1].handlers.onClick = function(_, checked)
             dnnt.onlyConfigured = checked and true or false
             menu.refreshInfoFrame()
         end
-        fRow[2]:setColSpan(3):createText("Nur konfigurierte Waren",
+        fRow[2]:setColSpan(3):createText(ReadText(55701, 1710),
             { halign = "left", fontsize = fs })
         -- (2) Aggregat – col5 Checkbox (klar rechts neben dem ersten Label),
         --     col6-9 Text. Verhindert die Ueberlappung mit dem ersten Label.
         fRow[5]:createCheckBox(dnnt.aggregateAll, { active = true, height = rh, width = rh,
-            mouseOverText = "Belegung über ALLE registrierten DCs summiert anzeigen (read-only)" })
+            mouseOverText = ReadText(55701, 1713) })
         fRow[5].handlers.onClick = function(_, checked)
             dnnt.aggregateAll = checked and true or false
             dnnt.cache    = nil   -- Datenquelle wechselt → neu sammeln
             dnnt.typeInfo = nil
             menu.refreshInfoFrame()
         end
-        fRow[6]:setColSpan(4):createText("Belegung aller DCs",
+        fRow[6]:setColSpan(4):createText(ReadText(55701, 1712),
             { halign = "left", fontsize = fs })
 
         -- ── Handelsregeln OFFEN/ZU (netzwerk-global) ──────────────────────────
@@ -864,9 +863,9 @@ local function renderTab(infoFrame, instance)
             local closedCur = getSavedRuleId(TR_CLOSED_KEY) or stationDefaultClosedRule(station64)
 
             local lRow = ftable:addRow("dnnt_trrule_lbl", { fixed = true })
-            lRow[2]:setColSpan(4):createText("Handelsregel OFFEN (NPC-Zugriff)",
+            lRow[2]:setColSpan(4):createText(ReadText(55701, 1714),
                 { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
-            lRow[6]:setColSpan(4):createText("Handelsregel ZU (NPC gesperrt)",
+            lRow[6]:setColSpan(4):createText(ReadText(55701, 1715),
                 { halign = "left", fontsize = fs, font = "Helper.standardFontBold" })
 
             local dRow = ftable:addRow("dnnt_trrule_dd", { fixed = true })
@@ -874,7 +873,7 @@ local function renderTab(infoFrame, instance)
                 active        = true,
                 startOption   = tostring(openCur),
                 height        = rh,
-                mouseOverText = "Handelsregel die gilt, wenn eine Ware verkauft/eingekauft werden darf (OFFEN). Standard: Keine Beschraenkung.",
+                mouseOverText = ReadText(55701, 1716),
             })
             dRow[2].handlers.onDropDownConfirmed = function(_, optionid)
                 local id = tonumber(optionid)
@@ -891,7 +890,7 @@ local function renderTab(infoFrame, instance)
                 active        = true,
                 startOption   = tostring(closedCur),
                 height        = rh,
-                mouseOverText = "Handelsregel die gilt, wenn eine Ware NICHT gehandelt werden soll (ZU). Standard: Stations-Regel (Tausch nicht mit anderen).",
+                mouseOverText = ReadText(55701, 1717),
             })
             dRow[6].handlers.onDropDownConfirmed = function(_, optionid)
                 local id = tonumber(optionid)
@@ -909,23 +908,23 @@ local function renderTab(infoFrame, instance)
 
     -- Spalten-Header (blau, wie SSA-Tabellenkopf)
     local cRow = ftable:addRow(false, { fixed = true, bgColor = Color and Color["row_title_background"] })
-    cRow[2]:setColSpan(2):createText("Ware", { fontsize = fs })
-    cRow[4]:createText("Bestand", { halign = "right",  fontsize = fs })
-    cRow[5]:createText("%",       { halign = "right",  fontsize = fs })
-    cRow[6]:createText("Limit",   { halign = "right",  fontsize = fs })
-    cRow[7]:createText("Auto",    { halign = "center", fontsize = fs })
-    cRow[8]:createText("%Kap",    { halign = "right",  fontsize = fs })
+    cRow[2]:setColSpan(2):createText(ReadText(55701, 2020), { fontsize = fs })
+    cRow[4]:createText(ReadText(55701, 1718), { halign = "right",  fontsize = fs })
+    cRow[5]:createText("%", { halign = "right",  fontsize = fs })
+    cRow[6]:createText(ReadText(55701, 1719), { halign = "right",  fontsize = fs })
+    cRow[7]:createText(ReadText(55701, 1720), { halign = "center", fontsize = fs })
+    cRow[8]:createText(ReadText(55701, 1721), { halign = "right",  fontsize = fs })
     -- Spalte 9 = lokale Lager-Limit-Sperre (nur auf Nicht-Ref-DCs editierbar).
     if isDC and not isRef then
-        cRow[9]:createText("Sperre", { halign = "center", fontsize = fs })
+        cRow[9]:createText(ReadText(55701, 1722), { halign = "center", fontsize = fs })
     end
 
     if numWares == 0 then
         local eRow = ftable:addRow(false, { interactive = false })
         eRow[2]:setColSpan(7):createText(
             applyFilter
-                and "Keine Waren konfiguriert. Filter ausschalten um alle Waren zu sehen."
-                or  "Keine Waren an dieser Station.",
+                and ReadText(55701, 1307)
+                or  ReadText(55701, 1723),
             { fontsize = fs, wordwrap = true })
         attachHeaderAndDisplay(infoFrame, ftable, instance, infoBorder)
         return
@@ -979,7 +978,7 @@ local function renderTab(infoFrame, instance)
         -- Lager-Limit dieser Ware auf dieser DC unangetastet (lokale Hoheit).
         if lockApplies then
             wRow[9]:createCheckBox(locked, { active = true, height = rh, width = rh,
-                mouseOverText = "Lager-Limit dieser Ware lokal sperren (Sync ueberschreibt es nicht)" })
+                mouseOverText = ReadText(55701, 1724) })
             wRow[9].handlers.onClick = function(_, checked)
                 setLimitLocked(station64, w.id, checked)
                 dnnt.cache = nil
@@ -995,7 +994,7 @@ local function renderTab(infoFrame, instance)
             if maxUnits < w.limit then maxUnits = w.limit end
             if maxUnits < 1 then maxUnits = 1 end
             local belegEditable = wareEditable and (not w.isAuto)
-            addSliderRow(ftable, "dnnt_belegung_" .. capW, "Belegung Stk.:",
+            addSliderRow(ftable, "dnnt_belegung_" .. capW, ReadText(55701, 1725),
                 { min = 0, max = maxUnits, start = math.min(w.limit, maxUnits),
                   step = math.max(1, math.floor(maxUnits / 100)),
                   readOnly = not belegEditable },
@@ -1007,7 +1006,7 @@ local function renderTab(infoFrame, instance)
             -- Netzwerk-Handel-Slider NUR auf DC-Stationen (netzwerk-global).
             if isDC then
                 -- (2) Verkauf ab Netzwerk-Fuellung %. wc.sell_pct ist ein BRUCH (0..1).
-                addSliderRow(ftable, "dnnt_sell_" .. capW, "Verkauf ab Netzwerk-Fuellung:",
+                addSliderRow(ftable, "dnnt_sell_" .. capW, ReadText(55701, 1310),
                     { min = 0, max = 100, start = math.floor((wc.sell_pct or 0) * 100 + 0.5),
                       step = 5, suffix = "%" },
                     function(val)
@@ -1016,7 +1015,7 @@ local function renderTab(infoFrame, instance)
                     end)
 
                 -- (3) Einkauf bis Netzwerk-Fuellung %
-                addSliderRow(ftable, "dnnt_buy_" .. capW, "Einkauf bis Netzwerk-Fuellung:",
+                addSliderRow(ftable, "dnnt_buy_" .. capW, ReadText(55701, 1311),
                     { min = 0, max = 100, start = math.floor((wc.buy_pct or 0) * 100 + 0.5),
                       step = 5, suffix = "%" },
                     function(val)
@@ -1026,7 +1025,7 @@ local function renderTab(infoFrame, instance)
 
                 -- (4) Einmal verkaufen (Einheiten)
                 local soMax = math.max(50000, w.stock, math.floor(wc.sell_once or 0))
-                addSliderRow(ftable, "dnnt_sellonce_" .. capW, "Einmal verkaufen (Einheiten):",
+                addSliderRow(ftable, "dnnt_sellonce_" .. capW, ReadText(55701, 1312),
                     { min = 0, max = soMax, start = math.floor(wc.sell_once or 0), step = 100 },
                     function(val)
                         sendUpdate(capW, "sell_once_units", val)
@@ -1035,7 +1034,7 @@ local function renderTab(infoFrame, instance)
 
                 -- (5) Einmal einkaufen (Einheiten)
                 local boMax = math.max(50000, math.floor(wc.buy_once or 0))
-                addSliderRow(ftable, "dnnt_buyonce_" .. capW, "Einmal einkaufen (Einheiten):",
+                addSliderRow(ftable, "dnnt_buyonce_" .. capW, ReadText(55701, 1313),
                     { min = 0, max = boMax, start = math.floor(wc.buy_once or 0), step = 100 },
                     function(val)
                         sendUpdate(capW, "buy_once_units", val)
@@ -1081,7 +1080,7 @@ local function renderTab(infoFrame, instance)
             max      = math.max(1, ti.capacity),
             readOnly = true,
             suffix   = m3suffix,
-        }):setText(string.format("%s  (%d Waren)", ti.name or tr, #list),
+        }):setText(string.format(ReadText(55701, 1702), ti.name or tr, #list),
             { fontsize = fs, font = "Helper.standardFontBold" })
         for _, w in ipairs(list) do
             renderWareRow(w)
@@ -1176,7 +1175,7 @@ local function init()
             local anchor = ssaIdx or objectInfoIdx or existingCount
             table.insert(config.infoCategories, anchor + 1, {
                 category      = DN_NT_CATEGORY,
-                name          = "Netzwerk-Handel",
+                name          = ReadText(55701, 1300),
                 icon          = "dn_network",   -- eigenes Mod-Icon (libraries/icons.xml)
                 helpOverlayID = "dn_network_trade",
             })

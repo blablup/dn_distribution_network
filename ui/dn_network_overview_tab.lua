@@ -39,16 +39,14 @@ local C   = ffi.C
 local MODE     = "dnNetworkOverview"
 local TAB_ICON = "dn_network"   -- eigenes Mod-Icon (libraries/icons.xml)
 
--- Transport-Typ-Reihenfolge + deutsche Anzeigenamen.
+-- Transport-Typ-Reihenfolge + Anzeigenamen.
 -- Schluessel = Transport-Tag wie vom Spiel geliefert.
 local TRANSPORT_ORDER = { "container", "solid", "liquid", "condensate" }
--- Umlaut als UTF-8-Byte-Escape, damit die Datei unabhaengig von der
--- Editor-Kodierung korrekt rendert ("\195\188" = ü).
 local TRANSPORT_NAME  = {
-    container  = "Container",
-    solid      = "Fest",
-    liquid     = "Fl\195\188ssig",   -- Flüssig
-    condensate = "Kondensat",
+    container  = ReadText(55701, 1521),
+    solid      = ReadText(55701, 1522),
+    liquid     = ReadText(55701, 1523),
+    condensate = ReadText(55701, 1802),
 }
 
 -- Mode-Key des production_stations_tab (zur Positionierung, falls geladen).
@@ -85,9 +83,9 @@ local dno = {
 -- Sekunden; zoom in helper.lua ist Minuten -> hier direkt Sekunden.
 local PL_WINDOWS = { hour = 3600, day = 86400, week = 604800 }
 local PL_WINDOW_ORDER = {
-    { key = "hour", label = "Stunde" },
-    { key = "day",  label = "Tag"    },
-    { key = "week", label = "Woche"  },
+    { key = "hour", label = ReadText(55701, 1803) },
+    { key = "day",  label = ReadText(55701, 1804) },
+    { key = "week", label = ReadText(55701, 1805) },
 }
 
 -- *** Logging ***
@@ -691,7 +689,7 @@ function dno.setupTab()
     if idx then
         table.insert(categories, idx + 1, {
             category = MODE,
-            name     = "DN Netzwerk",
+            name     = ReadText(55701, 1800),
             icon     = TAB_ICON,
         })
         log("setupTab: Tab eingefuegt nach Index " .. tostring(idx))
@@ -724,7 +722,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     -- Haupt-Section-Header
     local headerRow = ftable:addRow(false, Helper.headerRowProperties)
     headerRow[1]:setColSpan(totalCols)
-                :createText("DN - Netzwerk-\195\156bersicht", Helper.headerRowCenteredProperties)
+                :createText(ReadText(55701, 1801), Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
     -- Plain table (kein RowGroup): funktioniert auf X4 8.x und 9.x identisch.
@@ -734,7 +732,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     -- ── Zeitfenster-Auswahl fuer Gewinn/Verlust ──────────────────────────────
     do
         local selRow = tblOrGroup:addRow(true, { bgColor = Color["row_background"] })
-        selRow[2]:createText("Gewinn/Verlust-Zeitfenster:")
+        selRow[2]:createText(ReadText(55701, 1806))
         local cols = { 3, 4, 5 }
         for i, w in ipairs(PL_WINDOW_ORDER) do
             local c      = cols[i]
@@ -770,15 +768,15 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
         if not expanded then return end
 
         local h = tblOrGroup:addRow(true, Helper.headerRowProperties)
-        h[2]:createText("Ware", Helper.headerRowCenteredProperties)
-        h[3]:createText("Menge", Helper.headerRowCenteredProperties)
-        h[4]:setColSpan(totalCols - 3):createText("Gewinn/Verlust", Helper.headerRowCenteredProperties)
+        h[2]:createText(ReadText(55701, 2020), Helper.headerRowCenteredProperties)
+        h[3]:createText(ReadText(55701, 1807), Helper.headerRowCenteredProperties)
+        h[4]:setColSpan(totalCols - 3):createText(ReadText(55701, 1808), Helper.headerRowCenteredProperties)
         numDisplayed = numDisplayed + 1
 
         local wares = pl.wares or {}
         if #wares == 0 then
             local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
-            dr[2]:setColSpan(totalCols - 1):createText("Keine Transaktionen im Zeitfenster.")
+            dr[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1809))
             numDisplayed = numDisplayed + 1
         else
             for _, w in ipairs(wares) do
@@ -794,7 +792,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     -- ── Abschnitt: DC-Stationen ──────────────────────────────────────────────
     local dcHdr = tblOrGroup:addRow(false, Helper.headerRowProperties)
     dcHdr[1]:setColSpan(totalCols)
-            :createText("DC-Stationen (" .. tostring(#data.dcs) .. ")", Helper.headerRowCenteredProperties)
+            :createText(string.format(ReadText(55701, 1810), #data.dcs), Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
     -- Spaltenkopf. WICHTIG zu den Spaltenbreiten der "Mein Besitz"-Tabelle
@@ -805,16 +803,16 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     -- (WIDE ist oben bereits definiert.)
     -- Rechts (col maxIcons+4, span 2) eine "Handel"-Spalte fuer den NetTrade-Link.
     local chRow = tblOrGroup:addRow(false, { fixed = true })
-    chRow[2]:createText("Station", Helper.headerRowCenteredProperties)
+    chRow[2]:createText(ReadText(55701, 1100), Helper.headerRowCenteredProperties)
     chRow[3]:createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
     chRow[4]:createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
     chRow[5]:setColSpan(WIDE - 2):createText(TRANSPORT_NAME.liquid, Helper.headerRowCenteredProperties)
-    chRow[maxIcons + 4]:setColSpan(2):createText("Handel", Helper.headerRowCenteredProperties)
+    chRow[maxIcons + 4]:setColSpan(2):createText(ReadText(55701, 1811), Helper.headerRowCenteredProperties)
     numDisplayed = numDisplayed + 1
 
     if #data.dcs == 0 then
         local r = tblOrGroup:addRow(false, { interactive = false })
-        r[2]:setColSpan(totalCols - 1):createText("Keine DC-Stationen registriert.")
+        r[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1509))
         numDisplayed = numDisplayed + 1
     else
         local menu = dno.menuMap
@@ -890,7 +888,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
             local ntIconSz  = math.min(ntCellW, rowH)
             local ntIconX   = (ntCellW - ntIconSz) / 2
             local ntIconY   = (rowH    - ntIconSz) / 2
-            ntCell:createButton({ mouseOverText = "Netzwerk-Handel dieser Station \195\182ffnen", scaling = false })
+            ntCell:createButton({ mouseOverText = ReadText(55701, 1812), scaling = false })
                   :setIcon(TAB_ICON, { scaling = false, width = ntIconSz, height = ntIconSz, x = ntIconX, y = ntIconY })
             ntCell.handlers.onClick = function()
                 local obj64 = ConvertIDTo64Bit(dc.luaId)
@@ -916,14 +914,14 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     menu.noupdate = true
                     menu.refreshInfoFrame()
                 end
-                fRow[2]:setColSpan(totalCols - 1):createText("Belegung nach Frachttyp")
+                fRow[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1813))
                 numDisplayed = numDisplayed + 1
 
                 if fExp then
                     local dh = tblOrGroup:addRow(true, Helper.headerRowProperties)
-                    dh[2]:createText("Frachttyp", Helper.headerRowCenteredProperties)
-                    dh[3]:createText("Belegt",    Helper.headerRowCenteredProperties)
-                    dh[4]:createText("Kapazit\195\164t", Helper.headerRowCenteredProperties)
+                    dh[2]:createText(ReadText(55701, 1814), Helper.headerRowCenteredProperties)
+                    dh[3]:createText(ReadText(55701, 1815), Helper.headerRowCenteredProperties)
+                    dh[4]:createText(ReadText(55701, 1816), Helper.headerRowCenteredProperties)
                     dh[5]:setColSpan(WIDE):createText("%", Helper.headerRowCenteredProperties)
                     numDisplayed = numDisplayed + 1
 
@@ -943,7 +941,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     end
                     if not anyType then
                         local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
-                        dr[2]:setColSpan(totalCols - 1):createText("Keine Frachtkapazit\195\164t.")
+                        dr[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1817))
                         numDisplayed = numDisplayed + 1
                     end
                 end
@@ -957,7 +955,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     menu.noupdate = true
                     menu.refreshInfoFrame()
                 end
-                wRow[2]:setColSpan(totalCols - 1):createText("Waren")
+                wRow[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1818))
                 numDisplayed = numDisplayed + 1
 
                 if wExp then
@@ -966,15 +964,15 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     local windowSec = PL_WINDOWS[dno.plWindow] or 3600
                     local delta     = stockDeltaByWare(dc.id64, windowSec)
                     local wh = tblOrGroup:addRow(true, Helper.headerRowProperties)
-                    wh[2]:createText("Ware",    Helper.headerRowCenteredProperties)
-                    wh[3]:createText("Bestand", Helper.headerRowCenteredProperties)
-                    wh[4]:createText("Diff. " .. windowLabel(), Helper.headerRowCenteredProperties)
-                    wh[5]:setColSpan(WIDE):createText("Limit / Belegung", Helper.headerRowCenteredProperties)
+                    wh[2]:createText(ReadText(55701, 2020), Helper.headerRowCenteredProperties)
+                    wh[3]:createText(ReadText(55701, 1718), Helper.headerRowCenteredProperties)
+                    wh[4]:createText(string.format(ReadText(55701, 1819), windowLabel()), Helper.headerRowCenteredProperties)
+                    wh[5]:setColSpan(WIDE):createText(ReadText(55701, 1820), Helper.headerRowCenteredProperties)
                     numDisplayed = numDisplayed + 1
 
                     if #wares == 0 then
                         local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
-                        dr[2]:setColSpan(totalCols - 1):createText("Keine Waren.")
+                        dr[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1821))
                         numDisplayed = numDisplayed + 1
                     else
                         local iconSize = (type(menu.getShipIconWidth) == "function") and menu.getShipIconWidth() or nil
@@ -990,7 +988,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                             dr[3]:createText(fmtInt(w.stock), { halign = "right", mouseOverText = wmo })
                             dr[4]:createText(fmtDelta(delta[w.id] or 0), {
                                 halign = "right",
-                                mouseOverText = "Netto-Bestandsaenderung im Zeitfenster (Einkauf - Verkauf).\nUmfasst direkte Stations-Trades UND die Handelsauftraege\nder zugewiesenen Sammler/Verteiler.\nOhne Produktion/Verbrauch.",
+                                mouseOverText = ReadText(55701, 1822),
                             })
                             local limStr = (w.limit > 0 and fmtInt(w.limit) or "--") .. "   " .. pctText(w.stock, w.limit)
                             dr[5]:setColSpan(WIDE):createText(limStr, { halign = "right", mouseOverText = wmo })
@@ -1008,13 +1006,13 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     menu.noupdate = true
                     menu.refreshInfoFrame()
                 end
-                sRow[2]:setColSpan(totalCols - 1):createText("Transporter")
+                sRow[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1823))
                 numDisplayed = numDisplayed + 1
 
                 if sExp then
                     local counts = collectStationShips(dc.luaId, data.roleById, data.idleSet)
                     local sh = tblOrGroup:addRow(true, Helper.headerRowProperties)
-                    sh[2]:createText("Rolle (gesamt)", Helper.headerRowCenteredProperties)
+                    sh[2]:createText(ReadText(55701, 1824), Helper.headerRowCenteredProperties)
                     sh[3]:createText(TRANSPORT_NAME.container, Helper.headerRowCenteredProperties)
                     sh[4]:createText(TRANSPORT_NAME.solid,     Helper.headerRowCenteredProperties)
                     sh[5]:setColSpan(WIDE):createText(TRANSPORT_NAME.liquid, Helper.headerRowCenteredProperties)
@@ -1023,7 +1021,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     -- Legende: erklaert die Klammer-Zahl in den Frachttyp-Spalten.
                     local lg = tblOrGroup:addRow(false, {})
                     lg[2]:setColSpan(totalCols - 1):createText(
-                        "je Frachttyp: zugewiesen (frei) - frei = ohne Handelsauftrag bzw. unterwegs zur Parkposition",
+                        ReadText(55701, 1825),
                         { color = Color["text_inactive"] })
                     numDisplayed = numDisplayed + 1
 
@@ -1043,8 +1041,8 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                         dr[5]:setColSpan(WIDE):createText(cell(liq, liqIdle), { halign = "right" })
                         numDisplayed = numDisplayed + 1
                     end
-                    shipRow("Sammler / Verteiler", counts.transport)
-                    shipRow("\195\156berschuss-H\195\164ndler", counts.sell)
+                    shipRow(ReadText(55701, 1826), counts.transport)
+                    shipRow(ReadText(55701, 1827), counts.sell)
                 end
 
                 -- Unter-Abschnitt 4: Gewinn/Verlust (Transaktions-Log, on-demand).
@@ -1061,7 +1059,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     menu.noupdate = true
                     menu.refreshInfoFrame()
                 end
-                plRow[2]:setColSpan(totalCols - 1):createText("Gewinn/Verlust")
+                plRow[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1808))
                 numDisplayed = numDisplayed + 1
 
                 if plExp then
@@ -1070,7 +1068,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     -- NPC-Handel der Station (externe Trades).
                     local npcAcc = newPLAcc()
                     plConsume(npcAcc, readTransactionLog(dc.id64, windowSec), dc.id64, true)
-                    renderPLExpandable("NPC-Handel", finalizePL(npcAcc),
+                    renderPLExpandable(ReadText(55701, 1828), finalizePL(npcAcc),
                         dno.expandedStationPLnpc[key], function()
                             dno.expandedStationPLnpc[key] = not dno.expandedStationPLnpc[key]
                             menu.noupdate = true
@@ -1079,7 +1077,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
 
                     -- Ueberschuss-Haendler dieser Station (Rolle 'sell').
                     local sellShips = collectStationSellShips(dc.luaId, data.roleById)
-                    renderPLExpandable("\195\156berschuss-H\195\164ndler",
+                    renderPLExpandable(ReadText(55701, 1827),
                         aggregateShipsPL(sellShips, windowSec),
                         dno.expandedStationPLtrader[key], function()
                             dno.expandedStationPLtrader[key] = not dno.expandedStationPLtrader[key]
@@ -1101,7 +1099,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     menu.noupdate = true
                     menu.refreshInfoFrame()
                 end
-                trRow[2]:setColSpan(totalCols - 1):createText("Zugewiesene H\195\164ndler")
+                trRow[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1829))
                 numDisplayed = numDisplayed + 1
 
                 if trExp then
@@ -1110,7 +1108,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                     local traders = collectStationTraderShips(dc.luaId, data.roleById)
                     if #traders == 0 then
                         local dr = tblOrGroup:addRow(true, { bgColor = Color["row_background_unselectable"] })
-                        dr[2]:setColSpan(totalCols - 1):createText("Keine zugewiesenen Schiffe.")
+                        dr[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1830))
                         numDisplayed = numDisplayed + 1
                     else
                         for _, sh in ipairs(traders) do
@@ -1121,7 +1119,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
                             end)
                             snm = snm or "?"
                             local roleLabel = (sh.role == "sell")
-                                and "\195\156berschuss-H\195\164ndler" or "Sammler / Verteiler"
+                                and ReadText(55701, 1827) or ReadText(55701, 1826)
                             local dr = tblOrGroup:addRow({ "property", sh.luaId, nil, 0 }, {
                                 bgColor       = sbg or Color["row_background_unselectable"],
                                 multiSelected = menu.isSelectedComponent(sh.luaId),
@@ -1146,7 +1144,7 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
     local function renderAggSection(title, agg, count)
         local hdr = tblOrGroup:addRow(false, Helper.headerRowProperties)
         hdr[1]:setColSpan(totalCols)
-              :createText(title .. " (" .. tostring(count) .. " Schiffe)", Helper.headerRowCenteredProperties)
+              :createText(string.format(ReadText(55701, 1831), title, count or 0), Helper.headerRowCenteredProperties)
         numDisplayed = numDisplayed + 1
 
         local any = false
@@ -1164,13 +1162,13 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
         end
         if not any then
             local r = tblOrGroup:addRow(false, { interactive = false })
-            r[2]:setColSpan(totalCols - 1):createText("Keine Schiffe mit Cargo.")
+            r[2]:setColSpan(totalCols - 1):createText(ReadText(55701, 1832))
             numDisplayed = numDisplayed + 1
         end
     end
 
-    renderAggSection("Sammler / Verteiler (aggregiert)", data.transportAgg, data.transportN)
-    renderAggSection("\195\156berschuss-H\195\164ndler (aggregiert)", data.sellAgg, data.sellN)
+    renderAggSection(ReadText(55701, 1826), data.transportAgg, data.transportN)
+    renderAggSection(ReadText(55701, 1827), data.sellAgg, data.sellN)
 
     -- ── Abschnitt: Ueberschuss-Haendler – Gewinn/Verlust (aggregiert) ──
     -- Aus dem Transaktions-Log der Haendler-Schiffe selbst (Rolle 'sell').
@@ -1179,10 +1177,10 @@ function dno.displayTabData(numDisplayed, instance, ftable, infoTableData)
         local pl  = data.sellPL or { wares = {}, total = 0, ships = 0 }
         local hdr = tblOrGroup:addRow(false, Helper.headerRowProperties)
         hdr[1]:setColSpan(totalCols):createText(
-            "\195\156berschuss-H\195\164ndler - Gewinn/Verlust (" .. tostring(pl.ships or 0) .. " Schiffe)",
+            string.format(ReadText(55701, 1833), ReadText(55701, 1827), pl.ships or 0),
             Helper.headerRowCenteredProperties)
         numDisplayed = numDisplayed + 1
-        renderPLExpandable("Gesamt", pl, dno.expandedSellPL, function()
+        renderPLExpandable(ReadText(55701, 1834), pl, dno.expandedSellPL, function()
             dno.expandedSellPL = not dno.expandedSellPL
             menu.noupdate = true
             menu.refreshInfoFrame()
