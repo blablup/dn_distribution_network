@@ -252,7 +252,7 @@
     <t id="1706">Normale DC</t>
     <t id="1707">Auto-Konfiguration AKTIV \(läuft im Sync-Loop\)</t>
     <t id="1708">Auto-Konfiguration inaktiv</t>
-    <t id="1709">Synchronisiert Ware-Limits aller DCs von der Ref-DC.</t>
+    <t id="1709">Übernimmt die Limits der Ref-DC.</t>
     <t id="1710">Nur konfigurierte Waren</t>
     <t id="1711">Nur Waren mit gesetzter Netzwerk-Handel-Konfiguration anzeigen</t>
     <t id="1712">Belegung aller DCs</t>

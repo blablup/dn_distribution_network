@@ -252,7 +252,7 @@
     <t id="1706">Normal DC</t>
     <t id="1707">Auto-Configure ACTIVE \(runs with every sync\)</t>
     <t id="1708">Auto-Configure inactive</t>
-    <t id="1709">Copies the ware limits of the Ref-DC to all DCs.</t>
+    <t id="1709">Copies the limits of the Ref-DC.</t>
     <t id="1710">Configured wares only</t>
     <t id="1711">Show only wares that are configured for Network Trade</t>
     <t id="1712">All DCs combined</t>
