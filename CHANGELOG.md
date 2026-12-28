@@ -7,8 +7,8 @@ Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.
 
 ## [Unreleased]
 
-Includes the fixes of the 2026-12-22 review. **Those are not yet tested in-game**; see
-the test list in `TODO.md`.
+Includes the fixes of the 2026-12-22 review. Tested in-game on 2026-12-23, -24 and -28; results
+in `TODO.md`.
 
 ### Changed (noticeable)
 - **Prio-DCs are really filled up to Max fill** and **managed prices leave the ware
@@ -25,6 +25,10 @@ the test list in `TODO.md`.
   all DCs. Several tooltips described something the setting does not do.
 
 ### Fixed
+- **Idle ships:** transports without an offer at source or target no longer block the selection
+  (they made up more than half of it, ships waited although other trades were possible).
+- **Best buyer / prices:** hostile and unknown stations no longer count.
+- **Extra wares between DCs** follow the minimum difference in fill, like the main ware.
 - **Prices:** the total price of an offer was compared instead of the unit price, and the
   margin was lost in a money conversion. Affects managed and local prices, best buyer,
   cheapest seller, relay discount and buy suppression.

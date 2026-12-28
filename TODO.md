@@ -11,14 +11,18 @@ Open verifications and known issues. Planned features live in the
 
 - [x] **Loading:** save with ships on the way, load: trades continue.
   *(in-game 2026-12-23: two one-shot trades in flight survived save/load and completed)*
-- [ ] **Prices** (debug level 3): `[prices]` shows sell ≈ reference × (1 − margin) inside
+- [x] **Prices** (debug level 3): `[prices]` shows sell ≈ reference × (1 − margin) inside
   the range, no `Loss of data` lines, the station UI shows the same price in Cr.
-- [ ] **Prio-DC:** load log says `Prio-DCs: 1`; it is filled above Min fill; the dropdown
+  *(in-game 2026-12-28: log and station price agree for 6 wares, for example helium 41.80 Cr = 44 Cr - 5 %; no `Loss of data`)*
+- [x] **Prio-DC:** load log says `Prio-DCs: 1`; it is filled above Min fill; the dropdown
   switches Prio on and off.
-- [ ] **Normal DCs** rise above Min fill from factories/mines; after a while surplus
+  *(in-game 2026-12-28: second Prio-DC switched on, load log says `Prio-DCs: 2` after saving and loading)*
+- [x] **Normal DCs** rise above Min fill from factories/mines; after a while surplus
   traders sell (`SELL` in the log). Prio and critical targets are still served first.
-- [ ] **Priority boost** on a build storage and a factory: `PRIO-BOOST` at level 3, still
+  *(in-game 2026-12-28: normal DCs at 70-98 % for single wares, sales scheduled at the best buyer)*
+- [x] **Priority boost** on a build storage and a factory: `PRIO-BOOST` at level 3, still
   active after save/load, can be cleared.
+  *(in-game 2026-12-28: boost on a factory, `PRIO-BOOST +20`, ended by itself after 30 min)*
 - [x] **Threshold back to 0:** NPCs locked out on all DCs after about a minute, own
   freighters still load. Repeat with a buy threshold (closed per-ware buy rule is new).
   *(in-game 2026-12-23: sell and buy rules released on all open DCs in the next cycle)*
@@ -77,13 +81,14 @@ Open verifications and known issues. Planned features live in the
   the Lua `Festpreise: … LOKAL` line.
   *(in-game 2026-12-24: flag set, prices written with `LOKAL`, still active after save and load)*
 
-- [ ] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
+- [x] **DC ↔ DC minimum delta** — needs end-to-end verification with asymmetric DC
   sizes (small DC vs. very large Prio-DC). *(Log-verified working: 24.7k correct
   "Quelle nicht ausreichend voller" skips; delta is fill-fraction based, so
   size-asymmetry-safe. Does NOT prevent under-filled ships — that is the separate
   new `$dn_collect_min_fill` trip-fill gate.)*
+  *(in-game 2026-12-28: the rule was missing for extra wares, fixed; no extra ware against the fill level in 50 min)*
 
-- [ ] **Verify min-trip-fill gate** (`$dn_collect_min_fill` / `$dn_collect_max_defer`
+- [x] **Verify min-trip-fill gate** (`$dn_collect_min_fill` / `$dn_collect_max_defer`
   / `$dn_collect_min_fill_score`) end-to-end: confirm trickle wares (e.g. silicon
   carbide at ~48/cycle) now defer and ship fuller, and that the score / demand /
   near-full-source / max-wait exemptions still deliver urgent and surplus wares
@@ -91,53 +96,42 @@ Open verifications and known issues. Planned features live in the
   (score < 100) now defer their small amounts and get picked up as secondary wares on
   a fuller trip, while **same-sector** high-prio targets (score ≥ 100) still ship
   immediately. Watch for `DEFER (zu leer)` and the higher fill ratios in `ZUGEWIESEN`.
+  *(in-game 2026-12-28: 312 deferrals; the main ware alone fills the ship completely in half of 1229 trips and to 84 % in three quarters)*
 
-- [ ] **NPC sell-limit overrides** — confirm that `find_buy_offer` / `find_sell_offer`
-  with `tradepartner=$ship` honours per-ware sell-limit overrides on NPC stations
-  (i.e. an NPC will not sell below its configured reserve).
-
-- [ ] **Network best-price selling** — verify surplus sells at the network-best price
+- [x] **Network best-price selling** — verify surplus sells at the network-best price
   (`$dn_sell_best` cache, look for `[DN][INF][sellcache]` + the chosen buyer price in
   `[DN][INF][sell] SELL`), that `$dn_sell_pull` (`[DN][INF][sellpull]`) routes wares to
   the best-paying DC without thrashing, transported amount ≤ buyer appetite, and that
   consumption demand still outranks sell-pull (urg ≤ 0.49). Tune
   `$dn_sell_relay_discount` if relays reach too far / too short. Note: sell-pull only
   works if the target DC already has the ware allocated (NetTrade wares via auto-config).
+  *(in-game 2026-12-28: sold at the best price of all DCs; the relay stays within the buyer amount and at urgency <= 0.24)*
 
-- [ ] **Network best-price buying** — verify surplus traders buy at the network-cheapest
+- [x] **Network best-price buying** — verify surplus traders buy at the network-cheapest
   price (`$dn_buy_best` cache, look for `[DN][INF][buycache]`), that a DC with only an
   expensive local seller is suppressed (`[DN][INF][buy] SUPPRESS …`) when another
   connected DC can source cheaper after the per-hop markup, and that the goods then
   reach the suppressed DC via the collect loop. Confirm the 350-vs-554 field-coils
   spread no longer occurs and that the cheapest/only source DC still buys. Tune
   `$dn_sell_relay_discount` if suppression reaches too far / too short.
+  *(in-game 2026-12-28: bought at the cheapest seller, 42 different `SUPPRESS` cases at an expensive DC)*
 
-- [ ] **Multi-ware-trip stress test** with > 3 wares — is the cargo-room estimate
+- [x] **Multi-ware-trip stress test** with > 3 wares — is the cargo-room estimate
   `cargo.capacity.{transport}` accurate when secondary wares share the same physical
   bay but have different volumes?
+  *(in-game 2026-12-28: 326 trips with extra wares, 56 of the first 264 with three; the remaining volume never went below zero. All wares of a trip share one transport type)*
 
 ---
 
-## Future Suggestions (not scheduled)
+## Checked and dropped (2026-12-28)
 
-- [ ] **Multi-stop collect trips (consolidation / distribution runs)** — the secondary
-  "Beiladung" loop (`dn_core.xml:4448-4478`) only adds wares that the **same** source
-  sells *and* the **same** destination buys (strict 1-src → 1-dst, Phase-1 buys /
-  Phase-2 sells queue). This rarely triggers for single-product factories, so it mainly
-  helps multi-ware hubs/warehouses. The high-value distribution-network case the current
-  model cannot do:
-  - **Same destination, multiple sources** (consolidation run): a build storage needing
-    N wares from N different suppliers — one ship visits several sources, then unloads
-    once. This is what would actually help build-storage supply.
-  - **Same source, multiple destinations** (distribution run from a hub).
-
-  Both need a **multi-stop queue** (>1 buy- or sell-station per trip) — a bigger change
-  than the current scheme.
-- [ ] **Demand-driven Beiladware selection** (cheaper incremental win, stays
-  point-to-point) — when the source is a build storage/warehouse, let Beiladung also
-  consider wares the **destination demands** (via the demand table) instead of only
-  iterating the source's `tradewares.list`; i.e. intersect "what dst needs" with "what
-  src has".
+- **Multi-stop collect trips** (several sources or several targets per trip): not worth the
+  second queue model. In the test logs only 192 groups of deferred trips would have reached the
+  minimum fill together, against 4500 trips. A deferred trip leaves after 10 minutes anyway.
+- **Demand-driven extra wares:** already the case. An extra ware is only loaded if the target
+  has a buy offer for it.
+- **NPC sell-limit overrides:** nothing to verify in this mod. It only trades the amount the
+  engine offers to the ship (`offeramount.{$ship}`); the reserve of an NPC station is kept there.
 
 ---
 
@@ -157,8 +151,17 @@ Open verifications and known issues. Planned features live in the
   `remove_value`; no decision-gate, no lua/aiscript reader), so it was removed
   entirely rather than moved to the pilot. Park orders (move/dock) are unaffected.
 
-- [ ] **English localisation incomplete** — some English UI strings are missing or
-  awkward; review and complete the l044 texts.
+- [x] **English localisation:** all texts come from the text page (2026-12-28). The German version
+  was checked in the game, the English one only for missing ids. Look at column widths there.
 
-- [ ] **"Player margin" label unclear** — rework the label of the player-margin
-  setting in the options UI.
+- [x] **"Player margin" label:** now "Highest profit per unit".
+
+- [x] **Idle ships although trades exist:** candidates without an offer at source or target filled
+  the selection again and again (56 % of it). They are remembered for 5 minutes now. In-game
+  2026-12-28 (other session than the logs before): 1 % instead of 31 % of the free ships left idle
+  by a cut selection, 44 % instead of 32 % got a trade.
+
+- [x] **Hostile and unknown stations** counted as best buyer and price reference. Only known
+  stations that let the player dock count now.
+
+- [x] **Extra wares between DCs** ignored the minimum delta.
