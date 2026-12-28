@@ -4226,6 +4226,16 @@
               <set_value name="$dc_reach.{$drs}" exact="$gd"/>
             </do_all>
 
+            <!-- Memory of dead ends: (source, ware) without a sell offer and (target, ware)
+                 without a buy offer, filled in phase E. Without it the same dead ends fill
+                 the Top-K selection in every cycle and ships stay idle although other trades
+                 exist. The whole memory is dropped every 5 min, so nothing has to be cleaned up. -->
+            <do_if value="not global.$dn_dead_offers_until? or player.age ge global.$dn_dead_offers_until">
+              <set_value name="global.$dn_dead_sources" exact="table[]"/>
+              <set_value name="global.$dn_dead_targets" exact="table[]"/>
+              <set_value name="global.$dn_dead_offers_until" exact="player.age + 300s"/>
+            </do_if>
+
             <do_all exact="$all_pl_st.count" counter="$src_i">
               <set_value name="$src" exact="$all_pl_st.{$src_i}"/>
               <do_if value="not $src.exists"><continue/></do_if>
@@ -4353,6 +4363,7 @@
                 <set_value name="$w" exact="$src_wares.{$wi}"/>
                 <set_value name="$src_cur" exact="$src.cargo.{$w}.count"/>
                 <do_if value="$src_cur le 0"><continue/></do_if>
+                <do_if value="global.$dn_dead_sources.{$src}? and global.$dn_dead_sources.{$src}.{$w}?"><continue/></do_if>
 
                 <!-- Sector ware bans (Guard A – home DC): THIS DC's collectors do not
                      transport a ware that is illegal in their home DC's jurisdiction.
@@ -4381,6 +4392,7 @@
                 <do_all exact="$all_pl_st.count" counter="$dst_i">
                   <set_value name="$dst" exact="$all_pl_st.{$dst_i}"/>
                   <do_if value="$dst == $src or not $dst.exists"><continue/></do_if>
+                  <do_if value="global.$dn_dead_targets.{$dst}? and global.$dn_dead_targets.{$dst}.{$w}?"><continue/></do_if>
 
                   <!-- Sector ware bans (Guard B – target DC): do NOT deliver this ware
                        to a target in whose jurisdiction it is illegal. A target in a
@@ -4839,6 +4851,10 @@
               <set_value name="$t_ware" exact="$trade.$ware"/>
               <set_value name="$t_transport" exact="$trade.$transport"/>
 
+              <!-- Found dead earlier in this step (several targets share one dead source) -->
+              <do_if value="(global.$dn_dead_sources.{$t_src}? and global.$dn_dead_sources.{$t_src}.{$t_ware}?)
+                            or (global.$dn_dead_targets.{$t_dst}? and global.$dn_dead_targets.{$t_dst}.{$t_ware}?)"><continue/></do_if>
+
               <!-- NO MORE ship-independent sell-offer pre-check.
                    Previously (commit 61032f7) a find_sell_offer WITHOUT
                    tradepartner was used here as a hard skip gate. But the
@@ -4944,6 +4960,14 @@
               <find_buy_offer  tradepartner="$ship" buyer="$t_dst"  result="$selloffer" wares="$t_ware"/>
 
               <do_if value="$buyoffer == null or $selloffer == null">
+                <do_if value="$buyoffer == null">
+                  <do_if value="not global.$dn_dead_sources.{$t_src}?"><set_value name="global.$dn_dead_sources.{$t_src}" exact="table[]"/></do_if>
+                  <set_value name="global.$dn_dead_sources.{$t_src}.{$t_ware}" exact="true"/>
+                </do_if>
+                <do_if value="$selloffer == null">
+                  <do_if value="not global.$dn_dead_targets.{$t_dst}?"><set_value name="global.$dn_dead_targets.{$t_dst}" exact="table[]"/></do_if>
+                  <set_value name="global.$dn_dead_targets.{$t_dst}.{$t_ware}" exact="true"/>
+                </do_if>
                 <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   SKIP: ' + $ship.idcode + ' | ' + $t_ware.id + ' | buyoffer=' + (if $buyoffer != null then 'OK' else 'NULL') + ' selloffer=' + (if $selloffer != null then 'OK' else 'NULL')" filter="error"/></do_if>
                 <continue/>
               </do_if>
