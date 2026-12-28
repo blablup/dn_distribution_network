@@ -13,7 +13,7 @@
       'near'   → im Sektor des DC halten (nicht andocken)
       'docked' → am DC andocken
   -->
-  <order id="dn_collect" name="DN: Park-Modus"
+  <order id="dn_collect" name="{55701,1835}"
          category="trade" infinite="true">
     <params>
       <param name="source" type="object" text="'Quelle'" default="null"/>

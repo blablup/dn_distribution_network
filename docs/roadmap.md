@@ -60,8 +60,7 @@ tracked in the [TODO](../TODO.md); released changes in the
 
 - [x] **Full localisation** — menus, settings tooltips and the two Lua tabs read all texts
   from page 55701 (`{55701, N}` in MD, `ReadText(55701, N)` in Lua); English (l044) and
-  German (l049) are complete. Left: the order name `DN: Park-Modus` in
-  `aiscripts/order.dn.collect.xml`.
+  German (l049) are complete.
 
 - [x] **Network Trade tab** — per-ware sell/buy thresholds (network fill %) and
   one-shot quantities, configurable and persisted; the execution loop routes trades

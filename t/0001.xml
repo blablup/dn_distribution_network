@@ -306,6 +306,7 @@
     <t id="1832">No ships with cargo space.</t>
     <t id="1833">%s - Profit/Loss \(%d ships\)</t>
     <t id="1834">Total</t>
+    <t id="1835">DN: Park mode</t>
 
     <!-- Custom Actions Group -->
     <t id="9000">Distribution Network</t>

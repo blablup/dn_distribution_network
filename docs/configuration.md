@@ -153,10 +153,10 @@ Rules:
 
 | Setting | Default | Description |
 |---|---|---|
-| **Set managed prices** | Off | When on, the mod sets each DC's per-ware buy/sell price so the DCs become the best trade partners in their region. |
+| **Manage DC prices centrally** | Off | When on, the mod sets each DC's per-ware buy/sell price so the DCs become the best trade partners in their region. |
 | **Price margin** | 5 % | The ± fraction applied to the reference price (see *Pricing strategy*). |
 | **Pricing strategy** | Attract trade | Which reference price each side uses (see below). |
-| **Sell-Boost (DC)** | 8 | Collector tie-breaker. While building the price list the scan also records, per sell-ware, the DC nearest the most expensive reachable NPC buyer (`$dn_best_sell_dc`). In the Collector phase that DC gets this flat extra priority so surplus drifts toward where the ware sells best. Kept below the demand boost (max 50) and below the stage delta (20) — it never overrides fill/demand priorities, only breaks ties. Set to 0 to disable. Only active when *Set managed prices* is on. |
+| **Sell boost (DC)** | 8 | Collector tie-breaker. While building the price list the scan also records, per sell-ware, the DC nearest the most expensive reachable NPC buyer (`$dn_best_sell_dc`). In the Collector phase that DC gets this flat extra priority so surplus drifts toward where the ware sells best. Kept below the demand boost (max 50) and below the stage delta (20) — it never overrides fill/demand priorities, only breaks ties. Set to 0 to disable. Only active when *Manage DC prices centrally* is on. |
 
 How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 
@@ -169,8 +169,8 @@ How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 
    | Strategy | DC **sell** price | DC **buy** price | Effect |
    |---|---|---|---|
-   | **Attract trade** (default) | `cheapest_seller × (1 − margin)` | `most_expensive_buyer × (1 + margin)` | DC is the best counterparty → NPCs and own traders favour it. Trade *volume*, not margin. |
-   | **Player margin** | `most_expensive_buyer × (1 − margin)` | `cheapest_seller × (1 + margin)` | Sell near the top buyer price, buy near the cheapest seller → max profit per unit, but NPCs come less on their own. |
+   | **Attract NPC trade** (default) | `cheapest_seller × (1 − margin)` | `most_expensive_buyer × (1 + margin)` | DC is the best counterparty → NPCs and own traders favour it. Trade *volume*, not margin. |
+   | **Highest profit per unit** | `most_expensive_buyer × (1 − margin)` | `cheapest_seller × (1 + margin)` | Sell near the top buyer price, buy near the cheapest seller → max profit per unit, but NPCs come less on their own. |
    | **Mixed** | `cheapest_seller × (1 − margin)` | `cheapest_seller × (1 + margin)` | Sells stay attractive (passive sales still happen); buys are cheap instead of a premium. |
 
    - All prices are clamped to the ware's allowed min/max price.
@@ -180,8 +180,8 @@ How it works (runs inside the **Ware-Sync** loop, ~every 300 s):
 
 > **Why the trade-off exists:** to *attract* NPC trade you must offer NPCs a good deal
 > (worse margin for you); to *maximise* your per-unit margin you offer a worse deal (NPCs
-> come less). *Attract trade* optimises flow, *Player margin* optimises profit, *Mixed*
-> keeps passive sales while not overpaying on buys. Note the **Sell-Boost** tie-breaker
+> come less). *Attract NPC trade* optimises flow, *Highest profit per unit* optimises profit, *Mixed*
+> keeps passive sales while not overpaying on buys. Note the **Sell boost** tie-breaker
 > and the Surplus-Trader price bias always route the *active* selling channel toward the
 > highest-paying NPC buyer regardless of strategy.
 
@@ -207,7 +207,7 @@ A flagged DC computes its buy/sell prices from **only its own reachable NPC stat
   own range, that side gets no override on that DC (a price set earlier by the mod is
   removed).
 - The flag is stored per DC and survives save/load and manager changes.
-- Only effective while *Set managed prices* is on globally (the action is greyed out otherwise).
+- Only effective while *Manage DC prices centrally* is on globally (the action is greyed out otherwise).
 - Computed inside the Ware-Sync loop, same cadence as the network prices.
 
 ---
