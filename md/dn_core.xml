@@ -779,9 +779,11 @@
             <do_if value="$sast.isplayerowned">
               <append_to_list name="global.$dn_sync_pstations" exact="$sast"/>
             </do_if>
-            <do_else>
+            <!-- Only real trade partners. Hostile or unknown stations would become price
+                 reference and "best buyer", and the sale to them then always fails. -->
+            <do_elseif value="$sast.isknown and $sast.hasrelation.dock.{faction.player}">
               <append_to_list name="global.$dn_sync_npcs" exact="$sast"/>
-            </do_else>
+            </do_elseif>
           </do_all>
 
           <!-- ═══ (D) Reach cache: rebuilt only every 3rd cycle / on invalidation ═══
@@ -3148,7 +3150,7 @@
             <!-- ── Per idle sell ship ── -->
             <do_all exact="$sell_ships.count" counter="$sssi">
               <set_value name="$ship" exact="$sell_ships.{$sssi}"/>
-              <do_if value="not $ship.exists or $ship.tradeorders.count gt 0"><continue/></do_if>
+              <do_if value="not @$ship.isoperational or $ship.tradeorders.count gt 0"><continue/></do_if>
               <!-- Network-trade phase 0 already used this ship -->
               <do_if value="$nt_used_ships? and $nt_used_ships.{$ship}?"><continue/></do_if>
 
@@ -4011,7 +4013,7 @@
 
             <do_all exact="$coll_ships.count" counter="$shi2">
               <set_value name="$ship" exact="$coll_ships.{$shi2}"/>
-              <do_if value="not $ship.exists"><continue/></do_if>
+              <do_if value="not @$ship.isoperational"><continue/></do_if>
               <!-- Ship has active orders? -->
               <do_if value="$ship.tradeorders.count gt 0">
                 <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat ' + $ship.tradeorders.count + ' aktive Trade(s) → skip'" filter="error"/></do_if>
@@ -4055,7 +4057,7 @@
             -->
             <do_all exact="$loaded_ships.count" counter="$lsi">
               <set_value name="$ship" exact="$loaded_ships.{$lsi}"/>
-              <do_if value="not $ship.exists"><continue/></do_if>
+              <do_if value="not @$ship.isoperational"><continue/></do_if>
 
               <do_if value="$dnl ge 3"><debug_text text="'[DN][INF][collect]   ' + $ship.idcode + ': hat Reste → suche Abnehmer'" filter="error"/></do_if>
 
@@ -4886,7 +4888,7 @@
 
               <do_all exact="$free_ships.count" counter="$fsi">
                 <set_value name="$cand_ship" exact="$free_ships.{$fsi}"/>
-                <do_if value="not $cand_ship.exists"><continue/></do_if>
+                <do_if value="not @$cand_ship.isoperational"><continue/></do_if>
 
                 <!-- 1. Versuch: ware-spezifische max -->
                 <set_value name="$cand_cap" exact="@$cand_ship.cargo.{$t_ware}.max"/>
@@ -5187,7 +5189,7 @@
                 if global.$dn_park_mode? then global.$dn_park_mode else 'near'"/>
               <do_all exact="$free_ships.count" counter="$pf">
                 <set_value name="$pship" exact="$free_ships.{$pf}"/>
-                <do_if value="not $pship.exists"><continue/></do_if>
+                <do_if value="not @$pship.isoperational"><continue/></do_if>
 
                 <!-- Does the ship already have an active order (non-default)? Then don't interfere. -->
                 <do_if value="$pship.orders.count gt 0"><continue/></do_if>
