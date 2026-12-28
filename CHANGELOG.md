@@ -18,6 +18,11 @@ the test list in `TODO.md`.
 - The **build-storage priority** setting is used now (was always 100). With a value below
   a critical factory (base + 2·δ), factories go first.
 - **sn_mod_support_apis** is a required dependency (it was in practice).
+- **Translated:** the settings tooltips, the Network Trade tab and the network overview
+  tab were German in every language.
+- **Clearer texts** in English and German. The pricing strategy "Player margin" is now
+  "Highest profit per unit". "Prio-DC Min/Max Fill" is now "DC min/max fill", as it applies to
+  all DCs. Several tooltips described something the setting does not do.
 
 ### Fixed
 - **Prices:** the total price of an offer was compared instead of the unit price, and the

@@ -58,9 +58,10 @@ tracked in the [TODO](../TODO.md); released changes in the
   receive up to a 2× score boost:
   `score = min(src, dst) * clamp(buyer_price / avg_price, 0.5, 2.0) / (dist + 1)`.
 
-- [ ] **Full localisation** — menus use t-file lookups; the two Lua tabs and the settings
-  tooltips are still hard-coded in German
-  (`{55701, N}`); English (l044) and German (l049) resources are complete.
+- [x] **Full localisation** — menus, settings tooltips and the two Lua tabs read all texts
+  from page 55701 (`{55701, N}` in MD, `ReadText(55701, N)` in Lua); English (l044) and
+  German (l049) are complete. Left: the order name `DN: Park-Modus` in
+  `aiscripts/order.dn.collect.xml`.
 
 - [x] **Network Trade tab** — per-ware sell/buy thresholds (network fill %) and
   one-shot quantities, configurable and persisted; the execution loop routes trades
