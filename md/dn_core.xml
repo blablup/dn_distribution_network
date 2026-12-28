@@ -5033,6 +5033,17 @@
                                 and (@$mw_ware.illegalto.{$dc.zone.policefaction}.{faction.player}
                                      or @$mw_ware.illegalto.{$t_dst.zone.policefaction}.{faction.player})"><continue/></do_if>
 
+                  <!-- Between DCs the fairness rule of the main ware counts here too: the source
+                       must be fuller than the target by the minimum delta. Otherwise extra wares
+                       travel to the fuller DC and a later trip brings them back. -->
+                  <do_if value="global.$dn_collect_dcset.{$t_src}? and global.$dn_collect_dcset.{$t_dst}?">
+                    <set_value name="$mw_src_t" exact="@$t_src.cargo.{$mw_ware}.target"/>
+                    <set_value name="$mw_dst_t" exact="@$t_dst.cargo.{$mw_ware}.target"/>
+                    <do_if value="$mw_src_t == null or $mw_src_t le 0 or $mw_dst_t == null or $mw_dst_t le 0"><continue/></do_if>
+                    <do_if value="$t_src.cargo.{$mw_ware}.count * 1.0f / $mw_src_t
+                                  le $t_dst.cargo.{$mw_ware}.count * 1.0f / $mw_dst_t + global.$dn_dc_delta_min"><continue/></do_if>
+                  </do_if>
+
                   <find_sell_offer tradepartner="$ship" seller="$t_src" result="$mw_so" wares="$mw_ware"/>
                   <do_if value="$mw_so == null"><continue/></do_if>
                   <set_value name="$mw_so_amt" exact="@$mw_so.offeramount.{$ship}"/>
