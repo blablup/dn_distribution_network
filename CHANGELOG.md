@@ -1,11 +1,11 @@
 # Changelog
 
 All notable changes to **Distribution Network** are documented here.
-Version numbers map to the `version` attribute in `content.xml` (e.g. `110` = 1.1.0).
+The `version` attribute in `content.xml` counts up by one per release (e.g. `133` = 1.2.13).
 
 ---
 
-## [Unreleased]
+## [1.2.13] — 2026-12-30
 
 Includes the fixes of the 2026-12-22 review. Tested in-game on 2026-12-23, -24 and -28; results
 in `TODO.md`.

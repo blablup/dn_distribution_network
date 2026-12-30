@@ -34,14 +34,14 @@
 rsync -a --delete \
   --exclude='.git' --exclude='docs' --exclude='dist' --exclude='.claude' \
   --exclude='*.md' --exclude='reference_code' \
-  "/home/jesai/X4/x4/My Extension Work/My MODS/dn_distribution_network/" \
-  "/home/jesai/X4/x4/extensions/dn_distribution_network/"
+  "$X4_MODS/dn_distribution_network/" \
+  "$X4_EXTENSIONS/dn_distribution_network/"
 ```
 
 **x4validate command (used at the end of every task):**
 ```bash
-cd "/home/jesai/X4/x4/My Extension Work/tools/x4validate" \
-  && uv run x4validate "/home/jesai/X4/x4/My Extension Work/My MODS/dn_distribution_network"
+cd "$X4_TOOLKIT/tools/x4validate" \
+  && uv run x4validate "$X4_MODS/dn_distribution_network"
 # expect: OK: no issues found
 ```
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** X4 Mission Director XML (`md/dn_core.xml`). No unit-test harness — verification is `xmllint` (well-formedness) plus in-game `debuglog.log` inspection. Commit after each task.
 
-**Verification log path:** `/home/jesai/X4/x4/Egosoft/X4/35279408/debuglog.log`
+**Verification log path:** `$X4_PROFILE/debuglog.log`
 
 ---
 

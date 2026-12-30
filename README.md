@@ -1,6 +1,6 @@
 # Distribution Network
 
-**Version 1.1.0** ([Changelog](CHANGELOG.md)) &nbsp;·&nbsp; X4: Foundations 9.x &nbsp;·&nbsp; Author: Rumo von Zamonien
+**Version 1.2.13** ([Changelog](CHANGELOG.md)) &nbsp;·&nbsp; X4: Foundations 9.x &nbsp;·&nbsp; Author: Rumo von Zamonien
 
 An automation mod for X4: Foundations that turns your stations into a self-managing
 logistics network. Mark stations as *Distribution Centers*, synchronise trade settings

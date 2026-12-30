@@ -5,6 +5,7 @@ Theme: dark space-industrial. A network of distribution hubs (nodes) linked by
 freight routes, evoking the mod's core loop: collect -> sync -> distribute.
 """
 import math
+import os
 import random
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
@@ -105,6 +106,6 @@ draw.text((tx + 34, ty + 200), "Automated logistics for your X4 empire",
 draw.text((tx + 34, ty + 236), "collect  ·  synchronise  ·  distribute by priority",
           font=tag_font, fill=AMBER)
 
-out = "/home/jesai/Devel/Mods/X4/My MODS/dn_distribution_network/.banner/banner.png"
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "banner.png")
 base.save(out)
 print("wrote", out, base.size)

@@ -2,10 +2,8 @@
 <!--
   Distribution Network
   Autor   : Rumo von Zamonien
-  Version : 131  (1.2.11 - Nachtrag zu v130: pilotlose Schiffe wurden trotzdem nicht
-                  übersprungen. Ursache war der ?-Operator (auch bei null wahr); jetzt
-                  assignedpilot.exists (null-sicheres Vanilla-Idiom). Siehe unten.)
-  X4      : 9.x Beta
+  Version : 133  (1.2.13, from v132 on the history is in CHANGELOG.md)
+  X4      : 9.x
 
   Stand 1.0 (v100):
     - Sammler/Verteiler Frachter-Loop funktionsfähig (DC <-> Fabrik <-> Mine)
@@ -208,8 +206,8 @@
   id="dn_distribution_network"
   name="Distribution Network"
   description="Intelligent distribution centers for your logistics empire. Assign freighters to collect from mines and factories, synchronise ware limits across depots from a single reference station, and automatically supply factories, wharfs and build storage by configurable priority."
-  version="131"
-  date="2026-07-05"
+  version="133"
+  date="2026-12-30"
   author="Rumo von Zamonien"
   save="false"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
